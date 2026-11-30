@@ -163,3 +163,4 @@ input.err,select.err{border:2px solid var(--red)!important;background:#FFF5F6!im
 .chp.p{background:var(--yel);color:var(--navy)}.chp.e{background:#6A1B9A}
 .filtros select{font-weight:800;color:var(--navy);border:2px solid var(--navy)!important;background:#fff!important;border-radius:10px;box-shadow:0 3px 0 var(--yel)}
 .filtros label{font-weight:800;color:var(--navy)}
+.somb{width:auto;display:inline-flex;align-items:center;gap:4px;padding:8px 14px;font-size:13px;font-weight:700;border-radius:999px}
