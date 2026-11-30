@@ -127,6 +127,19 @@
   }
   function btnIco(nome, txt, cls, extra) { var b = el('button', { cls: cls || '', style: extra || '' }); b.appendChild(icone(nome, 20)); b.appendChild(el('span', { txt: txt })); return b; }
   var TIPO_COR = { A: '#F57C00', B: '#C2185B', C: '#6A1B9A' }, TIPO_NOME = { A: 'LARANJA', B: 'MELANCIA', C: 'UVA' }, AV_ROT = { AV1: 'AV-1', RP1: 'RP-1', AV2: 'AV-2' };
+  var AV_COR = { AV1: '#1565C0', RP1: '#E65100', AV2: '#2E7D32' };
+  function chipsProva(c) {
+    var w = el('div', { cls: 'chips' }, [el('span', { cls: 'chp t', txt: c.turma }), el('span', { cls: 'chp p', txt: c.bim + 'º período' }), el('span', { cls: 'chp a', style: 'background:' + (AV_COR[c.av] || '#1565C0'), txt: AV_ROT[c.av] || c.av })]);
+    if (c.grupo === 'AEE') w.appendChild(el('span', { cls: 'chp e', txt: 'AEE' })); return w;
+  }
+  // alerta forte: caixa vermelha com icone, rola ate ela e destaca o campo com problema
+  function alerta(box, texto, campo) {
+    box.textContent = ''; if (!texto) { box.className = 'msg'; return; }
+    box.className = 'msg'; box.appendChild(el('b', { txt: '⚠ ' })); box.appendChild(document.createTextNode(texto));
+    box.classList.remove('treme'); void box.offsetWidth; box.classList.add('treme');
+    try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { }
+    if (campo) { campo.classList.add('err'); try { campo.focus({ preventScroll: true }); } catch (e) { } var f = function () { campo.classList.remove('err'); campo.removeEventListener('input', f); }; campo.addEventListener('input', f); }
+  }
   function chipTipo(t) { return el('span', { cls: 'tpc', style: 'background:' + (TIPO_COR[t] || '#555'), txt: TIPO_NOME[t] || t }); }
   function notaTxt(n) { return (n === null || n === undefined || n === '') ? '—' : String(Math.round(n * 100) / 100).replace('.', ','); }
   function notaCl(n, tot) { return (n === null || n === undefined || n === '') ? '' : (n >= tot * 0.7 ? 'n-ok' : (n >= tot * 0.6 ? 'n-am' : 'n-rc')); }
@@ -258,7 +271,7 @@
   }
   function cardProva(c, d, rec) {
     var tot = c.blocos.reduce(function (s, b) { return s + b.nq; }, 0);
-    var k = el('div', { cls: 'cqp' }, [el('div', { cls: 'cqp-h' }, [el('b', { txt: c.turma + ' · ' + (AV_ROT[c.av] || c.av) + ' · ' + c.bim + 'º período' + (c.grupo === 'AEE' ? ' · AEE' : '') }), el('small', { txt: c.id + ' · ' + tot + ' questões no cartão · lidos ' + c.lidos + '/' + c.alunos })])]);
+    var k = el('div', { cls: 'cqp' }, [el('div', { cls: 'cqp-h' }, [chipsProva(c), el('small', { txt: c.id + ' · ' + tot + ' questões no cartão · lidos ' + c.lidos + '/' + c.alunos })])]);
     c.blocos.forEach(function (b) {
       var ln = el('div', { cls: 'cqb' }, [el('span', { cls: 'cqb-n', txt: b.n }), el('span', { cls: 'nm' }, [el('b', { txt: b.comp }), el('small', { txt: 'Prof. ' + (b.prof || '—') + ' · ' + b.nq + ' questões' })])]);
       b.tipos.forEach(function (t) { ln.appendChild(el('span', { cls: 'tpd', style: 'background:' + TIPO_COR[t], txt: t })); });
@@ -286,7 +299,7 @@
       [['AV1', 'AV-1'], ['RP1', 'RP-1'], ['AV2', 'AV-2']].forEach(function (p) { sAv.appendChild(el('option', { value: p[0], txt: p[1] })); });
       function comps() { var t = cad ? cad.turma : sTurma.value; dl.textContent = ''; uniq(F.filter(function (f) { return f.turma === t; }).map(function (f) { return f.comp; })).forEach(function (c) { dl.appendChild(el('option', { value: c })); }); }
       sTurma.onchange = comps; comps();
-      if (cad) corpo.appendChild(el('div', { cls: 'cqp-h', style: 'margin-bottom:8px' }, [el('b', { txt: cad.turma + ' · ' + (AV_ROT[cad.av] || cad.av) + ' · ' + cad.bim + 'º período' + (cad.grupo === 'AEE' ? ' · AEE' : '') }), el('small', { txt: 'Você está cadastrando a sua disciplina (professor: ' + S.nome + ')' })]));
+      if (cad) corpo.appendChild(el('div', { cls: 'cqp-h', style: 'margin-bottom:8px' }, [chipsProva(cad), el('small', { txt: 'Você está cadastrando a sua disciplina (professor: ' + S.nome + ')' })]));
       else { corpo.appendChild(el('div', { cls: 'filtros' }, [el('div', {}, [el('label', { txt: 'Turma' }), sTurma]), el('div', {}, [el('label', { txt: 'Período' }), sBim]), el('div', {}, [el('label', { txt: 'Avaliação' }), sAv])]));
         corpo.appendChild(el('label', { txt: 'Tipo de prova' })); corpo.appendChild(seg([['REGULAR', 'Regular (8 questões)'], ['AEE', 'AEE (4 questões)']], st.grupo, function (v) { st.grupo = v; if (!got) setNq(v === 'AEE' ? 4 : 8); })); }
       corpo.appendChild(el('label', { txt: 'Disciplina' })); corpo.appendChild(comp); corpo.appendChild(dl);
@@ -294,8 +307,8 @@
       var qrow = el('div', { cls: 'acoes' }); [4, 8, 10].forEach(function (n) { var b = el('button', { cls: 'sec', txt: String(n) }); b.onclick = function () { setNq(n); }; qrow.appendChild(b); }); qrow.appendChild(nqIn); corpo.appendChild(qrow);
       nqIn.onchange = function () { setNq(Number(nqIn.value)); };
       corpo.appendChild(el('label', { txt: 'Valor da prova (nota máxima)' })); corpo.appendChild(total);
-      corpo.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Gabarito' })); corpo.appendChild(tabs); corpo.appendChild(qtxt); corpo.appendChild(gradeBox);
-      var bs = el('button', { cls: 'prim', txt: '💾 Salvar gabarito', style: 'width:100%;margin-top:12px' }); corpo.appendChild(bs); corpo.appendChild(msg);
+      corpo.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Gabarito' })); corpo.appendChild(tabs); corpo.appendChild(el('div', { cls: 'muted', txt: 'Toque na letra certa de cada questão (✖ = questão anulada) ou digite tudo de uma vez:' })); corpo.appendChild(qtxt); corpo.appendChild(gradeBox);
+      var bs = el('button', { cls: 'prim', txt: '💾 Salvar gabarito', style: 'width:100%;margin-top:12px' }); corpo.appendChild(msg); corpo.appendChild(bs);
       function setNq(n) { n = Math.max(1, Math.min(10, Math.floor(n) || 0)); if (!n) return; st.nq = n; nqIn.value = n; ['A', 'B', 'C'].forEach(function (t) { st.gab[t] = st.gab[t].slice(0, n); while (st.gab[t].length < n) st.gab[t].push(''); }); desenha(); }
       function desenhaTabs() {
         tabs.textContent = ''; var w = el('div', { cls: 'seg' });
@@ -304,7 +317,7 @@
         if (st.tipo !== 'A') { var off = el('button', { cls: 'mini', txt: 'Não usar a prova ' + TIPO_NOME[st.tipo], style: 'margin:6px 0' }); off.onclick = function () { st.usa[st.tipo] = false; if (st.tipo === 'B') st.usa.C = false; st.tipo = 'A'; desenha(); }; tabs.appendChild(off); }
       }
       function desenha() {
-        desenhaTabs(); gradeBox.textContent = ''; var t = st.tipo;
+        desenhaTabs(); gradeBox.textContent = ''; gradeBox.className = 'grade'; gradeBox.style.setProperty('--n', st.nq); var t = st.tipo;
         for (var q = 0; q < st.nq; q++) (function (q) {
           var row = el('div', { cls: 'gq' }, [el('b', { txt: ('0' + (q + 1)).slice(-2) })]);
           ['A', 'B', 'C', 'D', 'E', '*'].forEach(function (l) { var b = el('button', { cls: 'gl' + (st.gab[t][q] === l ? ' on' : ''), txt: l === '*' ? '✖' : l, title: l === '*' ? 'Questão anulada (todos pontuam)' : '' }); b.onclick = function () { st.gab[t][q] = l; Array.prototype.forEach.call(row.querySelectorAll('.gl'), function (x) { x.classList.remove('on'); }); b.classList.add('on'); }; row.appendChild(b); });
@@ -313,13 +326,13 @@
       }
       qtxt.oninput = function () { var v = qtxt.value.toUpperCase().replace(/[^A-E*]/g, ''); if (v.length === st.nq) { st.gab[st.tipo] = v.split(''); qtxt.value = ''; desenha(); toast('Gabarito preenchido'); } };
       bs.onclick = function () {
-        msg.textContent = ''; var n = st.nq, txt = function (t) { return st.gab[t].join(''); };
-        if (!comp.value.trim()) { msg.textContent = 'Informe a disciplina.'; return; } if (!n) { msg.textContent = 'Informe o número de questões.'; return; }
-        for (var t in st.usa) if (st.usa[t] && !new RegExp('^[A-E*]{' + n + '}$').test(txt(t))) { msg.textContent = 'Falta marcar todas as questões do gabarito ' + TIPO_NOME[t] + '.'; st.tipo = t; desenha(); return; }
+        alerta(msg, ''); var n = st.nq, txt = function (t) { return st.gab[t].join(''); };
+        if (!comp.value.trim()) { alerta(msg, 'Informe a DISCIPLINA (componente) antes de salvar.', comp); return; } if (!n) { alerta(msg, 'Informe o número de questões.', nqIn); return; }
+        for (var t in st.usa) if (st.usa[t] && !new RegExp('^[A-E*]{' + n + '}$').test(txt(t))) { alerta(msg, 'Faltam questões no gabarito ' + TIPO_NOME[t] + ': marque uma alternativa em cada coluna.'); st.tipo = t; desenha(); return; }
         bs.disabled = true; bs.textContent = 'Salvando…';
         api('provasalvar', { id: cad ? cad.id : '', bloco: blocoN || '', turma: cad ? cad.turma : sTurma.value, bim: cad ? cad.bim : sBim.value, av: cad ? cad.av : sAv.value, grupo: st.grupo, comp: comp.value.trim(), nq: n, total: total.value, gabA: txt('A'), gabB: st.usa.B ? txt('B') : '', gabC: st.usa.C ? txt('C') : '' }).then(function (d) {
-          bs.disabled = false; bs.textContent = '💾 Salvar gabarito'; if (!d.ok) { msg.textContent = d.msg; return; } toast('Gabarito salvo (' + d.id + ')'); voltaCamada(); rec();
-        }).catch(function (e) { bs.disabled = false; bs.textContent = '💾 Salvar gabarito'; msg.textContent = erroTxt(e); });
+          bs.disabled = false; bs.textContent = '💾 Salvar gabarito'; if (!d.ok) { alerta(msg, d.msg); return; } toast('Gabarito salvo (' + d.id + ')'); voltaCamada(); rec();
+        }).catch(function (e) { bs.disabled = false; bs.textContent = '💾 Salvar gabarito'; alerta(msg, erroTxt(e)); });
       };
       setNq(got ? got.bloco.nq : (st.grupo === 'AEE' ? 4 : 8));
     }).catch(function (e) { corpo.textContent = ''; corpo.appendChild(erroBox(e)); });
@@ -345,7 +358,7 @@
       ac.appendChild(b1); ac.appendChild(b0); corpo.appendChild(ac); corpo.appendChild(lst); corpo.appendChild(cont); pinta();
       var go = el('button', { cls: 'prim', txt: '🖨 Gerar cartões (PDF)', style: 'width:100%;margin-top:10px' }), msg = el('div', { cls: 'msg' }); corpo.appendChild(go); corpo.appendChild(msg);
       go.onclick = function () {
-        var mats = Object.keys(sel).filter(function (k) { return sel[k]; }); if (!mats.length) { msg.textContent = 'Marque pelo menos um aluno.'; return; }
+        var mats = Object.keys(sel).filter(function (k) { return sel[k]; }); if (!mats.length) { alerta(msg, 'Marque pelo menos um aluno.'); return; }
         go.disabled = true; go.textContent = 'Gerando…'; msg.textContent = '';
         api('provacartoes', { id: c.id, modo: modo, mats: mats }).then(function (r) {
           if (!r.ok) throw new Error(r.msg); if (!window.OMR) throw new Error('Falta o arquivo omr.js no GitHub.');
@@ -529,7 +542,7 @@
   function erroTxt(e) {
     var m = e && e.message;
     if (offline(e)) return 'Sem internet.';
-    if (m === 'ACAO_INVALIDA') return 'Esta função precisa do Apps Script atualizado (v13). Veja o LEIA-ME_v13.';
+    if (m === 'ACAO_INVALIDA') { var u = String((window.CFG && window.CFG.API_URL) || ''), fim = u.replace(/\/exec.*$/, '').slice(-8); return 'O Apps Script que o app está chamando é antigo e não conhece esta função. O app usa o link terminado em …' + fim + '/exec. Confira se é o mesmo do seu "Código de implantação" (config.js no GitHub) e, em Implantar > Gerenciar implantações > lápis, escolha “Nova versão”.'; }
     if (m === 'SESSAO_EXPIRADA') return 'Sessão expirada. Toque em Sair e entre de novo.';
     return 'Não foi possível carregar.' + (m ? ' (' + m + ')' : '');
   }
