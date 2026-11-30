@@ -102,13 +102,321 @@
     var t = el('nav', { cls: 'tabs' }); lista.forEach(function (a) { var b = el('button', { txt: a[1], cls: a[0] === atual ? 'on' : '' }); b.onclick = function () { limpaTimers(); limpaCamadas(); subLimpa(); a[2](); abas(lista, a[0]); }; t.appendChild(b); });
     document.body.appendChild(t);
   }
+  // =====================================================================================
+  // v13: CORREÇÃO AUTOMÁTICA POR QR (cartão-resposta) + PEDIDO DE REFEIÇÃO
+  // =====================================================================================
+  var TIPO_COR = { A: '#F57C00', B: '#C2185B', C: '#6A1B9A' }, TIPO_NOME = { A: 'LARANJA', B: 'MELANCIA', C: 'UVA' }, AV_ROT = { AV1: 'AV-1', RP1: 'RP-1', AV2: 'AV-2' };
+  function chipTipo(t) { return el('span', { cls: 'tpc', style: 'background:' + (TIPO_COR[t] || '#555'), txt: TIPO_NOME[t] || t }); }
+  function notaTxt(n) { return (n === null || n === undefined || n === '') ? '—' : String(Math.round(n * 100) / 100).replace('.', ','); }
+  function notaCl(n, tot) { return (n === null || n === undefined || n === '') ? '' : (n >= tot * 0.7 ? 'n-ok' : (n >= tot * 0.6 ? 'n-am' : 'n-rc')); }
+  function seg(itens, atual, fn) {   // botoes em segmento: itens [[valor, rotulo]]
+    var w = el('div', { cls: 'seg' }); itens.forEach(function (i) { var b = el('button', { txt: i[1], cls: i[0] === atual ? 'on' : '' }); b.onclick = function () { Array.prototype.forEach.call(w.children, function (x) { x.className = ''; }); b.className = 'on'; fn(i[0]); }; w.appendChild(b); }); return w;
+  }
+  // salva PDF direto em Downloads + pre-visualizacao (usado pelos cartoes)
+  function saidaBlob(titulo, nomeArq, pdf, jpg, rodape) {
+    var base = nomeSeguro(nomeArq), sh = janela(titulo), msg = el('div', { cls: 'okmsg' });
+    if (jpg) sh.appendChild(el('div', { cls: 'prev' }, [el('img', { src: URL.createObjectURL(jpg), alt: 'Pré-visualização' })]));
+    if (rodape) sh.appendChild(el('div', { cls: 'muted', style: 'margin:6px 0', txt: rodape }));
+    var bar = el('div', { cls: 'acoes' });
+    bar.appendChild(botaoCor('⬇ Salvar PDF', '#C62828', function () { baixar(pdf, base + '.pdf'); msg.textContent = '✔ PDF salvo em Downloads: ' + base + '.pdf'; }));
+    if (jpg) bar.appendChild(botaoCor('🖼 Salvar JPG (1ª folha)', '#2E7D32', function () { baixar(jpg, base + '.jpg'); msg.textContent = '✔ Imagem salva em Downloads: ' + base + '.jpg'; }));
+    try { var f = new File([pdf], base + '.pdf', { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [f] })) bar.appendChild(botaoCor('📤 Compartilhar', '#1E88E5', function () { navigator.share({ files: [f], title: titulo }).catch(function () { }); })); } catch (e) { }
+    sh.appendChild(bar); sh.appendChild(msg);
+  }
+
+  // ---------- fila offline de leituras ----------
+  function filaCQ() { try { return JSON.parse(localStorage.getItem('cq_fila') || '[]'); } catch (e) { return []; } }
+  function salvaFilaCQ(f) { try { localStorage.setItem('cq_fila', JSON.stringify(f)); } catch (e) { } }
+  function sincCQ(depois) {
+    var f = filaCQ(); if (!f.length || !S.tok) { if (depois) depois(0); return; }
+    var feito = 0, rest = [];
+    f.reduce(function (p, x) { return p.then(function () { return api('provacorrigir', { qr: x.qr, resp: x.resp }).then(function (d) { if (d.ok) feito++; else if (!/assinatura|não é de um cartão/.test(d.msg || '')) rest.push(x); }).catch(function () { rest.push(x); }); }); }, Promise.resolve()).then(function () { salvaFilaCQ(rest); if (depois) depois(feito); });
+  }
+  window.addEventListener('online', function () { sincCQ(); });
+
+  function telaCorrecao() {
+    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Correção Automática QR'));
+    var pane = el('div', { cls: 'pane' }), box = el('div');
+    pane.appendChild(seg([['l', '📷 Ler cartões'], ['p', '📝 Provas e cartões']], 'l', function (v) { limpaTimers(); if (v === 'l') viewLeitor(box); else viewProvas(box); }));
+    pane.appendChild(box); $app.appendChild(pane); viewLeitor(box);
+  }
+
+  // ---------- leitor (camera) ----------
+  function viewLeitor(box) {
+    box.textContent = '';
+    var st = el('div', { cls: 'cq-st', txt: 'Abrindo a câmera…' }), vw = el('div', { cls: 'cq-vw' }), video = el('video', { playsinline: '', autoplay: '' }), res = el('div'), lista = el('div'), fila = el('div', { cls: 'muted' });
+    video.muted = true; vw.appendChild(video); vw.appendChild(el('div', { cls: 'cq-fr' }));
+    var bCam = el('button', { cls: 'prim', txt: '📷 Abrir câmera', style: 'display:none' }), bFoto = el('button', { cls: 'sec', txt: '🖼 Foto do cartão' }), arq = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' }), bSinc = el('button', { cls: 'sec', txt: 'Enviar pendentes', style: 'display:none' });
+    box.appendChild(st); box.appendChild(vw); box.appendChild(el('div', { cls: 'acoes' }, [bCam, bFoto, bSinc, arq])); box.appendChild(res); box.appendChild(fila); box.appendChild(lista);
+    var pausa = true, ocupado = false, ultimo = null, recentes = {}, lidos = [];
+    function atualizaFila() { var n = filaCQ().length; fila.textContent = n ? ('⚠ ' + n + ' cartão(ões) aguardando internet.') : ''; bSinc.style.display = n ? '' : 'none'; }
+    function aviso(t, cl) { st.textContent = t; st.className = 'cq-st' + (cl ? ' ' + cl : ''); }
+    function retoma(ms) { setTimeout(function () { pausa = false; ocupado = false; ultimo = null; }, ms || 0); }
+    function falha(m) { aviso('✖ ' + m, 'erro'); retoma(2800); }
+    function listar() {
+      lista.textContent = ''; if (!lidos.length) return; lista.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Lidos nesta sessão: ' + lidos.length }));
+      lidos.slice(-8).reverse().forEach(function (l) { lista.appendChild(el('div', { cls: 'cq-li' }, [el('b', { txt: l.nome }), el('span', { txt: l.txt })])); });
+    }
+    function enviar(qr, resp, leitura) {
+      aviso('Corrigindo…', ''); pausa = true;
+      return api('provacorrigir', { qr: qr, resp: resp }).then(function (d) {
+        if (!d.ok) { falha(d.msg); return; }
+        recentes[qr] = Date.now(); lidos = lidos.filter(function (x) { return x.mat !== d.mat; }); lidos.push({ mat: d.mat, nome: d.nome, txt: d.blocos.map(function (b) { return notaTxt(b.nota); }).join(' · ') }); listar(); mostra(d, leitura, qr, resp);
+      }).catch(function (e) {
+        if (offline(e)) { var f = filaCQ(); f.push({ qr: qr, resp: resp, q: Date.now() }); salvaFilaCQ(f); recentes[qr] = Date.now(); atualizaFila(); aviso('✔ Cartão guardado (sem internet). Será corrigido quando a conexão voltar.', 'ok'); retoma(1800); }
+        else falha(erroTxt(e));
+      });
+    }
+    function mostra(d, leitura, qr, resp) {
+      res.textContent = ''; var fl = {}, limpo = true, auto = null, mudou = false; var partes = resp.split('|').map(function (s) { return s.split(''); });
+      if (leitura && leitura.flags) leitura.flags.forEach(function (f) { fl[f.b + ',' + f.q] = f.f; if (f.f === 'duvida' || f.f === 'multi') limpo = false; });
+      d.blocos.forEach(function (b) { if (b.aviso) limpo = false; });
+      var card = el('div', { cls: 'cq-card' }, [el('div', { cls: 'cq-h' }, [el('div', {}, [el('b', { txt: d.nome }), el('small', { txt: d.turma + ' · ' + (AV_ROT[d.prova.av] || d.prova.av) + ' · ' + d.prova.bim + 'º período' + (d.prova.grupo === 'AEE' ? ' · AEE' : '') + (d.dup ? ' · ↻ reescrito' : '') })]), chipTipo(d.tipo)])]);
+      var salvar = el('button', { cls: 'prim', txt: '💾 Salvar correção', style: 'display:none' }), prox = el('button', { cls: 'sec', txt: 'Próximo cartão ▶' });
+      d.blocos.forEach(function (b, bi) {
+        var nota = el('b', { cls: 'cq-n ' + notaCl(b.nota, b.total), txt: notaTxt(b.nota) }), grade = el('div', { cls: 'cq-g' });
+        partes[bi].forEach(function (ch, qi) {
+          var c = el('button', { cls: 'cq-c' + (b.det ? (b.det[qi] ? ' ok' : ' er') : '') + (fl[bi + ',' + qi] === 'duvida' || fl[bi + ',' + qi] === 'multi' ? ' dv' : ''), txt: (qi + 1) + ch });
+          c.onclick = function () { clearTimeout(auto); var ord = ['A', 'B', 'C', 'D', 'E', '-'], x = ord[(ord.indexOf(partes[bi][qi]) + 1) % 6]; partes[bi][qi] = x; c.textContent = (qi + 1) + x; c.className = 'cq-c ed'; mudou = true; salvar.style.display = ''; };
+          grade.appendChild(c);
+        });
+        card.appendChild(el('div', { cls: 'cq-b' }, [el('div', { cls: 'cq-bh' }, [el('span', { cls: 'nm' }, [el('b', { txt: b.comp }), el('small', { txt: 'Prof. ' + (b.prof || '—') + (b.acertos !== null ? ' · ' + b.acertos + '/' + b.nq : '') })]), nota]), grade, b.aviso ? el('div', { cls: 'muted', style: 'color:#B26A00', txt: b.aviso }) : null]));
+      });
+      if (!limpo) card.appendChild(el('div', { cls: 'muted', style: 'margin:6px 0', txt: 'Confira as questões com borda amarela (dúvida ou marca dupla). Toque em uma questão para trocar a letra.' }));
+      card.appendChild(el('div', { cls: 'acoes' }, [prox, salvar])); res.appendChild(card);
+      function fecha() { clearTimeout(auto); res.textContent = ''; aviso('Pronto. Aponte para o próximo cartão.', ''); retoma(400); }
+      prox.onclick = fecha;
+      salvar.onclick = function () { clearTimeout(auto); enviar(qr, partes.map(function (p) { return p.join(''); }).join('|'), null); };
+      aviso('✔ ' + d.nome + ' corrigido.', 'ok'); if (limpo) auto = setTimeout(fecha, 2600);
+    }
+    function aceita(r) {
+      if (!r.ok) { aviso(r.motivo, r.qr ? 'aviso' : ''); return false; }
+      return true;
+    }
+    function passo() {
+      if (ocupado || pausa || !video.videoWidth) return; ocupado = true;
+      var r; try { r = OMR.lerQuadro(video); } catch (e) { r = { ok: false, motivo: 'Erro na leitura.' }; }
+      if (!aceita(r)) { ultimo = null; ocupado = false; return; }
+      if (recentes[r.qr] && Date.now() - recentes[r.qr] < 6000) { ocupado = false; return; }
+      var k = r.qr + '#' + r.resp; if (ultimo && ultimo.k === k) ultimo.n++; else ultimo = { k: k, n: 1 };
+      if (ultimo.n < 2) { aviso('Mantenha firme…', ''); ocupado = false; return; }
+      pausa = true; enviar(r.qr, r.resp, r).then(function () { ocupado = false; });
+    }
+    function abrir() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { aviso('Este navegador não abre a câmera aqui. Use “Foto do cartão”.', 'aviso'); bCam.style.display = ''; return; }
+      pararCam();
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (s) { stream = s; video.srcObject = s; return video.play(); })
+        .then(function () { bCam.style.display = 'none'; aviso('Enquadre o cartão inteiro: os 4 quadrados pretos e o QR.', ''); retoma(0); })
+        .catch(function () { aviso('Não consegui abrir a câmera. Permita o acesso na barra do navegador ou use “Foto do cartão”.', 'aviso'); bCam.style.display = ''; });
+    }
+    bCam.onclick = abrir; bFoto.onclick = function () { arq.click(); };
+    arq.onchange = function () {
+      var f = arq.files && arq.files[0]; if (!f) return; arq.value = ''; pausa = true; aviso('Lendo a foto…', '');
+      var im = new Image(); im.onload = function () { var r; try { r = OMR.lerQuadro(im); } catch (e) { r = { ok: false, motivo: 'Erro na leitura.' }; } URL.revokeObjectURL(im.src); if (!aceita(r)) { retoma(500); return; } enviar(r.qr, r.resp, r); }; im.onerror = function () { aviso('Não consegui abrir a foto.', 'erro'); retoma(500); }; im.src = URL.createObjectURL(f);
+    };
+    bSinc.onclick = function () { bSinc.textContent = 'Enviando…'; sincCQ(function (n) { bSinc.textContent = 'Enviar pendentes'; atualizaFila(); toast(n ? n + ' cartão(ões) corrigido(s)' : 'Nada enviado'); }); };
+    timers.push(setInterval(passo, 350)); atualizaFila(); sincCQ(function () { atualizaFila(); });
+    abrir();
+  }
+
+  // ---------- provas (cadernos) e gabaritos ----------
+  function viewProvas(box) {
+    box.textContent = '';
+    var nova = el('button', { cls: 'prim', txt: '＋ Nova prova (caderno)', style: 'width:100%;margin-bottom:10px' }), lista = el('div', { cls: 'muted', txt: 'Carregando…' });
+    box.appendChild(nova); box.appendChild(lista);
+    nova.onclick = function () { formProva(null, null, rec); };
+    function rec() {
+      api('provalista').then(function (d) {
+        lista.className = ''; lista.textContent = '';
+        if (!d.itens.length) lista.appendChild(el('div', { cls: 'vazio', txt: 'Nenhuma prova ainda. Toque em “Nova prova” e cadastre o gabarito da sua disciplina. Os outros professores acrescentam as deles na mesma prova.' }));
+        d.itens.forEach(function (c) { lista.appendChild(cardProva(c, d, rec)); });
+      }).catch(function (e) { lista.className = ''; lista.textContent = ''; lista.appendChild(erroBox(e)); });
+    }
+    rec();
+  }
+  function cardProva(c, d, rec) {
+    var tot = c.blocos.reduce(function (s, b) { return s + b.nq; }, 0);
+    var k = el('div', { cls: 'cqp' }, [el('div', { cls: 'cqp-h' }, [el('b', { txt: c.turma + ' · ' + (AV_ROT[c.av] || c.av) + ' · ' + c.bim + 'º período' + (c.grupo === 'AEE' ? ' · AEE' : '') }), el('small', { txt: c.id + ' · ' + tot + ' questões no cartão · lidos ' + c.lidos + '/' + c.alunos })])]);
+    c.blocos.forEach(function (b) {
+      var ln = el('div', { cls: 'cqb' }, [el('span', { cls: 'cqb-n', txt: b.n }), el('span', { cls: 'nm' }, [el('b', { txt: b.comp }), el('small', { txt: 'Prof. ' + (b.prof || '—') + ' · ' + b.nq + ' questões' })])]);
+      b.tipos.forEach(function (t) { ln.appendChild(el('span', { cls: 'tpd', style: 'background:' + TIPO_COR[t], txt: t })); });
+      if (b.meu) { var ed = el('button', { cls: 'mini', txt: '✏' }); ed.onclick = function () { formProva(c, b.n, rec); }; ln.appendChild(ed); }
+      k.appendChild(ln);
+    });
+    var ac = el('div', { cls: 'acoes' });
+    if (c.blocos.length < 4) { var add = el('button', { cls: 'sec', txt: '＋ Minha disciplina' }); add.onclick = function () { formProva(c, null, rec); }; ac.appendChild(add); }
+    var bc = el('button', { cls: 'prim', txt: '🖨 Cartões' }); bc.onclick = function () { janelaCartoes(c); }; ac.appendChild(bc);
+    var br = el('button', { cls: 'sec', txt: '📊 Resultados' }); br.onclick = function () { janelaResultados(c, rec); }; ac.appendChild(br);
+    if (d.eu && d.eu.direcao) { var ex = el('button', { cls: 'mini', txt: '🗑' }); ex.onclick = function () { if (confirm('Excluir esta prova inteira? Os resultados já lidos continuam na planilha.')) api('provaexcluir', { id: c.id }).then(rec); }; ac.appendChild(ex); }
+    k.appendChild(ac); return k;
+  }
+  function formProva(cad, blocoN, rec) {
+    var sh = janela(cad ? (blocoN ? 'Editar gabarito' : 'Minha disciplina nesta prova') : 'Nova prova'), corpo = el('div', { cls: 'muted', txt: 'Carregando…' }); sh.appendChild(corpo);
+    var ini = Promise.all([filtrosC().catch(function () { return { filtros: [] }; }), (cad && blocoN) ? api('provaget', { id: cad.id, bloco: blocoN }) : Promise.resolve(null)]);
+    ini.then(function (r) {
+      var F = r[0].filtros, got = r[1]; if (got && !got.ok) { corpo.textContent = got.msg; return; }
+      corpo.textContent = ''; corpo.className = '';
+      var turmas = uniq(F.map(function (f) { return f.turma; })), st = { nq: got ? got.bloco.nq : 0, grupo: cad ? cad.grupo : 'REGULAR', tipo: 'A', usa: { A: true, B: !!(got && got.bloco.gabB), C: !!(got && got.bloco.gabC) }, gab: { A: [], B: [], C: [] } };
+      if (got) { ['A', 'B', 'C'].forEach(function (t) { st.gab[t] = (got.bloco['gab' + t] || '').split(''); }); }
+      var sTurma = el('select'), sBim = el('select'), sAv = el('select'), comp = el('input', { type: 'text', placeholder: 'Ex.: Gestão de Projetos', list: 'dl-comp', value: got ? got.bloco.comp : '' }), dl = el('datalist', { id: 'dl-comp' }), total = el('input', { type: 'number', min: '1', max: '100', step: '0.5', value: got ? got.bloco.total : '10' }), nqIn = el('input', { type: 'number', min: '1', max: '10', value: '' }), qtxt = el('input', { type: 'text', placeholder: 'Ex.: ABCDEABC', autocapitalize: 'characters' }), msg = el('div', { cls: 'msg' }), gradeBox = el('div'), tabs = el('div');
+      turmas.forEach(function (t) { sTurma.appendChild(el('option', { value: t, txt: t })); });
+      [['1', '1º período'], ['2', '2º período'], ['3', '3º período'], ['4', '4º período']].forEach(function (p) { sBim.appendChild(el('option', { value: p[0], txt: p[1] })); }); sBim.value = '3';
+      [['AV1', 'AV-1'], ['RP1', 'RP-1'], ['AV2', 'AV-2']].forEach(function (p) { sAv.appendChild(el('option', { value: p[0], txt: p[1] })); });
+      function comps() { var t = cad ? cad.turma : sTurma.value; dl.textContent = ''; uniq(F.filter(function (f) { return f.turma === t; }).map(function (f) { return f.comp; })).forEach(function (c) { dl.appendChild(el('option', { value: c })); }); }
+      sTurma.onchange = comps; comps();
+      if (cad) corpo.appendChild(el('div', { cls: 'cqp-h', style: 'margin-bottom:8px' }, [el('b', { txt: cad.turma + ' · ' + (AV_ROT[cad.av] || cad.av) + ' · ' + cad.bim + 'º período' + (cad.grupo === 'AEE' ? ' · AEE' : '') }), el('small', { txt: 'Você está cadastrando a sua disciplina (professor: ' + S.nome + ')' })]));
+      else { corpo.appendChild(el('div', { cls: 'filtros' }, [el('div', {}, [el('label', { txt: 'Turma' }), sTurma]), el('div', {}, [el('label', { txt: 'Período' }), sBim]), el('div', {}, [el('label', { txt: 'Avaliação' }), sAv])]));
+        corpo.appendChild(el('label', { txt: 'Tipo de prova' })); corpo.appendChild(seg([['REGULAR', 'Regular (8 questões)'], ['AEE', 'AEE (4 questões)']], st.grupo, function (v) { st.grupo = v; if (!got) setNq(v === 'AEE' ? 4 : 8); })); }
+      corpo.appendChild(el('label', { txt: 'Disciplina' })); corpo.appendChild(comp); corpo.appendChild(dl);
+      corpo.appendChild(el('label', { txt: 'Nº de questões (padrão da escola: 8 · AEE: 4 · máx. 10)' }));
+      var qrow = el('div', { cls: 'acoes' }); [4, 8, 10].forEach(function (n) { var b = el('button', { cls: 'sec', txt: String(n) }); b.onclick = function () { setNq(n); }; qrow.appendChild(b); }); qrow.appendChild(nqIn); corpo.appendChild(qrow);
+      nqIn.onchange = function () { setNq(Number(nqIn.value)); };
+      corpo.appendChild(el('label', { txt: 'Valor da prova (nota máxima)' })); corpo.appendChild(total);
+      corpo.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Gabarito' })); corpo.appendChild(tabs); corpo.appendChild(qtxt); corpo.appendChild(gradeBox);
+      var bs = el('button', { cls: 'prim', txt: '💾 Salvar gabarito', style: 'width:100%;margin-top:12px' }); corpo.appendChild(bs); corpo.appendChild(msg);
+      function setNq(n) { n = Math.max(1, Math.min(10, Math.floor(n) || 0)); if (!n) return; st.nq = n; nqIn.value = n; ['A', 'B', 'C'].forEach(function (t) { st.gab[t] = st.gab[t].slice(0, n); while (st.gab[t].length < n) st.gab[t].push(''); }); desenha(); }
+      function desenhaTabs() {
+        tabs.textContent = ''; var w = el('div', { cls: 'seg' });
+        ['A', 'B', 'C'].forEach(function (t) { var b = el('button', { cls: st.tipo === t ? 'on' : '', txt: (t === 'A' ? '🟠 Laranja (A)' : (t === 'B' ? '🍉 Melancia (B)' : '🍇 Uva (C)')) + (t !== 'A' && !st.usa[t] ? ' · não usar' : '') }); b.onclick = function () { if (t !== 'A') st.usa[t] = true; if (t === 'C') st.usa.B = true; st.tipo = t; desenha(); }; w.appendChild(b); });
+        tabs.appendChild(w);
+        if (st.tipo !== 'A') { var off = el('button', { cls: 'mini', txt: 'Não usar a prova ' + TIPO_NOME[st.tipo], style: 'margin:6px 0' }); off.onclick = function () { st.usa[st.tipo] = false; if (st.tipo === 'B') st.usa.C = false; st.tipo = 'A'; desenha(); }; tabs.appendChild(off); }
+      }
+      function desenha() {
+        desenhaTabs(); gradeBox.textContent = ''; var t = st.tipo;
+        for (var q = 0; q < st.nq; q++) (function (q) {
+          var row = el('div', { cls: 'gq' }, [el('b', { txt: ('0' + (q + 1)).slice(-2) })]);
+          ['A', 'B', 'C', 'D', 'E', '*'].forEach(function (l) { var b = el('button', { cls: 'gl' + (st.gab[t][q] === l ? ' on' : ''), txt: l === '*' ? '✖' : l, title: l === '*' ? 'Questão anulada (todos pontuam)' : '' }); b.onclick = function () { st.gab[t][q] = l; Array.prototype.forEach.call(row.querySelectorAll('.gl'), function (x) { x.classList.remove('on'); }); b.classList.add('on'); }; row.appendChild(b); });
+          gradeBox.appendChild(row);
+        })(q);
+      }
+      qtxt.oninput = function () { var v = qtxt.value.toUpperCase().replace(/[^A-E*]/g, ''); if (v.length === st.nq) { st.gab[st.tipo] = v.split(''); qtxt.value = ''; desenha(); toast('Gabarito preenchido'); } };
+      bs.onclick = function () {
+        msg.textContent = ''; var n = st.nq, txt = function (t) { return st.gab[t].join(''); };
+        if (!comp.value.trim()) { msg.textContent = 'Informe a disciplina.'; return; } if (!n) { msg.textContent = 'Informe o número de questões.'; return; }
+        for (var t in st.usa) if (st.usa[t] && !new RegExp('^[A-E*]{' + n + '}$').test(txt(t))) { msg.textContent = 'Falta marcar todas as questões do gabarito ' + TIPO_NOME[t] + '.'; st.tipo = t; desenha(); return; }
+        bs.disabled = true; bs.textContent = 'Salvando…';
+        api('provasalvar', { id: cad ? cad.id : '', bloco: blocoN || '', turma: cad ? cad.turma : sTurma.value, bim: cad ? cad.bim : sBim.value, av: cad ? cad.av : sAv.value, grupo: st.grupo, comp: comp.value.trim(), nq: n, total: total.value, gabA: txt('A'), gabB: st.usa.B ? txt('B') : '', gabC: st.usa.C ? txt('C') : '' }).then(function (d) {
+          bs.disabled = false; bs.textContent = '💾 Salvar gabarito'; if (!d.ok) { msg.textContent = d.msg; return; } toast('Gabarito salvo (' + d.id + ')'); voltaCamada(); rec();
+        }).catch(function (e) { bs.disabled = false; bs.textContent = '💾 Salvar gabarito'; msg.textContent = erroTxt(e); });
+      };
+      setNq(got ? got.bloco.nq : (st.grupo === 'AEE' ? 4 : 8));
+    }).catch(function (e) { corpo.textContent = ''; corpo.appendChild(erroBox(e)); });
+  }
+
+  // ---------- gerar cartoes ----------
+  function janelaCartoes(c) {
+    var sh = janela('Cartões · ' + c.turma + ' · ' + (AV_ROT[c.av] || c.av)), corpo = el('div', { cls: 'muted', txt: 'Carregando os alunos…' }); sh.appendChild(corpo);
+    var comuns = ['A', 'B', 'C'].filter(function (t) { return c.blocos.every(function (b) { return b.tipos.indexOf(t) >= 0; }); }), modo = 'A', sel = {};
+    api('provacartoes', { id: c.id, modo: 'A' }).then(function (d) {
+      if (!d.ok) { corpo.textContent = d.msg; return; }
+      corpo.textContent = ''; corpo.className = '';
+      var ntot = c.blocos.reduce(function (s, b) { return s + b.nq; }, 0), nmax = Math.max.apply(null, c.blocos.map(function (b) { return b.nq; })), porFolha = nmax <= 4 ? 8 : 6;
+      corpo.appendChild(el('div', { cls: 'cqp-h' }, [el('b', { txt: c.blocos.length + ' disciplina(s) · ' + ntot + ' questões por cartão' }), el('small', { txt: 'Formato automático: ' + porFolha + ' cartões por folha A4, com linha de corte e tesoura' })]));
+      var op = [['A', 'Uma prova só (Laranja)']]; if (comuns.indexOf('B') >= 0) op.push(['AB', 'Duas provas: Laranja e Melancia alternadas']); if (comuns.indexOf('C') >= 0) op.push(['ABC', 'Três provas: Laranja, Melancia e Uva']);
+      corpo.appendChild(el('label', { txt: 'Versões da prova' })); corpo.appendChild(seg(op, 'A', function (v) { modo = v; }));
+      if (comuns.length < 2) corpo.appendChild(el('div', { cls: 'muted', txt: 'Para usar mais de uma versão (A/B/C), cada professor precisa cadastrar o gabarito Melancia (B) e Uva (C) da sua disciplina.' }));
+      var aee = c.grupo === 'AEE'; d.itens.forEach(function (i) { sel[i.mat] = !aee; });
+      corpo.appendChild(el('label', { txt: aee ? 'Marque os alunos do AEE' : 'Alunos (todos marcados)' }));
+      var ac = el('div', { cls: 'acoes' }), lst = el('div', { cls: 'cq-sel' }), b1 = el('button', { cls: 'mini', txt: 'Marcar todos' }), b0 = el('button', { cls: 'mini', txt: 'Limpar' });
+      function pinta() { lst.textContent = ''; d.itens.forEach(function (i) { var cb = el('label', { cls: 'cq-ck' + (sel[i.mat] ? ' on' : '') }, [el('span', { txt: sel[i.mat] ? '☑' : '☐' }), el('b', { txt: i.nome })]); cb.onclick = function (e) { e.preventDefault(); sel[i.mat] = !sel[i.mat]; pinta(); }; lst.appendChild(cb); }); cont.textContent = Object.keys(sel).filter(function (k) { return sel[k]; }).length + ' selecionado(s)'; }
+      var cont = el('div', { cls: 'muted' }); b1.onclick = function () { Object.keys(sel).forEach(function (k) { sel[k] = true; }); pinta(); }; b0.onclick = function () { Object.keys(sel).forEach(function (k) { sel[k] = false; }); pinta(); };
+      ac.appendChild(b1); ac.appendChild(b0); corpo.appendChild(ac); corpo.appendChild(lst); corpo.appendChild(cont); pinta();
+      var go = el('button', { cls: 'prim', txt: '🖨 Gerar cartões (PDF)', style: 'width:100%;margin-top:10px' }), msg = el('div', { cls: 'msg' }); corpo.appendChild(go); corpo.appendChild(msg);
+      go.onclick = function () {
+        var mats = Object.keys(sel).filter(function (k) { return sel[k]; }); if (!mats.length) { msg.textContent = 'Marque pelo menos um aluno.'; return; }
+        go.disabled = true; go.textContent = 'Gerando…'; msg.textContent = '';
+        api('provacartoes', { id: c.id, modo: modo, mats: mats }).then(function (r) {
+          if (!r.ok) throw new Error(r.msg); if (!window.OMR) throw new Error('Falta o arquivo omr.js no GitHub.');
+          return OMR.cartoes(r.prova, r.itens).then(function (o) { go.disabled = false; go.textContent = '🖨 Gerar cartões (PDF)'; saidaBlob('Cartões-resposta', 'Cartoes_' + c.turma + '_' + (AV_ROT[c.av] || c.av) + '_' + c.id, o.pdf, o.jpg, r.itens.length + ' cartão(ões) · ' + o.paginas + ' folha(s) · ' + o.porFolha + ' por folha. Imprima em A4, 100% (sem “ajustar à página”), e corte na linha tracejada.' + (r.semGab.length ? ' ATENÇÃO: falta gabarito em: ' + r.semGab.join('; ') : '')); });
+        }).catch(function (e) { go.disabled = false; go.textContent = '🖨 Gerar cartões (PDF)'; msg.textContent = (e && e.message) || 'Não foi possível gerar.'; });
+      };
+    }).catch(function (e) { corpo.textContent = ''; corpo.appendChild(erroBox(e)); });
+  }
+
+  // ---------- resultados ----------
+  function janelaResultados(c, rec) {
+    var sh = janela('Resultados · ' + c.turma + ' · ' + (AV_ROT[c.av] || c.av)), corpo = el('div', { cls: 'muted', txt: 'Carregando…' }); sh.appendChild(corpo);
+    function carrega() {
+      api('provaresultados', { id: c.id }).then(function (d) {
+        if (!d.ok) { corpo.textContent = d.msg; return; } corpo.textContent = ''; corpo.className = '';
+        corpo.appendChild(el('div', { cls: 'kpis6' }, [['Cartões lidos', d.itens.length], ['Faltam ler', d.faltam.length]].map(function (k) { return el('div', { cls: 'kp' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
+        d.blocos.forEach(function (b) { corpo.appendChild(el('div', { cls: 'cqb' }, [el('span', { cls: 'cqb-n', txt: b.n }), el('span', { cls: 'nm' }, [el('b', { txt: b.comp }), el('small', { txt: 'Prof. ' + (b.prof || '—') + ' · média ' + notaTxt(b.media) + ' · ' + b.aprov + ' com ≥ 60%' + (b.semNota ? ' · ' + b.semNota + ' sem gabarito' : '') })])])); });
+        var semN = d.blocos.some(function (b) { return b.semNota; });
+        if (semN) { var rc = el('button', { cls: 'prim', txt: '🔄 Recalcular notas (gabarito novo)', style: 'width:100%;margin:8px 0' }); rc.onclick = function () { rc.disabled = true; api('provarecalcular', { id: c.id }).then(function (r) { toast(r.alterados + ' nota(s) atualizada(s)'); carrega(); }); }; corpo.appendChild(rc); }
+        d.itens.forEach(function (a) { corpo.appendChild(el('div', { cls: 'lin' }, [el('span', { cls: 'av g', txt: iniciais(a.nome) }), el('span', { cls: 'nm' }, [el('b', { txt: a.nome }), el('small', { txt: 'Prova ' + (TIPO_NOME[a.tipo] || a.tipo) })]), el('span', { cls: 'cq-nn' }, d.blocos.map(function (b) { return el('i', { cls: notaCl(a.notas[b.n], b.total), txt: notaTxt(a.notas[b.n]) }); }))])); });
+        if (d.faltam.length) { corpo.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Ainda não lidos' })); corpo.appendChild(el('div', { cls: 'muted', txt: d.faltam.map(function (a) { return a.nome; }).join(' · ') })); }
+        var pdf = el('button', { cls: 'sec', txt: '📄 PDF / JPG dos resultados', style: 'margin-top:10px' });
+        pdf.onclick = function () {
+          var cab = ['Estudante', 'Prova'].concat(d.blocos.map(function (b) { return b.comp; })).concat(['Situação']);
+          var linhas = d.itens.map(function (a) { return [a.nome, TIPO_NOME[a.tipo] || a.tipo].concat(d.blocos.map(function (b) { return notaTxt(a.notas[b.n]); })).concat(['Lido']); });
+          pdfBoletim('Resultado da prova · ' + c.turma + ' · ' + (AV_ROT[c.av] || c.av), c.bim + 'º período · ' + d.blocos.map(function (b) { return b.comp + ' (Prof. ' + b.prof + ')'; }).join(' · '), cab, linhas, [['Lidos', d.itens.length], ['Faltam', d.faltam.length]].concat(d.blocos.map(function (b) { return ['Média ' + b.comp.slice(0, 12), notaTxt(b.media)]; })).slice(0, 6), 'Notas calculadas pelo gabarito de cada disciplina. ', 'Resultado_' + c.turma + '_' + c.id, true);
+        };
+        corpo.appendChild(pdf);
+      }).catch(function (e) { corpo.textContent = ''; corpo.appendChild(erroBox(e)); });
+    }
+    carrega();
+  }
+
+  // =====================================================================================
+  // PEDIDO DE REFEIÇÃO (professor ate 10:45) e visao da Cantina / Gestao
+  // =====================================================================================
+  function minHM(t) { var m = String(t || '').match(/(\d+):(\d+)/); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; }
+  function faltaTxt(a, l) { var d = minHM(l) - minHM(a); if (d <= 0) return 'prazo encerrado'; return 'faltam ' + (d >= 60 ? Math.floor(d / 60) + 'h' : '') + (d % 60 ? ('0' + d % 60).slice(-2) + 'min' : ''); }
+  function telaPedidoRef() {
+    limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Pedido de refeição'));
+    var pane = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t', txt: 'Quantos alunos vão comer hoje?' })]), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
+    function carrega() {
+      api('pedidoshoje').then(function (d) {
+        out.textContent = ''; out.className = '';
+        out.appendChild(el('div', { cls: 'cq-st ' + (d.aberto ? 'ok' : 'erro'), txt: (d.aberto ? '🕘 Prazo até ' + d.limite + ' · ' + faltaTxt(d.agora, d.limite) : '⛔ Prazo encerrado às ' + d.limite + '. Fale com a coordenação.') + ' · hoje ' + d.data }));
+        var sT = el('select'), sR = el('select'), q = el('input', { type: 'number', min: '0', max: '80', value: '' }), ob = el('input', { type: 'text', placeholder: 'Observação (opcional)' }), dica = el('div', { cls: 'muted' }), msg = el('div', { cls: 'msg' });
+        d.turmas.forEach(function (t) { sT.appendChild(el('option', { value: t.turma, txt: t.turma + (t.pediu ? ' ✔' : '') })); }); d.refeicoes.forEach(function (r) { sR.appendChild(el('option', { value: r, txt: r })); });
+        function ajusta() { var t = d.turmas.filter(function (x) { return x.turma === sT.value; })[0] || {}, ja = d.itens.filter(function (i) { return i.turma === sT.value && i.refeicao === sR.value; })[0]; dica.textContent = 'Matriculados: ' + (t.total || 0) + (t.presentes ? ' · presentes na entrada: ' + t.presentes : '') + (ja ? ' · já pedido: ' + ja.qtd + ' (' + ja.prof + ' às ' + ja.hora + ')' : ''); q.value = ja ? ja.qtd : (t.presentes || ''); }
+        sT.onchange = ajusta; sR.onchange = ajusta; ajusta();
+        out.appendChild(el('div', { cls: 'filtros' }, [el('div', {}, [el('label', { txt: 'Turma' }), sT]), el('div', {}, [el('label', { txt: 'Refeição' }), sR])]));
+        out.appendChild(el('label', { txt: 'Quantidade de refeições' })); out.appendChild(q); out.appendChild(dica); out.appendChild(ob);
+        var go = el('button', { cls: 'prim', txt: '📨 Enviar pedido à cantina', style: 'width:100%;margin-top:10px' }); out.appendChild(go); out.appendChild(msg);
+        if (!d.aberto && !(S.papel === 'DIRECAO')) go.disabled = true;
+        go.onclick = function () {
+          if (q.value === '') { msg.textContent = 'Informe a quantidade.'; return; } go.disabled = true; msg.textContent = '';
+          api('pedidosalvar', { turma: sT.value, refeicao: sR.value, qtd: q.value, obs: ob.value }).then(function (r) { go.disabled = false; if (!r.ok) { msg.textContent = r.msg; return; } toast('Pedido enviado: ' + r.qtd + ' · ' + r.turma); carrega(); }).catch(function (e) { go.disabled = false; msg.textContent = erroTxt(e); });
+        };
+        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: 'Pedidos de hoje' }));
+        if (!d.itens.length) out.appendChild(el('div', { cls: 'vazio', txt: 'Nenhum pedido ainda.' }));
+        d.itens.forEach(function (i) { out.appendChild(el('div', { cls: 'lin' }, [el('span', { cls: 'av g', txt: String(i.qtd) }), el('span', { cls: 'nm' }, [el('b', { txt: i.turma + ' · ' + i.refeicao }), el('small', { txt: i.prof + ' · ' + i.hora + (i.fora ? ' · fora do prazo' : '') + (i.obs ? ' · ' + i.obs : '') })])])); });
+      }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
+    }
+    carrega();
+  }
+  function telaPedidos() {
+    limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Pedidos de refeição'));
+    var pane = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t', txt: 'Pedidos dos professores' })]), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
+    Promise.all([api('pedidoshoje'), api('pedidosmensal').catch(function () { return null; })]).then(function (r) {
+      var d = r[0], m = r[1]; out.textContent = ''; out.className = '';
+      out.appendChild(el('div', { cls: 'cq-st ' + (d.aberto ? 'ok' : ''), txt: (d.aberto ? '🕘 Pedidos abertos até ' + d.limite + ' · ' + faltaTxt(d.agora, d.limite) : '✔ Pedidos encerrados às ' + d.limite) + ' · ' + d.data }));
+      var pend = d.turmas.filter(function (t) { return !t.pediu; });
+      out.appendChild(el('div', { cls: 'kpis6' }, [['Almoço', d.totais['Almoço'] || 0], ['Lanche', d.totais['Lanche da tarde'] || 0], ['Turmas sem pedido', pend.length]].map(function (k) { return el('div', { cls: 'kp' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
+      d.itens.forEach(function (i) { out.appendChild(el('div', { cls: 'lin' }, [el('span', { cls: 'av g', txt: String(i.qtd) }), el('span', { cls: 'nm' }, [el('b', { txt: i.turma + ' · ' + i.refeicao }), el('small', { txt: i.prof + ' · ' + i.hora + (i.fora ? ' · fora do prazo' : '') + (i.obs ? ' · ' + i.obs : '') })])])); });
+      if (pend.length) { out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Ainda sem pedido de almoço' })); out.appendChild(el('div', { cls: 'muted', txt: pend.map(function (t) { return t.turma + (t.presentes ? ' (' + t.presentes + ' presentes)' : ''); }).join(' · ') })); }
+      if (m && m.meses.length) {
+        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:16px', txt: 'Almoço: pedido × servido · ' + m.ano }));
+        var mx = Math.max.apply(null, m.meses.map(function (x) { return Math.max(x.pedAlmoco, x.servAlmoco); }).concat([1]));
+        m.meses.forEach(function (x) { out.appendChild(el('div', { cls: 'pm' }, [el('b', { txt: x.rot }), el('div', { cls: 'pm-b' }, [el('i', { style: 'width:' + Math.round(x.pedAlmoco * 100 / mx) + '%;background:#1E88E5' }), el('i', { style: 'width:' + Math.round(x.servAlmoco * 100 / mx) + '%;background:#2E7D32' })]), el('small', { txt: x.pedAlmoco + ' pedidos · ' + x.servAlmoco + ' servidos' + (x.pctAlmoco !== null ? ' · ' + x.pctAlmoco + '%' : '') + (x.mediaDia ? ' · média ' + x.mediaDia + '/dia' : '') })])); });
+        var t = m.total; out.appendChild(el('div', { cls: 'muted', style: 'margin-top:6px', txt: 'Ano: ' + t.pedAlmoco + ' pedidos de almoço, ' + t.servAlmoco + ' servidos' + (t.pctAlmoco !== null ? ' (' + t.pctAlmoco + '%)' : '') + ' em ' + t.dias + ' dias com pedido. Azul = pedido dos professores · verde = servido na cantina.' }));
+        var bp = el('button', { cls: 'sec', txt: '📄 PDF / JPG mensal', style: 'margin-top:8px' });
+        bp.onclick = function () { pdfBoletim('Pedidos de refeição · ' + m.ano, 'Almoço e lanche: pedido dos professores × servido na cantina', ['Mês', 'Dias', 'Almoço pedido', 'Almoço servido', '%', 'Lanche pedido', 'Lanche servido'], m.meses.map(function (x) { return [x.rot, String(x.dias), String(x.pedAlmoco), String(x.servAlmoco), x.pctAlmoco === null ? '—' : x.pctAlmoco + '%', String(x.pedLanche), String(x.servLanche)]; }), [['Pedidos almoço', t.pedAlmoco], ['Servidos', t.servAlmoco], ['Aderência', t.pctAlmoco === null ? '—' : t.pctAlmoco + '%'], ['Dias', t.dias]], 'Aderência = servido ÷ pedido. ', 'Pedidos_refeicao_' + m.ano, true); };
+        out.appendChild(bp);
+      }
+    }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
+  }
+
   function iniciar() {
     var pp = (S.papel || 'PROF').toUpperCase();
     if (S.perfil === 'prof' && pp === 'PORTARIA') { var P = [['es', '📟 Estação', function () { telaEstacao('P'); }], ['mn', '✍ Manual', telaPortaria], ['fd', '📅 Sáb/Dom', telaFds], ['hj', '📊 Hoje', telaHoje], ['av', '📢 Avisos', telaAvisos]]; P[0][2](); abas(P, 'es'); }
-    else if (S.perfil === 'prof' && pp === 'CANTINA') { var C = [['es', '📟 Estação', function () { telaEstacao('C'); }], ['ls', '📋 Lista', telaListaCantina], ['hj', '📊 Hoje', telaHoje], ['ca', 'Cardápio', telaCardapio], ['pq', '📋 Pesquisas', function () { telaPesquisas(null); }], ['av', '📢 Avisos', telaAvisos]]; C[0][2](); abas(C, 'es'); }
-    else if (S.perfil === 'prof' && pp === 'ADMIN') { var M = [['gs', '⚙ Gestão', telaGestao], ['hj', '📊 Hoje', telaHoje], ['ca', '🍽 Cardápio', telaCardapio], ['av', '📢 Avisos', telaAvisos]]; M[0][2](); abas(M, 'gs'); }
-    else if (S.perfil === 'prof' && pp === 'DIRECAO') { var D = [['hj', '📊 Hoje', telaHoje], ['dr', '📘 Diário', telaDiario], ['es', '📟 Estação', function () { telaEstacao('D'); }], ['en', '✍ Manual', telaPortaria], ['fd', '📅 Sáb/Dom', telaFds], ['rf', '🍽 Refeição', telaRefeicao], ['gs', '⚙ Gestão', telaGestao], ['av', '📢 Avisos', telaAvisos]]; D[0][2](); abas(D, 'hj'); }
-    else if (S.perfil === 'prof') { var L = [['dr', '📘 Diário', telaDiario], ['ca', '🍽 Cardápio', telaCardapio], ['av', '📢 Avisos', telaAvisos]]; L[0][2](); abas(L, 'dr'); }
+    else if (S.perfil === 'prof' && pp === 'CANTINA') { var C = [['es', '📟 Estação', function () { telaEstacao('C'); }], ['ls', '📋 Lista', telaListaCantina], ['pd', '🍴 Pedidos', telaPedidos], ['hj', '📊 Hoje', telaHoje], ['ca', 'Cardápio', telaCardapio], ['pq', '📋 Pesquisas', function () { telaPesquisas(null); }], ['av', '📢 Avisos', telaAvisos]]; C[0][2](); abas(C, 'es'); }
+    else if (S.perfil === 'prof' && pp === 'ADMIN') { var M = [['gs', '⚙ Gestão', telaGestao], ['pd', '🍴 Pedidos', telaPedidos], ['hj', '📊 Hoje', telaHoje], ['ca', '🍽 Cardápio', telaCardapio], ['av', '📢 Avisos', telaAvisos]]; M[0][2](); abas(M, 'gs'); }
+    else if (S.perfil === 'prof' && pp === 'DIRECAO') { var D = [['hj', '📊 Hoje', telaHoje], ['dr', '📘 Diário', telaDiario], ['es', '📟 Estação', function () { telaEstacao('D'); }], ['en', '✍ Manual', telaPortaria], ['fd', '📅 Sáb/Dom', telaFds], ['rf', '🍽 Refeição', telaRefeicao], ['pd', '🍴 Pedidos', telaPedidos], ['gs', '⚙ Gestão', telaGestao], ['av', '📢 Avisos', telaAvisos]]; D[0][2](); abas(D, 'hj'); }
+    else if (S.perfil === 'prof') { var L = [['dr', '📘 Diário', telaDiario], ['pd', '🍴 Pedido', telaPedidoRef], ['ca', '🍽 Cardápio', telaCardapio], ['av', '📢 Avisos', telaAvisos]]; L[0][2](); abas(L, 'dr'); }
     else { var A = [['dr', '📘 Diário', telaDiarioAluno], ['rg', '📲 Registrar', telaRegistrar], ['qr', '▣ Meu QR', telaQR], ['ca', '🍽 Cardápio', telaCardapio]]; A[0][2](); abas(A, 'dr'); }
     sincronizarFila(); badgeAvisos();
   }
@@ -188,7 +496,45 @@
       el('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:8px' }, [mostrar, el('span', { txt: 'Mostrar o que estou digitando' })]), el('div', { style: 'margin-top:10px' }, [ok]), msg, cancel,
       el('div', { cls: 'muted', style: 'margin-top:10px', txt: 'Esqueceu o PIN? Procure a coordenação: ela emite um novo.' })]));
   }
-  function erroBox(e) { return el('div', { cls: 'msg', txt: offline(e) ? 'Sem internet.' : 'Não foi possível carregar.' }); }
+  function erroTxt(e) {
+    var m = e && e.message;
+    if (offline(e)) return 'Sem internet.';
+    if (m === 'ACAO_INVALIDA') return 'Esta função precisa do Apps Script atualizado (v13). Veja o LEIA-ME_v13.';
+    if (m === 'SESSAO_EXPIRADA') return 'Sessão expirada. Toque em Sair e entre de novo.';
+    return 'Não foi possível carregar.' + (m ? ' (' + m + ')' : '');
+  }
+  function erroBox(e) { return el('div', { cls: 'msg', txt: erroTxt(e) }); }
+  // ---- plano B: monta busca e ficha a partir do que o app ja le (filtros + boletim), sem depender de acao nova no Apps Script ----
+  var cacheF = null, cacheT = {};
+  function filtrosC() { if (!cacheF) cacheF = api('filtros').catch(function (e) { cacheF = null; throw e; }); return cacheF; }
+  function norm(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function alunosViaBoletim() {
+    return filtrosC().then(function (d) {
+      var vistos = {}, ts = []; d.filtros.forEach(function (f) { if (!vistos[f.turma]) { vistos[f.turma] = 1; ts.push(f); } });
+      return Promise.all(ts.map(function (f) {
+        if (!cacheT[f.turma]) cacheT[f.turma] = api('boletim', { turma: f.turma, comp: f.comp, bim: f.bim }).then(function (b) { return b.linhas.map(function (l) { return { mat: l.mat, nome: l.nome, turma: f.turma }; }); }).catch(function () { delete cacheT[f.turma]; return []; });
+        return cacheT[f.turma];
+      })).then(function (a) { return [].concat.apply([], a); });
+    });
+  }
+  function buscaViaBoletim(q) {
+    var n = norm(q); return alunosViaBoletim().then(function (all) { return { itens: all.filter(function (a) { return norm(a.nome).indexOf(n) >= 0; }).slice(0, 10) }; });
+  }
+  function fichaViaBoletim(mat, turma, nome) {
+    return filtrosC().then(function (d) {
+      var F = d.filtros.filter(function (f) { return f.turma === turma; });
+      return Promise.all(F.map(function (f) {
+        return api('boletim', { turma: f.turma, comp: f.comp, bim: f.bim }).then(function (b) {
+          var me = null, s = 0, n = 0; b.linhas.forEach(function (l) { var m = num(l.media); if (m !== null) { s += m; n++; } if (l.mat === mat) me = l; });
+          return me ? { turma: f.turma, comp: f.comp, bim: f.bim, av1: me.av1, rp1: me.rp1, av2: me.av2, media: me.media, sit: me.sit, pend: me.pend, turmaMedia: n ? Math.round(s / n * 10) / 10 : '', _nome: me.nome } : null;
+        }).catch(function () { return null; });
+      }));
+    }).then(function (L) {
+      L = L.filter(Boolean).sort(function (a, b) { return (Number(a.bim) - Number(b.bim)) || a.comp.localeCompare(b.comp); });
+      if (!L.length) return { ok: false, msg: 'Aluno não encontrado nas notas publicadas.' };
+      return { ok: true, mat: mat, nome: nome || L[0]._nome, turma: turma, linhas: L, atualizado: '', faltas: null };
+    });
+  }
 
   // ---------- aluno: notas ----------
   function telaNotas() {
@@ -250,6 +596,7 @@
       var bar = el('div', { cls: 'acoes' });
       bar.appendChild(botaoCor('⬇ Salvar PDF', '#C62828', function () { baixar(pdf, base + '.pdf'); msg.textContent = '✔ PDF salvo em Downloads: ' + base + '.pdf'; }));
       bar.appendChild(botaoCor('🖼 Salvar JPG', '#2E7D32', function () { baixar(jpg, base + '.jpg'); msg.textContent = '✔ Imagem salva em Downloads: ' + base + '.jpg'; }));
+      if (doc.qr && doc.qr.url) bar.appendChild(botaoCor('▣ QR da ficha', '#7C3AED', function () { qrJanela({ nome: doc.nome || doc.titulo, mat: doc.cod || '', url: doc.qr.url }); }));
       try {
         var f = new File([pdf], base + '.pdf', { type: 'application/pdf' });
         if (navigator.canShare && navigator.canShare({ files: [f] })) bar.appendChild(botaoCor('📤 Compartilhar', '#1E88E5', function () { navigator.share({ files: [f], title: doc.titulo }).catch(function () { }); }));
@@ -299,7 +646,7 @@
     };
   }
   function qrJanela(d) {
-    var sh = janela('QR da ficha'), url = urlFicha(d.mat), q = qrcode(0, 'M'); q.addData(url); q.make();
+    var sh = janela('QR da ficha'), url = d.url || urlFicha(d.mat), q = qrcode(0, 'M'); q.addData(url); q.make();
     var img = el('img', { alt: 'QR da ficha', src: q.createDataURL(10, 4), style: 'width:260px;height:260px;display:block;margin:12px auto' });
     sh.appendChild(el('div', { style: 'text-align:center' }, [el('b', { txt: d.nome }), el('div', { cls: 'muted', txt: 'Aponte a câmera: abre o app já com a matrícula ' + d.mat + ' (o aluno ainda digita o PIN).' }), img]));
     var bar = el('div', { cls: 'acoes' }), msg = el('div', { cls: 'okmsg' });
@@ -347,6 +694,8 @@
     fer.appendChild(mItem('🗓', '#0288D1', 'Relatório de faltas', 'Faltas, justificativas, atestados e atrasos', function () { subDe(telaFaltas, telaDiario); }));
     fer.appendChild(mItem('🔁', '#EF6C00', 'RP-1', 'Quem precisa de recuperação', function () { subDe(telaRP1, telaDiario); }));
     fer.appendChild(mItem('✔', '#2E7D32', 'Chamada', 'Lista da turma', function () { subDe(telaChamada, telaDiario); }));
+    fer.appendChild(mItem('▣', '#0B1F4B', 'Correção Automática QR', 'Lê o cartão-resposta · provas, gabaritos e cartões', function () { subDe(telaCorrecao, telaDiario); }));
+    fer.appendChild(mItem('🍴', '#D84315', 'Pedido de refeição', 'Informe a cantina até 10:45', function () { subDe(telaPedidoRef, telaDiario); }));
     $app.appendChild(fer);
     $app.appendChild(el('div', { cls: 'lema', txt: 'O que construímos hoje definirá nosso amanhã!' }));
   }
@@ -387,7 +736,14 @@
         api('boletim', { turma: sT.value, comp: sC.value, bim: String(n) }).then(function (b) {
           lista.textContent = ''; var L = b.linhas, N = L.length, tem = function (v) { return num(v) !== null; }, filtro = '';
           var nums = L.map(function (l) { return num(l.media); }).filter(function (x) { return x !== null; }), med = nums.length ? nums.reduce(function (x, y) { return x + y; }, 0) / nums.length : null, mdn = mediana(nums), r = b.resumo;
-          lista.appendChild(el('div', { cls: 'kpis6' }, [['Estudantes', r.n], ['Aprovados', r.apr], ['Recuperação', r.rec], ['A lançar', r.pend], ['Média da turma', fmt(med)], ['Mediana', fmt(mdn)]].map(function (k) { return el('div', { cls: 'kp' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
+          var kfil = '', kbtn = {};
+          var KP = [['Estudantes', r.n, '', '#1E88E5'], ['Aprovados', r.apr, 'apr', '#2E7D32'], ['Recuperação', r.rec, 'rec', '#EF6C00'], ['A lançar', r.pend, 'pend', '#7C3AED'], ['Média da turma', fmt(med), null], ['Mediana', fmt(mdn), null]];
+          lista.appendChild(el('div', { cls: 'kpis6' }, KP.map(function (k) {
+            var b = el(k[2] === null ? 'div' : 'button', { cls: 'kp' + (k[2] === null ? '' : ' kpb'), style: k[3] ? '--kc:' + k[3] : '' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]);
+            if (k[2] !== null) { kbtn[k[2]] = b; b.onclick = function () { kfil = (kfil === k[2] || k[2] === '') ? '' : k[2]; filtro = ''; marca(); pintar(); if (kfil) { try { rowsBox.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { } } }; }
+            return b;
+          })));
+          function marca() { Object.keys(kbtn).forEach(function (x) { kbtn[x].classList.toggle('on', x !== '' && x === kfil); }); }
           // Avaliacoes: chave abracando AV-1, RP-1 e AV-2 que levam a Media
           var conv = L.filter(function (l) { return String(l.sit).indexOf('RECUPERA') === 0 || tem(l.rp1); });
           var AV = [['av1', 'AV-1', '#1E88E5', L.filter(function (l) { return tem(l.av1); }).length, N], ['rp1', 'RP-1', '#EF6C00', conv.filter(function (l) { return tem(l.rp1); }).length, conv.length], ['av2', 'AV-2', '#7C3AED', L.filter(function (l) { return tem(l.av2); }).length, N]];
@@ -395,20 +751,24 @@
           var pills = {}, rowsBox = el('div'), dica = el('div', { cls: 'muted', style: 'margin:6px 2px 2px' });
           AV.forEach(function (a) {
             var pb = el('button', { cls: 'pill', style: 'background:' + a[2] + '22;color:' + a[2] }, [el('b', { txt: a[1] }), el('span', { txt: a[3] + '/' + a[4] })]); pills[a[0]] = [pb, a[2]];
-            pb.onclick = function () { filtro = filtro === a[0] ? '' : a[0]; AV.forEach(function (x) { var p = pills[x[0]]; p[0].classList.toggle('on', filtro === x[0]); p[0].style.background = filtro === x[0] ? x[2] : x[2] + '22'; p[0].style.color = filtro === x[0] ? '#fff' : x[2]; }); pintar(); }; avl.appendChild(pb);
+            pb.onclick = function () { filtro = filtro === a[0] ? '' : a[0]; kfil = ''; marca(); AV.forEach(function (x) { var p = pills[x[0]]; p[0].classList.toggle('on', filtro === x[0]); p[0].style.background = filtro === x[0] ? x[2] : x[2] + '22'; p[0].style.color = filtro === x[0] ? '#fff' : x[2]; }); pintar(); }; avl.appendChild(pb);
           });
           avl.appendChild(el('div', { cls: 'pill fim' }, [el('b', { txt: '= Média' }), el('span', { txt: nums.length + '/' + N })]));
           lista.appendChild(avl); lista.appendChild(dica); lista.appendChild(rowsBox);
           function pintar() {
             rowsBox.textContent = '';
-            var vis = L.filter(function (l) { if (!filtro) return true; if (filtro === 'rp1') return conv.indexOf(l) >= 0 && !tem(l.rp1); return !tem(l[filtro]); });
-            dica.textContent = filtro ? 'Mostrando ' + vis.length + ' sem ' + (filtro === 'rp1' ? 'RP-1 (entre os convocados)' : filtro === 'av1' ? 'AV-1' : 'AV-2') + '. Toque de novo no botão para ver todos.' : 'Toque em AV-1, RP-1 ou AV-2 para ver quem ainda não tem a nota.';
+            var vis = L.filter(function (l) {
+              if (kfil === 'apr') return l.sit === 'APROVADO'; if (kfil === 'rec') return String(l.sit).indexOf('RECUPERA') === 0; if (kfil === 'pend') return !!l.pend;
+              if (!filtro) return true; if (filtro === 'rp1') return conv.indexOf(l) >= 0 && !tem(l.rp1); return !tem(l[filtro]);
+            });
+            if (kfil) { dica.textContent = 'Mostrando ' + vis.length + ' em “' + { apr: 'Aprovados', rec: 'Recuperação', pend: 'A lançar' }[kfil] + '”. Toque no cartão de novo para ver todos · toque em um nome para abrir a ficha.'; }
+            else dica.textContent = filtro ? 'Mostrando ' + vis.length + ' sem ' + (filtro === 'rp1' ? 'RP-1 (entre os convocados)' : filtro === 'av1' ? 'AV-1' : 'AV-2') + '. Toque de novo no botão para ver todos.' : 'Toque em AV-1, RP-1 ou AV-2 para ver quem ainda não tem a nota.';
             vis.forEach(function (l) {
               var c = chipSit(l), row = el('button', { cls: 'lin' }, [el('span', { cls: 'av', style: 'background:' + cor + '22;color:' + cor, txt: iniciais(l.nome) }), el('span', { cls: 'nm' }, [el('b', { txt: l.nome }), el('small', { cls: c, txt: l.pend ? l.pend : (l.media === '' ? 'EM ANDAMENTO' : l.sit) })]), el('span', { cls: 'md ' + c, txt: fmt(l.media) })]);
               row.onclick = function () {
                 var all = rowsBox.querySelectorAll('.lin'); for (var i = 0; i < all.length; i++) all[i].classList.remove('sel'); row.classList.add('sel');
                 if (estreito() && !split.classList.contains('ver')) pushCamada(function () { split.classList.remove('ver'); });
-                split.classList.add('ver'); renderFicha(dir, l.mat, voltaCamada); window.scrollTo(0, 0);
+                split.classList.add('ver'); renderFicha(dir, l.mat, voltaCamada, { nome: l.nome, turma: sT.value }); window.scrollTo(0, 0);
               };
               rowsBox.appendChild(row);
             });
@@ -421,9 +781,12 @@
     }).catch(function (e) { fil.textContent = ''; fil.appendChild(erroBox(e)); });
   }
   // Ficha do aluno na tela: notas por periodo + media da turma + frequencia + PDF / JPG / QR
-  function renderFicha(box, mat, volta) {
+  function renderFicha(box, mat, volta, ref) {
     box.textContent = ''; box.appendChild(el('div', { cls: 'muted', txt: 'Carregando a ficha…' }));
-    api('diarioaluno', { mat: mat }).then(function (d) {
+    api('diarioaluno', { mat: mat }).catch(function (e) {
+      if (e && e.message === 'ACAO_INVALIDA' && ref && ref.turma) return fichaViaBoletim(mat, ref.turma, ref.nome);
+      throw e;
+    }).then(function (d) {
       box.textContent = ''; if (!d.ok) { box.appendChild(el('div', { txt: d.msg })); return; }
       if (volta) { var vb = el('button', { cls: 'sec so-estreito', txt: '← Turma' }); vb.onclick = volta; box.appendChild(vb); }
       var ms = d.linhas.map(function (l) { return num(l.media); }).filter(function (x) { return x !== null; }), mg = ms.length ? ms.reduce(function (x, y) { return x + y; }, 0) / ms.length : null;
@@ -476,7 +839,7 @@
           f.itens.forEach(function (i) {
             var x = i.f, c = x.pct === null ? '' : (x.pct >= 25 ? 'rec' : (x.pct >= 15 ? 'amb' : 'ok'));
             var row = el('button', { cls: 'lin' }, [el('span', { cls: 'av g', txt: iniciais(i.nome) }), el('span', { cls: 'nm' }, [el('b', { txt: i.nome }), el('small', { txt: 'F ' + x.F + ' · FJ ' + x.FJ + ' · AT ' + x.AT + ' · ATR ' + x.ATR + (x.pct !== null ? ' · ' + pctTxt(x.pct) : '') })]), el('span', { cls: 'md ' + c, txt: String(x.faltas) })]);
-            row.onclick = function () { var sh = janela('Ficha do aluno'), inner = el('div'); sh.appendChild(inner); renderFicha(inner, i.mat, null); }; res.appendChild(row);
+            row.onclick = function () { var sh = janela('Ficha do aluno'), inner = el('div'); sh.appendChild(inner); renderFicha(inner, i.mat, null, { nome: i.nome, turma: sT.value }); }; res.appendChild(row);
           });
           if (f.itens.length) res.appendChild(botaoCor('📄 Relatório de faltas · PDF / JPG', '#0288D1', function () {
             pdfBoletim('Relatório de Faltas', f.turma + ' · ' + (sM.value ? MESES[Number(sM.value)] + ' de ' + anoAtual() : 'ano letivo ' + anoAtual()) + ' · Prof. ' + S.nome, ['Estudante', 'F', 'FJ', 'AT', 'ATR', 'Faltas', '%', 'Situação'],
@@ -506,9 +869,10 @@
     var tm = null;
     q.oninput = function () { clearTimeout(tm); tm = setTimeout(function () {
       if (q.value.trim().length < 3) { lista.textContent = ''; return; }
-      api('diarioaluno', { q: q.value }).then(function (d) {
+      lista.textContent = ''; lista.appendChild(el('div', { cls: 'muted', txt: 'Buscando…' }));
+      api('diarioaluno', { q: q.value }).catch(function (e) { if (e && e.message === 'ACAO_INVALIDA') return buscaViaBoletim(q.value); throw e; }).then(function (d) {
         lista.textContent = ''; if (!d.itens.length) lista.appendChild(el('div', { cls: 'muted', txt: 'Nenhum aluno encontrado.' }));
-        d.itens.forEach(function (i) { var b = el('button', { cls: 'lin' }, [el('span', { cls: 'av g', txt: iniciais(i.nome) }), el('span', { cls: 'nm' }, [el('b', { txt: i.nome }), el('small', { txt: i.turma })])]); b.onclick = function () { res.style.display = 'block'; renderFicha(res, i.mat, null); }; lista.appendChild(b); });
+        d.itens.forEach(function (i) { var b = el('button', { cls: 'lin' }, [el('span', { cls: 'av g', txt: iniciais(i.nome) }), el('span', { cls: 'nm' }, [el('b', { txt: i.nome }), el('small', { txt: i.turma })])]); b.onclick = function () { res.style.display = 'block'; renderFicha(res, i.mat, null, i); res.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; lista.appendChild(b); });
       }).catch(function (e) { lista.textContent = ''; lista.appendChild(erroBox(e)); });
     }, 350); };
   }
