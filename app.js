@@ -119,7 +119,9 @@
     print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
     open: '<path d="M14 3h7v7M21 3l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>',
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
-    check: '<path d="M20 6 9 17l-5-5"/>'
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    som: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+    mudo: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>'
   };
   function icone(nome, tam) {
     var NS = 'http://www.w3.org/2000/svg', v = document.createElementNS(NS, 'svg'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('class', 'svgi'); v.setAttribute('aria-hidden', 'true');
@@ -127,6 +129,7 @@
   }
   function btnIco(nome, txt, cls, extra) { var b = el('button', { cls: cls || '', style: extra || '' }); b.appendChild(icone(nome, 20)); b.appendChild(el('span', { txt: txt })); return b; }
   var TIPO_COR = { A: '#F57C00', B: '#C2185B', C: '#6A1B9A' }, TIPO_NOME = { A: 'LARANJA', B: 'MELANCIA', C: 'UVA' }, AV_ROT = { AV1: 'AV-1', RP1: 'RP-1', AV2: 'AV-2' };
+  function som(n) { try { if (window.SOM) window.SOM[n](); } catch (e) { } }
   var AV_COR = { AV1: '#1565C0', RP1: '#E65100', AV2: '#2E7D32' };
   function chipsProva(c) {
     var w = el('div', { cls: 'chips' }, [el('span', { cls: 'chp t', txt: c.turma }), el('span', { cls: 'chp p', txt: c.bim + 'º período' }), el('span', { cls: 'chp a', style: 'background:' + (AV_COR[c.av] || '#1565C0'), txt: AV_ROT[c.av] || c.av })]);
@@ -182,12 +185,14 @@
     var st = el('div', { cls: 'cq-st', txt: 'Abrindo a câmera…' }), vw = el('div', { cls: 'cq-vw' }), video = el('video', { playsinline: '', autoplay: '' }), res = el('div'), lista = el('div'), fila = el('div', { cls: 'muted' });
     video.muted = true; vw.appendChild(video); vw.appendChild(el('div', { cls: 'cq-fr' }));
     var bCam = btnIco('camera', 'Abrir câmera', 'prim big', 'display:none'), bFoto = btnIco('camera', 'Foto do cartão', 'foto'), arq = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' }), bSinc = el('button', { cls: 'sec', txt: 'Enviar pendentes', style: 'display:none' });
-    box.appendChild(st); box.appendChild(vw); box.appendChild(el('div', { cls: 'acoes' }, [bCam, bFoto, bSinc, arq])); box.appendChild(res); box.appendChild(fila); box.appendChild(lista);
-    var pausa = true, ocupado = false, ultimo = null, recentes = {}, lidos = [];
+    var bSom = el('button', { cls: 'sec somb' }); function pintaSom() { var m = window.SOM && SOM.estaMudo(); bSom.textContent = ''; bSom.appendChild(icone(m ? 'mudo' : 'som', 18)); bSom.appendChild(el('span', { txt: m ? ' Som desligado' : ' Som ligado' })); }
+    bSom.onclick = function () { if (!window.SOM) return; SOM.unlock(); SOM.mudo(!SOM.estaMudo()); pintaSom(); if (!SOM.estaMudo()) SOM.sucesso(); }; pintaSom(); som('unlock');
+    box.appendChild(st); box.appendChild(vw); box.appendChild(el('div', { cls: 'acoes' }, [bCam, bFoto, bSinc, arq])); box.appendChild(el('div', { style: 'margin:6px 0 2px' }, [bSom])); box.appendChild(res); box.appendChild(fila); box.appendChild(lista);
+    var pausa = true, ocupado = false, ultimo = null, recentes = {}, lidos = [], repetido = false;
     function atualizaFila() { var n = filaCQ().length; fila.textContent = n ? ('⚠ ' + n + ' cartão(ões) aguardando internet.') : ''; bSinc.style.display = n ? '' : 'none'; }
     function aviso(t, cl) { st.textContent = t; st.className = 'cq-st' + (cl ? ' ' + cl : ''); }
     function retoma(ms) { setTimeout(function () { pausa = false; ocupado = false; ultimo = null; }, ms || 0); }
-    function falha(m) { aviso('✖ ' + m, 'erro'); retoma(2800); }
+    function falha(m) { aviso('✖ ' + m, 'erro'); som('erro'); retoma(2800); }
     function listar() {
       lista.textContent = ''; if (!lidos.length) return; lista.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Lidos nesta sessão: ' + lidos.length }));
       lidos.slice(-8).reverse().forEach(function (l) { lista.appendChild(el('div', { cls: 'cq-li' }, [el('b', { txt: l.nome }), el('span', { txt: l.txt })])); });
@@ -196,9 +201,9 @@
       aviso('Corrigindo…', ''); pausa = true;
       return api('provacorrigir', { qr: qr, resp: resp }).then(function (d) {
         if (!d.ok) { falha(d.msg); return; }
-        recentes[qr] = Date.now(); lidos = lidos.filter(function (x) { return x.mat !== d.mat; }); lidos.push({ mat: d.mat, nome: d.nome, txt: d.blocos.map(function (b) { return notaTxt(b.nota); }).join(' · ') }); listar(); mostra(d, leitura, qr, resp);
+        recentes[qr] = Date.now(); repetido = lidos.some(function (x) { return x.mat === d.mat; }); lidos = lidos.filter(function (x) { return x.mat !== d.mat; }); lidos.push({ mat: d.mat, nome: d.nome, txt: d.blocos.map(function (b) { return notaTxt(b.nota); }).join(' · ') }); listar(); mostra(d, leitura, qr, resp);
       }).catch(function (e) {
-        if (offline(e)) { var f = filaCQ(); f.push({ qr: qr, resp: resp, q: Date.now() }); salvaFilaCQ(f); recentes[qr] = Date.now(); atualizaFila(); aviso('✔ Cartão guardado (sem internet). Será corrigido quando a conexão voltar.', 'ok'); retoma(1800); }
+        if (offline(e)) { var f = filaCQ(); f.push({ qr: qr, resp: resp, q: Date.now() }); salvaFilaCQ(f); recentes[qr] = Date.now(); atualizaFila(); aviso('✔ Cartão guardado (sem internet). Será corrigido quando a conexão voltar.', 'ok'); som('sucesso'); retoma(1800); }
         else falha(erroTxt(e));
       });
     }
@@ -222,7 +227,7 @@
       function fecha() { clearTimeout(auto); res.textContent = ''; aviso('Pronto. Aponte para o próximo cartão.', ''); retoma(400); }
       prox.onclick = fecha;
       salvar.onclick = function () { clearTimeout(auto); enviar(qr, partes.map(function (p) { return p.join(''); }).join('|'), null); };
-      aviso('✔ ' + d.nome + ' corrigido.', 'ok'); if (limpo) auto = setTimeout(fecha, 2600);
+      aviso('✔ ' + d.nome + ' corrigido.', 'ok'); som(repetido ? 'duplicado' : (limpo ? 'sucesso' : 'duvida')); if (limpo) auto = setTimeout(fecha, 2600);
     }
     function aceita(r) {
       if (!r.ok) { aviso(r.motivo, r.qr ? 'aviso' : ''); return false; }
@@ -244,10 +249,10 @@
         .then(function () { bCam.style.display = 'none'; aviso('Enquadre o cartão inteiro: os 4 quadrados pretos e o QR.', ''); retoma(0); })
         .catch(function () { aviso('Não consegui abrir a câmera. Permita o acesso na barra do navegador ou use “Foto do cartão”.', 'aviso'); bCam.style.display = ''; });
     }
-    bCam.onclick = abrir; bFoto.onclick = function () { arq.click(); };
+    bCam.onclick = function () { som('unlock'); abrir(); }; bFoto.onclick = function () { som('unlock'); arq.click(); };
     arq.onchange = function () {
       var f = arq.files && arq.files[0]; if (!f) return; arq.value = ''; pausa = true; aviso('Lendo a foto…', '');
-      var im = new Image(); im.onload = function () { var r; try { r = OMR.lerQuadro(im); } catch (e) { r = { ok: false, motivo: 'Erro na leitura.' }; } URL.revokeObjectURL(im.src); if (!aceita(r)) { retoma(500); return; } enviar(r.qr, r.resp, r); }; im.onerror = function () { aviso('Não consegui abrir a foto.', 'erro'); retoma(500); }; im.src = URL.createObjectURL(f);
+      var im = new Image(); im.onload = function () { var r; try { r = OMR.lerQuadro(im); } catch (e) { r = { ok: false, motivo: 'Erro na leitura.' }; } URL.revokeObjectURL(im.src); if (!aceita(r)) { som('erro'); retoma(500); return; } enviar(r.qr, r.resp, r); }; im.onerror = function () { aviso('Não consegui abrir a foto.', 'erro'); retoma(500); }; im.src = URL.createObjectURL(f);
     };
     bSinc.onclick = function () { bSinc.textContent = 'Enviando…'; sincCQ(function (n) { bSinc.textContent = 'Enviar pendentes'; atualizaFila(); toast(n ? n + ' cartão(ões) corrigido(s)' : 'Nada enviado'); }); };
     timers.push(setInterval(passo, 350)); atualizaFila(); sincCQ(function () { atualizaFila(); });
