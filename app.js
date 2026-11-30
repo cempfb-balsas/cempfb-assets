@@ -105,6 +105,27 @@
   // =====================================================================================
   // v13: CORREÇÃO AUTOMÁTICA POR QR (cartão-resposta) + PEDIDO DE REFEIÇÃO
   // =====================================================================================
+
+  // ---------- icones de linha (SVG, estilo moderno) ----------
+  var ICO = {
+    aluno: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
+    faltas: '<rect x="3" y="4" width="18" height="18" rx="2.5"/><path d="M16 2v4M8 2v4M3 10h18M9.5 14l5 5M14.5 14l-5 5"/>',
+    rp: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>',
+    chamada: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+    qr: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="3.5" height="3.5" rx=".5"/><rect x="13.5" y="7" width="3.5" height="3.5" rx=".5"/><rect x="7" y="13.5" width="3.5" height="3.5" rx=".5"/><path d="M13.5 13.5h3.5v3.5M13.5 17h.01"/>',
+    refeicao: '<path d="M5 2v7a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V2M8 2v20M19 22V2c-2.6 1.6-4 4.3-4 8 0 2 1.4 3 4 3"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
+    doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+    print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
+    open: '<path d="M14 3h7v7M21 3l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>'
+  };
+  function icone(nome, tam) {
+    var NS = 'http://www.w3.org/2000/svg', v = document.createElementNS(NS, 'svg'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('class', 'svgi'); v.setAttribute('aria-hidden', 'true');
+    v.setAttribute('width', tam || 24); v.setAttribute('height', tam || 24); v.innerHTML = ICO[nome] || ''; return v;
+  }
+  function btnIco(nome, txt, cls, extra) { var b = el('button', { cls: cls || '', style: extra || '' }); b.appendChild(icone(nome, 20)); b.appendChild(el('span', { txt: txt })); return b; }
   var TIPO_COR = { A: '#F57C00', B: '#C2185B', C: '#6A1B9A' }, TIPO_NOME = { A: 'LARANJA', B: 'MELANCIA', C: 'UVA' }, AV_ROT = { AV1: 'AV-1', RP1: 'RP-1', AV2: 'AV-2' };
   function chipTipo(t) { return el('span', { cls: 'tpc', style: 'background:' + (TIPO_COR[t] || '#555'), txt: TIPO_NOME[t] || t }); }
   function notaTxt(n) { return (n === null || n === undefined || n === '') ? '—' : String(Math.round(n * 100) / 100).replace('.', ','); }
@@ -118,7 +139,8 @@
     if (jpg) sh.appendChild(el('div', { cls: 'prev' }, [el('img', { src: URL.createObjectURL(jpg), alt: 'Pré-visualização' })]));
     if (rodape) sh.appendChild(el('div', { cls: 'muted', style: 'margin:6px 0', txt: rodape }));
     var bar = el('div', { cls: 'acoes' });
-    bar.appendChild(botaoCor('⬇ Salvar PDF', '#C62828', function () { baixar(pdf, base + '.pdf'); msg.textContent = '✔ PDF salvo em Downloads: ' + base + '.pdf'; }));
+    bar.appendChild(botaoCor('⬇ Salvar PDF', '#C62828', function () { baixar(pdf, base + '.pdf'); msg.textContent = '✔ PDF salvo. Procure em Arquivos > Downloads (ou toque em Abrir PDF): ' + base + '.pdf'; }));
+    bar.appendChild(botaoCor('Abrir PDF', '#0B1F4B', function () { window.open(URL.createObjectURL(pdf), '_blank'); }));
     if (jpg) bar.appendChild(botaoCor('🖼 Salvar JPG (1ª folha)', '#2E7D32', function () { baixar(jpg, base + '.jpg'); msg.textContent = '✔ Imagem salva em Downloads: ' + base + '.jpg'; }));
     try { var f = new File([pdf], base + '.pdf', { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [f] })) bar.appendChild(botaoCor('📤 Compartilhar', '#1E88E5', function () { navigator.share({ files: [f], title: titulo }).catch(function () { }); })); } catch (e) { }
     sh.appendChild(bar); sh.appendChild(msg);
@@ -135,9 +157,9 @@
   window.addEventListener('online', function () { sincCQ(); });
 
   function telaCorrecao() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Correção Automática QR'));
+    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Correção Automática Provas QR'));
     var pane = el('div', { cls: 'pane' }), box = el('div');
-    pane.appendChild(seg([['l', '📷 Ler cartões'], ['p', '📝 Provas e cartões']], 'l', function (v) { limpaTimers(); if (v === 'l') viewLeitor(box); else viewProvas(box); }));
+    pane.appendChild(seg([['l', 'Ler cartões'], ['p', 'Provas e cartões']], 'l', function (v) { limpaTimers(); if (v === 'l') viewLeitor(box); else viewProvas(box); }));
     pane.appendChild(box); $app.appendChild(pane); viewLeitor(box);
   }
 
@@ -146,7 +168,7 @@
     box.textContent = '';
     var st = el('div', { cls: 'cq-st', txt: 'Abrindo a câmera…' }), vw = el('div', { cls: 'cq-vw' }), video = el('video', { playsinline: '', autoplay: '' }), res = el('div'), lista = el('div'), fila = el('div', { cls: 'muted' });
     video.muted = true; vw.appendChild(video); vw.appendChild(el('div', { cls: 'cq-fr' }));
-    var bCam = el('button', { cls: 'prim', txt: '📷 Abrir câmera', style: 'display:none' }), bFoto = el('button', { cls: 'sec', txt: '🖼 Foto do cartão' }), arq = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' }), bSinc = el('button', { cls: 'sec', txt: 'Enviar pendentes', style: 'display:none' });
+    var bCam = btnIco('camera', 'Abrir câmera', 'prim big', 'display:none'), bFoto = btnIco('camera', 'Foto do cartão', 'foto'), arq = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' }), bSinc = el('button', { cls: 'sec', txt: 'Enviar pendentes', style: 'display:none' });
     box.appendChild(st); box.appendChild(vw); box.appendChild(el('div', { cls: 'acoes' }, [bCam, bFoto, bSinc, arq])); box.appendChild(res); box.appendChild(fila); box.appendChild(lista);
     var pausa = true, ocupado = false, ultimo = null, recentes = {}, lidos = [];
     function atualizaFila() { var n = filaCQ().length; fila.textContent = n ? ('⚠ ' + n + ' cartão(ões) aguardando internet.') : ''; bSinc.style.display = n ? '' : 'none'; }
@@ -363,49 +385,55 @@
   function minHM(t) { var m = String(t || '').match(/(\d+):(\d+)/); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; }
   function faltaTxt(a, l) { var d = minHM(l) - minHM(a); if (d <= 0) return 'prazo encerrado'; return 'faltam ' + (d >= 60 ? Math.floor(d / 60) + 'h' : '') + (d % 60 ? ('0' + d % 60).slice(-2) + 'min' : ''); }
   function telaPedidoRef() {
-    limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Pedido de refeição'));
-    var pane = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t', txt: 'Quantos alunos vão comer hoje?' })]), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
+    limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Minha refeição'));
+    var pane = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Peça a sua refeição de hoje' })]), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
     function carrega() {
       api('pedidoshoje').then(function (d) {
         out.textContent = ''; out.className = '';
-        out.appendChild(el('div', { cls: 'cq-st ' + (d.aberto ? 'ok' : 'erro'), txt: (d.aberto ? '🕘 Prazo até ' + d.limite + ' · ' + faltaTxt(d.agora, d.limite) : '⛔ Prazo encerrado às ' + d.limite + '. Fale com a coordenação.') + ' · hoje ' + d.data }));
-        var sT = el('select'), sR = el('select'), q = el('input', { type: 'number', min: '0', max: '80', value: '' }), ob = el('input', { type: 'text', placeholder: 'Observação (opcional)' }), dica = el('div', { cls: 'muted' }), msg = el('div', { cls: 'msg' });
-        d.turmas.forEach(function (t) { sT.appendChild(el('option', { value: t.turma, txt: t.turma + (t.pediu ? ' ✔' : '') })); }); d.refeicoes.forEach(function (r) { sR.appendChild(el('option', { value: r, txt: r })); });
-        function ajusta() { var t = d.turmas.filter(function (x) { return x.turma === sT.value; })[0] || {}, ja = d.itens.filter(function (i) { return i.turma === sT.value && i.refeicao === sR.value; })[0]; dica.textContent = 'Matriculados: ' + (t.total || 0) + (t.presentes ? ' · presentes na entrada: ' + t.presentes : '') + (ja ? ' · já pedido: ' + ja.qtd + ' (' + ja.prof + ' às ' + ja.hora + ')' : ''); q.value = ja ? ja.qtd : (t.presentes || ''); }
-        sT.onchange = ajusta; sR.onchange = ajusta; ajusta();
-        out.appendChild(el('div', { cls: 'filtros' }, [el('div', {}, [el('label', { txt: 'Turma' }), sT]), el('div', {}, [el('label', { txt: 'Refeição' }), sR])]));
-        out.appendChild(el('label', { txt: 'Quantidade de refeições' })); out.appendChild(q); out.appendChild(dica); out.appendChild(ob);
-        var go = el('button', { cls: 'prim', txt: '📨 Enviar pedido à cantina', style: 'width:100%;margin-top:10px' }); out.appendChild(go); out.appendChild(msg);
-        if (!d.aberto && !(S.papel === 'DIRECAO')) go.disabled = true;
-        go.onclick = function () {
-          if (q.value === '') { msg.textContent = 'Informe a quantidade.'; return; } go.disabled = true; msg.textContent = '';
-          api('pedidosalvar', { turma: sT.value, refeicao: sR.value, qtd: q.value, obs: ob.value }).then(function (r) { go.disabled = false; if (!r.ok) { msg.textContent = r.msg; return; } toast('Pedido enviado: ' + r.qtd + ' · ' + r.turma); carrega(); }).catch(function (e) { go.disabled = false; msg.textContent = erroTxt(e); });
-        };
-        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: 'Pedidos de hoje' }));
-        if (!d.itens.length) out.appendChild(el('div', { cls: 'vazio', txt: 'Nenhum pedido ainda.' }));
-        d.itens.forEach(function (i) { out.appendChild(el('div', { cls: 'lin' }, [el('span', { cls: 'av g', txt: String(i.qtd) }), el('span', { cls: 'nm' }, [el('b', { txt: i.turma + ' · ' + i.refeicao }), el('small', { txt: i.prof + ' · ' + i.hora + (i.fora ? ' · fora do prazo' : '') + (i.obs ? ' · ' + i.obs : '') })])])); });
+        out.appendChild(el('div', { cls: 'cq-st ' + (d.aberto ? 'ok' : 'erro'), txt: d.aberto ? ('Prazo até ' + d.limite + ' · ' + faltaTxt(d.agora, d.limite)) : ('Prazo encerrado às ' + d.limite + '. Fale com a coordenação.') }));
+        var msg = el('div', { cls: 'msg' });
+        d.refeicoes.forEach(function (ref) {
+          var tenho = !!d.eu[ref], b = el('button', { cls: 'refb' + (tenho ? ' on' : '') });
+          b.appendChild(icone(tenho ? 'check' : 'refeicao', 26));
+          b.appendChild(el('span', { cls: 'tx' }, [el('b', { txt: ref }), el('small', { txt: tenho ? 'Pedido feito · toque para cancelar' : 'Toque para pedir' })]));
+          if (!d.aberto && S.papel !== 'DIRECAO' && S.papel !== 'ADMIN') b.disabled = true;
+          b.onclick = function () {
+            b.disabled = true; msg.textContent = '';
+            api('pedidosalvar', { refeicao: ref, quer: !tenho }).then(function (r) {
+              if (!r.ok) { b.disabled = false; msg.textContent = r.msg; return; }
+              toast(r.quer ? ref + ': pedido enviado à cantina' : ref + ': pedido cancelado'); carrega();
+            }).catch(function (e) { b.disabled = false; msg.textContent = offline(e) ? 'Sem internet.' : erroTxt(e); });
+          };
+          out.appendChild(b);
+        });
+        out.appendChild(msg);
+        out.appendChild(el('div', { cls: 'muted', style: 'margin-top:12px', txt: 'Este pedido é só para o professor. Os alunos são contados pela leitura do QR na portaria. Hoje a cantina recebeu ' + (d.totais['Almoço'] || 0) + ' almoço(s) e ' + (d.totais['Lanche da tarde'] || 0) + ' lanche(s) de professores.' }));
       }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
     }
     carrega();
   }
   function telaPedidos() {
-    limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Pedidos de refeição'));
-    var pane = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t', txt: 'Pedidos dos professores' })]), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
+    limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Refeições dos professores'));
+    var pane = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Pedidos de hoje' })]), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
     Promise.all([api('pedidoshoje'), api('pedidosmensal').catch(function () { return null; })]).then(function (r) {
       var d = r[0], m = r[1]; out.textContent = ''; out.className = '';
-      out.appendChild(el('div', { cls: 'cq-st ' + (d.aberto ? 'ok' : ''), txt: (d.aberto ? '🕘 Pedidos abertos até ' + d.limite + ' · ' + faltaTxt(d.agora, d.limite) : '✔ Pedidos encerrados às ' + d.limite) + ' · ' + d.data }));
-      var pend = d.turmas.filter(function (t) { return !t.pediu; });
-      out.appendChild(el('div', { cls: 'kpis6' }, [['Almoço', d.totais['Almoço'] || 0], ['Lanche', d.totais['Lanche da tarde'] || 0], ['Turmas sem pedido', pend.length]].map(function (k) { return el('div', { cls: 'kp' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
-      d.itens.forEach(function (i) { out.appendChild(el('div', { cls: 'lin' }, [el('span', { cls: 'av g', txt: String(i.qtd) }), el('span', { cls: 'nm' }, [el('b', { txt: i.turma + ' · ' + i.refeicao }), el('small', { txt: i.prof + ' · ' + i.hora + (i.fora ? ' · fora do prazo' : '') + (i.obs ? ' · ' + i.obs : '') })])])); });
-      if (pend.length) { out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Ainda sem pedido de almoço' })); out.appendChild(el('div', { cls: 'muted', txt: pend.map(function (t) { return t.turma + (t.presentes ? ' (' + t.presentes + ' presentes)' : ''); }).join(' · ') })); }
+      out.appendChild(el('div', { cls: 'cq-st ' + (d.aberto ? 'ok' : ''), txt: d.aberto ? ('Pedidos abertos até ' + d.limite + ' · ' + faltaTxt(d.agora, d.limite)) : ('Pedidos encerrados às ' + d.limite) }));
+      out.appendChild(el('div', { cls: 'kpis6' }, [['Almoço', d.totais['Almoço'] || 0], ['Lanche', d.totais['Lanche da tarde'] || 0]].map(function (k) { return el('div', { cls: 'kp' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
+      d.refeicoes.forEach(function (ref) {
+        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: ref }));
+        var l = (d.nomes && d.nomes[ref]) || [];
+        if (!l.length) { out.appendChild(el('div', { cls: 'vazio', txt: 'Nenhum pedido ainda.' })); return; }
+        out.appendChild(el('div', { cls: 'nomes' }, l.map(function (n) { return el('span', { cls: 'nome' + (n.fora ? ' fora' : ''), txt: n.nome }); })));
+      });
       if (m && m.meses.length) {
-        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:16px', txt: 'Almoço: pedido × servido · ' + m.ano }));
-        var mx = Math.max.apply(null, m.meses.map(function (x) { return Math.max(x.pedAlmoco, x.servAlmoco); }).concat([1]));
-        m.meses.forEach(function (x) { out.appendChild(el('div', { cls: 'pm' }, [el('b', { txt: x.rot }), el('div', { cls: 'pm-b' }, [el('i', { style: 'width:' + Math.round(x.pedAlmoco * 100 / mx) + '%;background:#1E88E5' }), el('i', { style: 'width:' + Math.round(x.servAlmoco * 100 / mx) + '%;background:#2E7D32' })]), el('small', { txt: x.pedAlmoco + ' pedidos · ' + x.servAlmoco + ' servidos' + (x.pctAlmoco !== null ? ' · ' + x.pctAlmoco + '%' : '') + (x.mediaDia ? ' · média ' + x.mediaDia + '/dia' : '') })])); });
-        var t = m.total; out.appendChild(el('div', { cls: 'muted', style: 'margin-top:6px', txt: 'Ano: ' + t.pedAlmoco + ' pedidos de almoço, ' + t.servAlmoco + ' servidos' + (t.pctAlmoco !== null ? ' (' + t.pctAlmoco + '%)' : '') + ' em ' + t.dias + ' dias com pedido. Azul = pedido dos professores · verde = servido na cantina.' }));
-        var bp = el('button', { cls: 'sec', txt: '📄 PDF / JPG mensal', style: 'margin-top:8px' });
-        bp.onclick = function () { pdfBoletim('Pedidos de refeição · ' + m.ano, 'Almoço e lanche: pedido dos professores × servido na cantina', ['Mês', 'Dias', 'Almoço pedido', 'Almoço servido', '%', 'Lanche pedido', 'Lanche servido'], m.meses.map(function (x) { return [x.rot, String(x.dias), String(x.pedAlmoco), String(x.servAlmoco), x.pctAlmoco === null ? '—' : x.pctAlmoco + '%', String(x.pedLanche), String(x.servLanche)]; }), [['Pedidos almoço', t.pedAlmoco], ['Servidos', t.servAlmoco], ['Aderência', t.pctAlmoco === null ? '—' : t.pctAlmoco + '%'], ['Dias', t.dias]], 'Aderência = servido ÷ pedido. ', 'Pedidos_refeicao_' + m.ano, true); };
-        out.appendChild(bp);
+        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:18px', txt: 'Almoço no mês · ' + m.ano + ' (professores + alunos por QR)' }));
+        var mx = Math.max.apply(null, m.meses.map(function (x) { return x.totAlmoco; }).concat([1]));
+        m.meses.forEach(function (x) {
+          out.appendChild(el('div', { cls: 'pm' }, [el('b', { txt: x.rot + ' · ' + x.totAlmoco + ' almoços' }),
+            el('div', { cls: 'pm-b' }, [el('i', { style: 'width:' + Math.round(x.totAlmoco * 100 / mx) + '%' })]),
+            el('small', { cls: 'muted', txt: 'Professores ' + x.profAlmoco + (x.pctProfAlmoco !== null ? ' (' + x.pctProfAlmoco + '%)' : '') + ' · Alunos (QR) ' + x.alunoAlmoco + ' · Lanche: prof. ' + x.profLanche + ', alunos ' + x.alunoLanche })]));
+        });
+        var t = m.total; out.appendChild(el('div', { cls: 'muted', style: 'margin-top:6px', txt: 'Ano: ' + t.totAlmoco + ' almoços (' + t.profAlmoco + ' de professores) e ' + t.totLanche + ' lanches.' }));
       }
     }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
   }
@@ -416,7 +444,7 @@
     else if (S.perfil === 'prof' && pp === 'CANTINA') { var C = [['es', '📟 Estação', function () { telaEstacao('C'); }], ['ls', '📋 Lista', telaListaCantina], ['pd', '🍴 Pedidos', telaPedidos], ['hj', '📊 Hoje', telaHoje], ['ca', 'Cardápio', telaCardapio], ['pq', '📋 Pesquisas', function () { telaPesquisas(null); }], ['av', '📢 Avisos', telaAvisos]]; C[0][2](); abas(C, 'es'); }
     else if (S.perfil === 'prof' && pp === 'ADMIN') { var M = [['gs', '⚙ Gestão', telaGestao], ['pd', '🍴 Pedidos', telaPedidos], ['hj', '📊 Hoje', telaHoje], ['ca', '🍽 Cardápio', telaCardapio], ['av', '📢 Avisos', telaAvisos]]; M[0][2](); abas(M, 'gs'); }
     else if (S.perfil === 'prof' && pp === 'DIRECAO') { var D = [['hj', '📊 Hoje', telaHoje], ['dr', '📘 Diário', telaDiario], ['es', '📟 Estação', function () { telaEstacao('D'); }], ['en', '✍ Manual', telaPortaria], ['fd', '📅 Sáb/Dom', telaFds], ['rf', '🍽 Refeição', telaRefeicao], ['pd', '🍴 Pedidos', telaPedidos], ['gs', '⚙ Gestão', telaGestao], ['av', '📢 Avisos', telaAvisos]]; D[0][2](); abas(D, 'hj'); }
-    else if (S.perfil === 'prof') { var L = [['dr', '📘 Diário', telaDiario], ['pd', '🍴 Pedido', telaPedidoRef], ['ca', '🍽 Cardápio', telaCardapio], ['av', '📢 Avisos', telaAvisos]]; L[0][2](); abas(L, 'dr'); }
+    else if (S.perfil === 'prof') { var L = [['dr', '📘 Diário', telaDiario], ['pd', '🍴 Minha refeição', telaPedidoRef], ['ca', '🍽 Cardápio', telaCardapio], ['av', '📢 Avisos', telaAvisos]]; L[0][2](); abas(L, 'dr'); }
     else { var A = [['dr', '📘 Diário', telaDiarioAluno], ['rg', '📲 Registrar', telaRegistrar], ['qr', '▣ Meu QR', telaQR], ['ca', '🍽 Cardápio', telaCardapio]]; A[0][2](); abas(A, 'dr'); }
     sincronizarFila(); badgeAvisos();
   }
@@ -478,22 +506,24 @@
     var msg = el('div', { cls: 'msg' }), ok = el('button', { txt: 'Salvar novo PIN' }), cancel = el('button', { cls: 'sec', style: 'margin-top:8px;width:100%', txt: 'Cancelar' });
     function volta() { if (nav) nav.style.display = ''; iniciar(); }
     cancel.onclick = volta;
+    function aviso(t) { msg.style.color = ''; msg.textContent = t; msg.className = 'msg pinerr'; try { msg.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { } }
     ok.onclick = function () {
       msg.style.color = ''; msg.textContent = '';
-      if (!/^[0-9A-Za-z]{4,12}$/.test(novo.value)) { msg.textContent = 'O novo PIN deve ter de 4 a 12 letras (sem acento) ou números, sem espaços.'; return; }
-      if (/^\d+$/.test(novo.value) && novo.value.length > 6) { msg.textContent = 'PIN só de números: no máximo 6 dígitos. Com letras e números pode ter até 12.'; return; }
-      if (novo.value !== rep.value) { msg.textContent = 'Os dois campos do novo PIN não são iguais.'; return; }
+      if (novo.value.length < 4 || novo.value.length > 12) { aviso('O novo PIN deve ter de 4 a 12 caracteres.'); return; }
+      if (!/^[\x21-\x7E]+$/.test(novo.value)) { aviso('Use letras sem acento, números e símbolos (@ # ! ...). Sem espaços e sem acentos.'); return; }
+      if (/^\d+$/.test(novo.value) && novo.value.length > 6) { aviso('PIN só de números: no máximo 6 dígitos. Com letras e números pode ter até 12.'); return; }
+      if (novo.value !== rep.value) { aviso('Os dois campos do novo PIN não são iguais.'); return; }
       ok.disabled = true;
       api('trocarpin', { atual: atual.value, novo: novo.value }).then(function (r) {
         ok.disabled = false;
-        if (!r.ok) { msg.textContent = r.msg; return; }
+        if (!r.ok) { aviso(r.msg); return; }
         S.trocado = true; sessionStorage.setItem('pt', '1'); msg.style.color = '#1B7F3B'; msg.textContent = 'PIN alterado! Use o novo PIN no próximo acesso.'; ok.style.display = 'none'; cancel.textContent = 'Voltar';
       }).catch(function (e) { ok.disabled = false; msg.textContent = offline(e) ? 'Sem internet.' : 'Não foi possível salvar: ' + (e && e.message ? e.message : 'erro do servidor') + '. Se persistir, avise o professor Lauenberg.'; });
     };
     $app.textContent = '';
-    $app.appendChild(el('div', { cls: 'card' }, [el('h1', { txt: 'Trocar PIN' }), el('div', { cls: 'muted', txt: 'Escolha algo fácil para você lembrar: só números (4 a 6 dígitos) ou letras e números (4 a 12). Evite datas óbvias, 1234 e sua matrícula.' }),
+    $app.appendChild(el('div', { cls: 'card' }, [el('h1', { txt: 'Trocar PIN' }), el('div', { cls: 'muted', txt: 'Escolha algo fácil para você lembrar: só números (4 a 6 dígitos) ou letras, números e símbolos como @ # ! (4 a 12 caracteres, sem acento nem espaço). Evite datas óbvias, 1234 e sua matrícula.' }),
       el('label', { txt: 'PIN atual (o da etiqueta ou o último que você usou)' }), atual, el('label', { txt: 'Novo PIN' }), novo, el('label', { txt: 'Repita o novo PIN' }), rep,
-      el('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:8px' }, [mostrar, el('span', { txt: 'Mostrar o que estou digitando' })]), el('div', { style: 'margin-top:10px' }, [ok]), msg, cancel,
+      el('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:8px' }, [mostrar, el('span', { txt: 'Mostrar o que estou digitando' })]), msg, el('div', { style: 'margin-top:10px' }, [ok]), cancel,
       el('div', { cls: 'muted', style: 'margin-top:10px', txt: 'Esqueceu o PIN? Procure a coordenação: ela emite um novo.' })]));
   }
   function erroTxt(e) {
@@ -594,7 +624,8 @@
       var msg = el('div', { cls: 'okmsg' });
       sh.appendChild(el('div', { cls: 'prev' }, [el('img', { src: url, alt: 'Pré-visualização' })]));
       var bar = el('div', { cls: 'acoes' });
-      bar.appendChild(botaoCor('⬇ Salvar PDF', '#C62828', function () { baixar(pdf, base + '.pdf'); msg.textContent = '✔ PDF salvo em Downloads: ' + base + '.pdf'; }));
+      bar.appendChild(botaoCor('⬇ Salvar PDF', '#C62828', function () { baixar(pdf, base + '.pdf'); msg.textContent = '✔ PDF salvo. Procure em Arquivos > Downloads (ou toque em Abrir PDF): ' + base + '.pdf'; }));
+      bar.appendChild(botaoCor('Abrir PDF', '#0B1F4B', function () { window.open(URL.createObjectURL(pdf), '_blank'); }));
       bar.appendChild(botaoCor('🖼 Salvar JPG', '#2E7D32', function () { baixar(jpg, base + '.jpg'); msg.textContent = '✔ Imagem salva em Downloads: ' + base + '.jpg'; }));
       if (doc.qr && doc.qr.url) bar.appendChild(botaoCor('▣ QR da ficha', '#7C3AED', function () { qrJanela({ nome: doc.nome || doc.titulo, mat: doc.cod || '', url: doc.qr.url }); }));
       try {
@@ -664,7 +695,7 @@
     b.onclick = voltaCamada; sb.appendChild(b); $app.parentNode.insertBefore(sb, $app); fn();
   }
   function mItem(ico, cor, tit, desc, fn) {
-    var ic = el('span', { cls: 'ico', style: 'background:' + cor + '26;color:' + cor, txt: ico });
+    var ic = el('span', { cls: 'ico', style: 'background:' + cor + '1F;color:' + cor }); if (ICO[ico]) ic.appendChild(icone(ico, 24)); else ic.textContent = ico;
     var b = el('button', { cls: 'mi' }, [ic, el('span', { cls: 'tx' }, [el('b', { txt: tit }), el('small', { txt: desc })]), el('span', { cls: 'ch', style: 'color:' + cor, txt: '›' })]);
     b.onclick = fn; return b;
   }
@@ -689,13 +720,13 @@
     $app.appendChild(tp);
     var raiz = el('div', { cls: 'pane' }, [el('div', { cls: 'raiz' }, [el('span', { cls: 'rz', txt: '📘 Diário ' + anoAtual() })]), el('div', { cls: 'arv' }, [grupoSem('1º Semestre', 0), grupoSem('2º Semestre', 2)]), el('div', { cls: 'muted', style: 'text-align:center;margin-top:10px', txt: 'Toque em um período para ver a turma e abrir a ficha do aluno.' })]);
     $app.appendChild(raiz);
-    var fer = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t', txt: 'Ferramentas' })]);
-    fer.appendChild(mItem('🧑‍🎓', '#7C3AED', 'Ficha do aluno', 'Buscar por nome · PDF, JPG e QR', function () { subDe(telaBoletimAluno, telaDiario); }));
-    fer.appendChild(mItem('🗓', '#0288D1', 'Relatório de faltas', 'Faltas, justificativas, atestados e atrasos', function () { subDe(telaFaltas, telaDiario); }));
-    fer.appendChild(mItem('🔁', '#EF6C00', 'RP-1', 'Quem precisa de recuperação', function () { subDe(telaRP1, telaDiario); }));
-    fer.appendChild(mItem('✔', '#2E7D32', 'Chamada', 'Lista da turma', function () { subDe(telaChamada, telaDiario); }));
-    fer.appendChild(mItem('▣', '#0B1F4B', 'Correção Automática QR', 'Lê o cartão-resposta · provas, gabaritos e cartões', function () { subDe(telaCorrecao, telaDiario); }));
-    fer.appendChild(mItem('🍴', '#D84315', 'Pedido de refeição', 'Informe a cantina até 10:45', function () { subDe(telaPedidoRef, telaDiario); }));
+    var fer = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Ferramentas' })]);
+    fer.appendChild(mItem('aluno', '#7C3AED', 'Ficha do aluno', 'Buscar por nome · PDF, JPG e QR', function () { subDe(telaBoletimAluno, telaDiario); }));
+    fer.appendChild(mItem('faltas', '#0288D1', 'Relatório de faltas', 'Faltas, justificativas, atestados e atrasos', function () { subDe(telaFaltas, telaDiario); }));
+    fer.appendChild(mItem('rp', '#EF6C00', 'RP-1', 'Quem precisa de recuperação', function () { subDe(telaRP1, telaDiario); }));
+    fer.appendChild(mItem('chamada', '#2E7D32', 'Chamada', 'Lista da turma', function () { subDe(telaChamada, telaDiario); }));
+    fer.appendChild(mItem('qr', '#0B1F4B', 'Correção Automática Provas QR', 'Leitor de gabarito · provas, gabaritos e cartões', function () { subDe(telaCorrecao, telaDiario); }));
+    fer.appendChild(mItem('refeicao', '#D84315', 'Minha refeição', 'Peça seu almoço ou lanche até 10:45', function () { subDe(telaPedidoRef, telaDiario); }));
     $app.appendChild(fer);
     $app.appendChild(el('div', { cls: 'lema', txt: 'O que construímos hoje definirá nosso amanhã!' }));
   }
