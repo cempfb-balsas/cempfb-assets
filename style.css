@@ -130,3 +130,21 @@ button.mini{width:auto;margin:0 0 0 6px;padding:4px 9px;font-size:12px;backgroun
 .gl button,.gq button{width:30px;margin:0;padding:6px 0;font-size:12px;background:#fff;color:var(--navy);border:1px solid var(--line)}
 .gl button.on,.gq button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .pm{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}.pm-b{height:10px;border-radius:6px;background:#E3E8F4;overflow:hidden;margin-top:6px}.pm-b>i,.pm-b>div{display:block;height:100%;background:var(--navy)}
+.msg.pinerr{background:#FBEAEC;border:1px solid var(--red);border-radius:8px;padding:10px 12px;font-weight:bold;margin:12px 0 0}
+
+/* ===== v14: visual ===== */
+@font-face{font-family:'InterV';src:url(fonts/inter.woff2) format('woff2');font-weight:100 900;font-display:swap}
+.sec-t.big,.sem-t,.rz,.lema,button.mi .tx b,.cqp-h b,.cq-h{font-family:'InterV',system-ui,'Segoe UI',Roboto,Arial,sans-serif}
+.sec-t.big{font-size:16px;font-weight:800;letter-spacing:.12em;color:var(--navy);margin:4px 2px 12px;padding-bottom:7px;border-bottom:3px solid var(--yel);display:inline-block}
+.sem-t{font-size:16px;font-weight:800;letter-spacing:.01em;color:var(--navy)}
+.rz{font-weight:800;letter-spacing:.01em}
+.lema{font-size:14.5px;font-weight:800;color:var(--navy);letter-spacing:.01em;line-height:1.35;padding:0 14px}
+button.mi .tx b{font-weight:700;font-size:15.5px}
+button.mi .ico{border-radius:14px}.svgi{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button.foto,button.prim.big{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:17px 16px;font-size:17px;font-weight:700;border-radius:14px;letter-spacing:.01em;font-family:'InterV',system-ui,sans-serif}
+button.foto{background:#fff;color:var(--navy);border:2px solid var(--navy);box-shadow:0 2px 0 var(--yel)}
+.acoes button.foto,.acoes button.prim.big{flex:1 1 100%;margin-top:8px}
+button.refb{display:flex;align-items:center;gap:14px;text-align:left;width:100%;background:#fff;color:var(--navy);border:2px solid var(--line);border-radius:16px;padding:16px;margin:10px 0 0;font-size:17px}
+button.refb .tx b{display:block;font-family:'InterV',system-ui,sans-serif;font-weight:800;font-size:18px}button.refb small{display:block;font-weight:400;color:var(--gry);font-size:12.5px;margin-top:2px}
+button.refb.on{background:#E8F5EE;border-color:var(--grn);color:var(--grn)}
+.nomes{display:flex;flex-wrap:wrap;gap:6px}.nome{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:700;color:var(--navy)}.nome.fora{border-color:var(--amb);color:var(--amb)}
