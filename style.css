@@ -164,3 +164,24 @@ input.err,select.err{border:2px solid var(--red)!important;background:#FFF5F6!im
 .filtros select{font-weight:800;color:var(--navy);border:2px solid var(--navy)!important;background:#fff!important;border-radius:10px;box-shadow:0 3px 0 var(--yel)}
 .filtros label{font-weight:800;color:var(--navy)}
 .somb{width:auto;display:inline-flex;align-items:center;gap:4px;padding:8px 14px;font-size:13px;font-weight:700;border-radius:999px}
+/* ---- v17 Eventos ---- */
+button.evc{display:flex;align-items:center;gap:12px;text-align:left;width:100%;background:#fff;color:var(--navy);border:1.5px solid var(--line);border-radius:16px;padding:14px;margin:10px 0 0}
+button.evc.enc{opacity:.65}button.evc .tx b{display:block;font-family:'InterV',system-ui,sans-serif;font-weight:800;font-size:16.5px}button.evc small{display:block;color:var(--gry);font-size:12.5px;margin-top:2px;font-weight:400}button.evc small.meu{color:var(--grn);font-weight:700}button.evc small.pend{color:#C98A12;font-weight:700}button.evc .ch{margin-left:auto;font-size:26px}
+.evm{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:12px;margin:10px 0}.evm-h{display:flex;align-items:center;gap:12px;margin-bottom:10px}.evm-h b{display:block;font-family:'InterV',system-ui,sans-serif;font-weight:800;font-size:17px;color:var(--navy)}.evm-h small{color:var(--gry);font-size:13px}
+.evg{display:grid;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));gap:8px}
+.evc1{display:flex;flex-direction:column;align-items:center;border:2px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden}.evc1.on{border-color:var(--navy);background:#EAF0FF}
+.evc1 button{margin:0;border:0;width:100%;border-radius:0;cursor:pointer}.evc1 .evp{background:var(--navy);color:#fff;font-weight:800;font-size:16px;padding:10px 0}.evc1 b{font-size:22px;padding:6px 0;color:var(--navy)}.evc1 .evmn{background:transparent;color:var(--red);font-size:22px;font-weight:800;padding:2px 0 6px}
+.evtot{margin:6px 0 12px;padding:10px 12px;border-radius:12px;background:var(--navy);color:#FFD41F;font-weight:800;text-align:center;font-size:15px}
+.evtw{overflow-x:auto;margin:10px 0}table.evt{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;font-size:14px}.evt th{background:var(--navy);color:#fff;padding:8px 6px;font-size:12.5px}.evt td{padding:8px 6px;text-align:center;border-top:1px solid var(--line)}.evt td.m{text-align:left;font-weight:700;color:var(--navy);white-space:nowrap}.evt td.tt{font-weight:800}.evt tr.sum td{background:#FFF6D6;font-weight:800;color:var(--navy)}.evt .svgi{vertical-align:-3px}
+.kp.big b{font-size:16px}
+.evp1{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0}.evp1 .tx{flex:1}.evp1 b{display:block;color:var(--navy);font-size:15px}.evp1 small{color:var(--gry);font-size:12.5px}
+button.mini{margin:0;padding:8px 12px;border-radius:10px;color:#fff;font-size:13px;font-weight:700;border:0}
+.pixb{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:12px;margin:8px 0}.pixk{font-weight:800;font-size:17px;color:var(--navy);word-break:break-all;padding:8px 10px;background:var(--bg);border-radius:10px;margin:6px 0}.pixqr{display:block;margin:10px auto;width:190px;height:190px;image-rendering:pixelated}
+.chp.tm{background:#fff;color:var(--navy);border:2px solid var(--line)}.chp.tm.on{background:var(--navy);color:#FFD41F;border-color:var(--navy)}
+.f2{display:grid;grid-template-columns:44px 1fr 90px;gap:8px;align-items:center;margin:6px 0}.ico.sm{width:40px;height:40px}
+label.fl{display:block;font-size:12.5px;font-weight:700;color:var(--gry);margin:10px 0 4px}
+/* v17.1 leitor: faixa grande sobre a camera + contador */
+.cq-ban{position:absolute;left:0;right:0;top:0;padding:12px 14px;font-family:'InterV',system-ui,sans-serif;font-size:17px;font-weight:800;line-height:1.25;color:#fff;background:#0B1F4Bd9;text-align:center}
+.cq-ban.ok{background:#1E7B4Fee;font-size:19px}.cq-ban.erro{background:#B42318ee}.cq-ban.aviso{background:#C98A12ee;color:#1B1B1B}
+.cq-cnt{position:absolute;right:10px;bottom:10px;background:#FFD41F;color:#0B1F4B;font-weight:800;font-size:15px;padding:6px 12px;border-radius:999px}
+.cq-vw{border:5px solid transparent}.cq-vw.s-ok{border-color:#1E7B4F}.cq-vw.s-erro{border-color:#B42318}.cq-vw.s-aviso{border-color:#F5B800}
