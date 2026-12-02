@@ -187,3 +187,6 @@ label.fl{display:block;font-size:12.5px;font-weight:700;color:var(--gry);margin:
 .cq-vw{border:5px solid transparent}.cq-vw.s-ok{border-color:#1E7B4F}.cq-vw.s-erro{border-color:#B42318}.cq-vw.s-aviso{border-color:#F5B800}
 
 .cq-dg{position:absolute;left:10px;bottom:10px;background:#0B1F4Bcc;color:#FFD41F;font-weight:800;font-size:13px;padding:6px 10px;border-radius:999px}.cq-dg.ok{background:#1E7B4Fee;color:#fff}
+/* v17.3: tabela de tamanhos cabe na tela do celular */
+table.evt{table-layout:fixed;font-size:13.5px}.evt th,.evt td{padding:8px 2px}.evt th:first-child,.evt td.m{width:34%}.evt td.m{white-space:normal;line-height:1.15;font-size:12.5px;padding-left:6px}.evt td.m .svgi{display:block;margin-bottom:2px}
+.acoes button svg{display:inline-block;vertical-align:-4px;margin-right:6px}
