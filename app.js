@@ -186,8 +186,8 @@
   function viewLeitor(box) {
     box.textContent = '';
     var st = el('div', { cls: 'cq-st', txt: 'Abrindo a câmera…' }), vw = el('div', { cls: 'cq-vw' }), video = el('video', { playsinline: '', autoplay: '' }), res = el('div'), lista = el('div'), fila = el('div', { cls: 'muted' });
-    video.muted = true; vw.appendChild(video); vw.appendChild(el('div', { cls: 'cq-fr' }));
-    var ban = el('div', { cls: 'cq-ban' }), cnt = el('div', { cls: 'cq-cnt', txt: 'Lidos: 0' }); vw.appendChild(ban); vw.appendChild(cnt);
+    video.muted = true; vw.appendChild(video); vw.appendChild(el('div', { cls: 'cq-fr' }, [el('i', { cls: 'a' }), el('i', { cls: 'b' }), el('i', { cls: 'c' }), el('i', { cls: 'd' })]));
+    var ban = el('div', { cls: 'cq-ban' }), cnt = el('div', { cls: 'cq-cnt', txt: 'Lidos: 0' }), diag = el('div', { cls: 'cq-dg', txt: 'QR ✖ · Cantos 0/4' }); vw.appendChild(ban); vw.appendChild(cnt); vw.appendChild(diag);
     var bCam = btnIco('camera', 'Abrir câmera', 'prim big', 'display:none'), bFoto = btnIco('camera', 'Foto do cartão', 'foto'), arq = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' }), bSinc = el('button', { cls: 'sec', txt: 'Enviar pendentes', style: 'display:none' });
     var bSom = el('button', { cls: 'sec somb' }); function pintaSom() { var m = window.SOM && SOM.estaMudo(); bSom.textContent = ''; bSom.appendChild(icone(m ? 'mudo' : 'som', 18)); bSom.appendChild(el('span', { txt: m ? ' Som desligado' : ' Som ligado' })); }
     bSom.onclick = function () { if (!window.SOM) return; SOM.unlock(); SOM.mudo(!SOM.estaMudo()); pintaSom(); if (!SOM.estaMudo()) SOM.sucesso(); }; pintaSom(); som('unlock');
@@ -238,10 +238,18 @@
       if (!r.ok) { aviso(r.qr && /^(Enquadre|Segure|A leitura|Pouca luz|Não foi)/.test(r.motivo) ? '✔ QR lido. ' + r.motivo : r.motivo, r.qr ? 'aviso' : ''); return false; }
       return true;
     }
+    var det = null, hintA = null, hintBusy = false, semQr = 0;
+    try { if ('BarcodeDetector' in window) det = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { det = null; }
+    function nativo() {   // leitor de QR nativo do celular (mais robusto com foco ruim); ajuda o leitor proprio
+      if (!det || hintBusy || !video.videoWidth) return; hintBusy = true;
+      det.detect(video).then(function (a) { hintBusy = false; var b = a && a[0]; hintA = b && b.rawValue && b.cornerPoints ? { qr: b.rawValue, pts: b.cornerPoints, sw: video.videoWidth, t: Date.now() } : null; }).catch(function () { hintBusy = false; det = null; });
+    }
     function passo() {
-      if (ocupado || pausa || !video.videoWidth) return; ocupado = true;
-      var r; try { r = OMR.lerQuadro(video); } catch (e) { r = { ok: false, motivo: 'Erro na leitura.' }; }
-      if (!aceita(r)) { ultimo = null; ocupado = false; return; }
+      if (ocupado || pausa || !video.videoWidth) return; ocupado = true; nativo();
+      var r; try { r = OMR.lerQuadro(video, hintA && Date.now() - hintA.t < 700 ? hintA : null); } catch (e) { r = { ok: false, motivo: 'Erro na leitura.' }; }
+      diag.textContent = (r.qr ? 'QR ✔' : 'QR ✖') + ' · Cantos ' + (r.anc || 0) + '/4'; diag.className = 'cq-dg' + (r.qr && r.anc >= 4 ? ' ok' : '');
+      if (!r.qr) { semQr++; } else semQr = 0;
+      if (!aceita(r)) { if (!r.qr && semQr > 14) aviso('Não achei o QR. Chegue mais perto, evite reflexo e sombra, ou toque em “Foto do cartão” (foto nítida).', 'aviso'); ultimo = null; ocupado = false; return; }
       if (recentes[r.qr] && Date.now() - recentes[r.qr] < 6000) { ocupado = false; return; }
       var k = r.qr + '#' + r.resp; if (ultimo && ultimo.k === k) ultimo.n++; else ultimo = { k: k, n: 1 };
       if (ultimo.n < 2) { aviso('Mantenha firme…', ''); ocupado = false; return; }
@@ -250,7 +258,7 @@
     function abrir() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { aviso('Este navegador não abre a câmera aqui. Use “Foto do cartão”.', 'aviso'); bCam.style.display = ''; return; }
       pararCam();
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (s) { stream = s; video.srcObject = s; return video.play(); })
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (s) { stream = s; video.srcObject = s; try { var tr = s.getVideoTracks()[0], cp = tr.getCapabilities ? tr.getCapabilities() : null; if (cp && cp.focusMode && cp.focusMode.indexOf('continuous') >= 0) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { } return video.play(); })
         .then(function () { bCam.style.display = 'none'; aviso('Câmera aberta. Enquadre o cartão inteiro: os 4 quadrados pretos e o QR.', ''); retoma(0); })
         .catch(function () { aviso('Não consegui abrir a câmera. Permita o acesso na barra do navegador ou use “Foto do cartão”.', 'aviso'); bCam.style.display = ''; });
     }
@@ -261,7 +269,7 @@
       var im = new Image(); im.onload = function () { var r; try { r = OMR.lerQuadro(im); } catch (e) { r = { ok: false, motivo: 'Erro na leitura.' }; } URL.revokeObjectURL(im.src); if (!aceita(r)) { som('erro'); retoma(500); return; } enviar(r.qr, r.resp, r); }; im.onerror = function () { aviso('Não consegui abrir a foto.', 'erro'); retoma(500); }; im.src = URL.createObjectURL(f);
     };
     bSinc.onclick = function () { bSinc.textContent = 'Enviando…'; sincCQ(function (n) { bSinc.textContent = 'Enviar pendentes'; atualizaFila(); toast(n ? n + ' cartão(ões) corrigido(s)' : 'Nada enviado'); }); };
-    timers.push(setInterval(passo, 350)); atualizaFila(); sincCQ(function () { atualizaFila(); });
+    timers.push(setInterval(passo, 250)); atualizaFila(); sincCQ(function () { atualizaFila(); });
     abrir();
   }
 
@@ -391,11 +399,11 @@
         if (semN) { var rc = el('button', { cls: 'prim', txt: '🔄 Recalcular notas (gabarito novo)', style: 'width:100%;margin:8px 0' }); rc.onclick = function () { rc.disabled = true; api('provarecalcular', { id: c.id }).then(function (r) { toast(r.alterados + ' nota(s) atualizada(s)'); carrega(); }); }; corpo.appendChild(rc); }
         d.itens.forEach(function (a) { corpo.appendChild(el('div', { cls: 'lin' }, [el('span', { cls: 'av g', txt: iniciais(a.nome) }), el('span', { cls: 'nm' }, [el('b', { txt: a.nome }), el('small', { txt: 'Prova ' + (TIPO_NOME[a.tipo] || a.tipo) })]), el('span', { cls: 'cq-nn' }, d.blocos.map(function (b) { return el('i', { cls: notaCl(a.notas[b.n], b.total), txt: notaTxt(a.notas[b.n]) }); }))])); });
         if (d.faltam.length) { corpo.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Ainda não lidos' })); corpo.appendChild(el('div', { cls: 'muted', txt: d.faltam.map(function (a) { return a.nome; }).join(' · ') })); }
-        var pdf = el('button', { cls: 'sec', txt: '📄 PDF / JPG dos resultados', style: 'margin-top:10px' });
+        var pdf = el('button', { cls: 'sec', txt: '📄 PDF / Excel dos resultados', style: 'margin-top:10px' });
         pdf.onclick = function () {
           var cab = ['Estudante', 'Prova'].concat(d.blocos.map(function (b) { return b.comp; })).concat(['Situação']);
           var linhas = d.itens.map(function (a) { return [a.nome, TIPO_NOME[a.tipo] || a.tipo].concat(d.blocos.map(function (b) { return notaTxt(a.notas[b.n]); })).concat(['Lido']); });
-          pdfBoletim('Resultado da prova · ' + c.turma + ' · ' + (AV_ROT[c.av] || c.av), c.bim + 'º período · ' + d.blocos.map(function (b) { return b.comp + ' (Prof. ' + b.prof + ')'; }).join(' · '), cab, linhas, [['Lidos', d.itens.length], ['Faltam', d.faltam.length]].concat(d.blocos.map(function (b) { return ['Média ' + b.comp.slice(0, 12), notaTxt(b.media)]; })).slice(0, 6), 'Notas calculadas pelo gabarito de cada disciplina. ', 'Resultado_' + c.turma + '_' + c.id, true);
+          pdfBoletim('Resultado da prova · ' + c.turma + ' · ' + (AV_ROT[c.av] || c.av), c.bim + 'º período · ' + d.blocos.map(function (b) { return b.comp + ' (Prof. ' + b.prof + ')'; }).join(' · '), cab, linhas, [['Lidos', d.itens.length], ['Faltam', d.faltam.length]].concat(d.blocos.map(function (b) { return ['Média ' + b.comp.slice(0, 12), notaTxt(b.media)]; })).slice(0, 6), 'Notas calculadas pelo gabarito de cada disciplina. ', 'Resultado_' + c.turma + '_' + c.id, true, false, xlResultado(c, d));
         };
         corpo.appendChild(pdf);
       }).catch(function (e) { corpo.textContent = ''; corpo.appendChild(erroBox(e)); });
@@ -836,9 +844,23 @@
 
   // ---------- boletim em PDF (v9): abre a janela de impressao; o usuario escolhe "Salvar como PDF" ----------
   function esc(t) { return String(t === null || t === undefined ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function pdfBoletim(titulo, sub, cab, linhas, kpis, extra, nomeArq, semMedia) {
+  // Excel padrao dos resultados da prova: codigo (matricula), nome, turma, prova, acertos e nota por componente, nota final e % de acerto
+  function xlResultado(c, d) {
+    var cols = ['Código (matrícula)', 'Nome do aluno', 'Turma', 'Prova (tipo)', 'Período', 'Avaliação'], fmt = {}, bl = d.blocos;
+    bl.forEach(function (b) { cols.push((b.comp.slice(0, 22)) + ' - acertos'); cols.push(b.comp.slice(0, 22) + ' - nota (0 a ' + b.total + ')'); });
+    cols.push('Nota final'); cols.push('% de acerto'); fmt[cols.length - 2] = 2; fmt[cols.length - 1] = 3; bl.forEach(function (b, i) { fmt[6 + i * 2 + 1] = 2; });
+    var rows = d.itens.map(function (a) {
+      var r = [a.mat, a.nome, c.turma, TIPO_NOME[a.tipo] || a.tipo, c.bim + 'º período', AV_ROT[c.av] || c.av], soma = 0, n = 0, ac = 0, nq = 0;
+      bl.forEach(function (b) { var ace = a.acertos ? a.acertos[b.n] : null, nt = a.notas[b.n]; r.push(typeof ace === 'number' ? ace : null); r.push(typeof nt === 'number' ? nt : null); if (typeof nt === 'number') { soma += nt; n++; } if (typeof ace === 'number') { ac += ace; nq += b.nq || 0; } });
+      r.push(n ? Math.round(soma / n * 100) / 100 : null); r.push(nq ? Math.round(ac / nq * 1000) / 1000 : null); return r;
+    });
+    var out = [{ nome: 'Resultados', cols: cols, rows: rows, fmt: fmt }];
+    if (d.faltam && d.faltam.length) out.push({ nome: 'Ainda não lidos', cols: ['Código (matrícula)', 'Nome do aluno', 'Turma'], rows: d.faltam.map(function (a) { return [a.mat, a.nome, c.turma]; }) });
+    return { sheets: out };
+  }
+  function pdfBoletim(titulo, sub, cab, linhas, kpis, extra, nomeArq, semMedia, xl) {
     var w = cab.map(function (c, i) { return i === 0 ? 3.2 : (i === cab.length - 1 ? 2.4 : 1); });
-    saidaDoc({ ano: anoAtual(), titulo: titulo, sub: sub, kpis: kpis, cols: cab, w: w, rows: linhas.map(function (r) { return r.map(function (c) { return (c && c.t !== undefined) ? { t: c.t, c: c.cls } : c; }); }), nota: (extra || '') + (semMedia ? '' : ' Média >= 6,0 = aprovado.') }, nomeArq);
+    saidaDoc({ ano: anoAtual(), titulo: titulo, sub: sub, kpis: kpis, cols: cab, w: w, rows: linhas.map(function (r) { return r.map(function (c) { return (c && c.t !== undefined) ? { t: c.t, c: c.cls } : c; }); }), nota: (extra || '') + (semMedia ? '' : ' Média >= 6,0 = aprovado.'), xl: xl || null }, nomeArq);
   }
   function anoAtual() { return new Date().getFullYear(); }
   function nomeSeguro(t) { return String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 70) || 'documento'; }
@@ -866,7 +888,8 @@
       var bar = el('div', { cls: 'acoes' });
       bar.appendChild(botaoCor('⬇ Salvar PDF', '#C62828', function () { baixar(pdf, base + '.pdf'); msg.textContent = '✔ PDF salvo. Procure em Arquivos > Downloads (ou toque em Abrir PDF): ' + base + '.pdf'; }));
       bar.appendChild(botaoCor('Abrir PDF', '#0B1F4B', function () { window.open(URL.createObjectURL(pdf), '_blank'); }));
-      bar.appendChild(botaoCor('🖼 Salvar JPG', '#2E7D32', function () { baixar(jpg, base + '.jpg'); msg.textContent = '✔ Imagem salva em Downloads: ' + base + '.jpg'; }));
+      if (doc.xl && window.XL) bar.appendChild(botaoCor('📊 Salvar Excel', '#1D6F42', function () { try { baixar(XL.xlsx(doc.xl.sheets), base + '.xlsx'); msg.textContent = '✔ Excel salvo em Downloads: ' + base + '.xlsx'; } catch (e) { msg.textContent = 'Não consegui gerar o Excel.'; } }));
+      else bar.appendChild(botaoCor('🖼 Salvar JPG', '#2E7D32', function () { baixar(jpg, base + '.jpg'); msg.textContent = '✔ Imagem salva em Downloads: ' + base + '.jpg'; }));
       if (doc.qr && doc.qr.url) bar.appendChild(botaoCor('▣ QR da ficha', '#7C3AED', function () { qrJanela({ nome: doc.nome || doc.titulo, mat: doc.cod || '', url: doc.qr.url }); }));
       try {
         var f = new File([pdf], base + '.pdf', { type: 'application/pdf' });
