@@ -133,8 +133,8 @@
   // =====================================================================================
   // LEITURA
   // =====================================================================================
-  function trabalho(src) {   // devolve um canvas de trabalho (lado maior <= 1600)
-    var w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height, L = Math.max(w, h), s = L > 1600 ? 1600 / L : 1;
+  function trabalho(src, maxL) {   // devolve um canvas de trabalho (lado maior <= maxL, padrao 1600)
+    var w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height, L = Math.max(w, h), M = maxL || 1600, s = L > M ? M / L : 1;
     var cv = document.createElement('canvas'); cv.width = Math.round(w * s); cv.height = Math.round(h * s);
     var x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, cv.width, cv.height); return cv;
   }
@@ -220,9 +220,31 @@
     return { ok: true, blocos: blocos, flags: flags, fill: fill };
   }
   // fonte: canvas, video ou imagem. O QR traz a estrutura do cartao (CQ-prova-matricula-tipo-estrutura-assinatura), entao nao precisa de cadastro previo.
-  function lerQuadro(src) {
+  // --- busca do QR: varias tentativas (normal, contraste esticado, binarizado, nitidez). Em video alterna uma tentativa extra por quadro.
+  var rr = 0;
+  function prepQR(d, w, h, pass) {
+    var n = w * h, g = cinza(d, n), o = new Uint8ClampedArray(n * 4), i, v;
+    if (pass === 3) { var sh = new Uint8Array(n), y, xx, pp; for (y = 1; y < h - 1; y++) for (xx = 1; xx < w - 1; xx++) { pp = y * w + xx; v = 5 * g[pp] - g[pp - 1] - g[pp + 1] - g[pp - w] - g[pp + w]; sh[pp] = v < 0 ? 0 : v > 255 ? 255 : v; } g = sh; }
+    if (pass === 2) { var t = otsu(g); for (i = 0; i < n; i++) { v = g[i] > t ? 255 : 0; o[4 * i] = o[4 * i + 1] = o[4 * i + 2] = v; o[4 * i + 3] = 255; } return o; }
+    var hh = new Array(256).fill(0), tot = Math.ceil(n / 2), ac = 0, lo = 0, hi = 255; for (i = 0; i < n; i += 2) hh[g[i]]++;
+    for (i = 0; i < 256; i++) { ac += hh[i]; if (ac >= tot * 0.02) { lo = i; break; } } ac = 0; for (i = 255; i >= 0; i--) { ac += hh[i]; if (ac >= tot * 0.02) { hi = i; break; } }
+    var sc = 255 / Math.max(20, hi - lo); for (i = 0; i < n; i++) { v = (g[i] - lo) * sc; v = v < 0 ? 0 : v > 255 ? 255 : v; o[4 * i] = o[4 * i + 1] = o[4 * i + 2] = v; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function qrAcha(cq, ehVideo) {
+    var w = cq.width, h = cq.height, d = cq.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, pas = [0, 2], k, r = null;
+    for (k = 0; k < pas.length && !r; k++) { try { r = window.jsQR(pas[k] === 0 ? d : prepQR(d, w, h, pas[k]), w, h, { inversionAttempts: 'dontInvert' }); } catch (e) { r = null; } if (r && !r.data) r = null; }
+    return r;
+  }
+  // fonte: canvas, video ou imagem. hint (opcional, do leitor nativo do celular): {qr, pts:[{x,y}x4], sw}. O QR traz a estrutura do cartao (CQ-prova-matricula-tipo-estrutura-assinatura).
+  function lerQuadro(src, hint) {
+    var sw0 = src.videoWidth || src.naturalWidth || src.width, sh0 = src.videoHeight || src.naturalHeight || src.height;
     var cv = trabalho(src), w = cv.width, h = cv.height, x = cv.getContext('2d', { willReadFrequently: true }), im = x.getImageData(0, 0, w, h), out = { qr: null, anc: 0, ok: false }, r = null;
-    try { r = window.jsQR(im.data, w, h, { inversionAttempts: 'dontInvert' }); if (r && r.data) out.qr = String(r.data).trim().toUpperCase(); } catch (e) { }
+    var cq = Math.max(sw0, sh0) > 1700 ? trabalho(src, 2200) : cv, k = w / cq.width;
+    try { r = qrAcha(cq, !!src.videoWidth); } catch (e) { r = null; }
+    if (r) { var l0 = r.location; r = { data: r.data, location: { topLeftCorner: { x: l0.topLeftCorner.x * k, y: l0.topLeftCorner.y * k }, bottomRightCorner: { x: l0.bottomRightCorner.x * k, y: l0.bottomRightCorner.y * k } } }; }
+    if (!r && hint && hint.qr && hint.pts && hint.pts.length >= 3) { var kk = w / (hint.sw || sw0); r = { data: hint.qr, location: { topLeftCorner: { x: hint.pts[0].x * kk, y: hint.pts[0].y * kk }, bottomRightCorner: { x: hint.pts[2].x * kk, y: hint.pts[2].y * kk } } }; }
+    if (r && r.data) out.qr = String(r.data).trim().toUpperCase();
     if (!out.qr) { out.motivo = 'Aponte a câmera para o cartão (o QR precisa aparecer inteiro).'; return out; }
     var p = out.qr.split('-');
     if (p[0] !== 'CQ' || p.length !== 6 || !/^[1-9A]{1,6}$/.test(p[4])) { out.motivo = 'Este QR não é de um cartão-resposta.'; return out; }
@@ -236,5 +258,6 @@
     var o = leBolhas(g, w, h, H, G); if (!o.ok) { out.motivo = o.motivo; return out; }
     out.ok = true; out.blocos = o.blocos; out.resp = o.blocos.join('|'); out.flags = o.flags; out.fill = o.fill; return out;
   }
-  window.OMR = { TIPOS: TIPOS, FM: FM, geom: geom, ancoras: ancoras, bolha: bolha, cartoes: cartoes, paginas: paginas, paginaCanvas: paginaCanvas, lerQuadro: lerQuadro, qch: qch, fmtDe: fmtDe, _logo: logo, _h: homografia, _proj: proj };
+  function _qrPasso(cv, pass) { var w = cv.width, h = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, r = null; try { r = window.jsQR(pass === 0 ? d : prepQR(d, w, h, pass), w, h, { inversionAttempts: 'dontInvert' }); } catch (e) { } return r && r.data ? r.data : null; }
+  window.OMR = { TIPOS: TIPOS, FM: FM, geom: geom, ancoras: ancoras, bolha: bolha, cartoes: cartoes, paginas: paginas, paginaCanvas: paginaCanvas, lerQuadro: lerQuadro, _qr: _qrPasso, qch: qch, fmtDe: fmtDe, _logo: logo, _h: homografia, _proj: proj };
 })();
