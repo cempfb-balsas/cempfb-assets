@@ -110,7 +110,7 @@ button.mini{width:auto;margin:0 0 0 6px;padding:4px 9px;font-size:12px;backgroun
 .cq-st{padding:9px 12px;border-radius:10px;background:#fff;border:1px solid var(--line);font-size:13px;margin:8px 0;color:var(--ink)}
 .cq-st.ok{background:#E8F5EE;border-color:var(--grn);color:var(--grn)}.cq-st.erro{background:#FBEAEC;border-color:var(--red);color:var(--red)}.cq-st.aviso{background:#FFF6E0;border-color:var(--amb);color:var(--amb)}
 .cq-vw{position:relative;background:#000;border-radius:12px;overflow:hidden;min-height:60px}.cq-vw video,.cq-vw canvas,.cq-vw img{width:100%;display:block}
-.cq-fr{position:absolute;inset:12% 8%;border:3px dashed var(--yel);border-radius:10px;pointer-events:none}
+.cq-fr{position:absolute;inset:11% 7%;pointer-events:none}.cq-fr i{position:absolute;width:11%;aspect-ratio:1;border:0 solid var(--yel);transition:border-color .2s}.cq-fr .a{left:0;top:0;border-width:6px 0 0 6px;border-top-left-radius:14px}.cq-fr .b{right:0;top:0;border-width:6px 6px 0 0;border-top-right-radius:14px}.cq-fr .c{left:0;bottom:0;border-width:0 0 6px 6px;border-bottom-left-radius:14px}.cq-fr .d{right:0;bottom:0;border-width:0 6px 6px 0;border-bottom-right-radius:14px}.cq-vw.s-ok .cq-fr i{border-color:#37D67A}
 .cq-card{background:#fff;border:1px solid var(--line);border-left:5px solid var(--yel);border-radius:10px;padding:12px;margin:10px 0}
 .cq-h{font-weight:bold;color:var(--navy);font-size:14px;margin-bottom:6px}
 .cq-b{margin:8px 0}.cq-bh{font-size:11px;font-weight:bold;letter-spacing:.05em;text-transform:uppercase;color:var(--gry);margin-bottom:4px}
@@ -185,3 +185,5 @@ label.fl{display:block;font-size:12.5px;font-weight:700;color:var(--gry);margin:
 .cq-ban.ok{background:#1E7B4Fee;font-size:19px}.cq-ban.erro{background:#B42318ee}.cq-ban.aviso{background:#C98A12ee;color:#1B1B1B}
 .cq-cnt{position:absolute;right:10px;bottom:10px;background:#FFD41F;color:#0B1F4B;font-weight:800;font-size:15px;padding:6px 12px;border-radius:999px}
 .cq-vw{border:5px solid transparent}.cq-vw.s-ok{border-color:#1E7B4F}.cq-vw.s-erro{border-color:#B42318}.cq-vw.s-aviso{border-color:#F5B800}
+
+.cq-dg{position:absolute;left:10px;bottom:10px;background:#0B1F4Bcc;color:#FFD41F;font-weight:800;font-size:13px;padding:6px 10px;border-radius:999px}.cq-dg.ok{background:#1E7B4Fee;color:#fff}
