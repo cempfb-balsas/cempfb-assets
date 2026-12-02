@@ -1,6 +1,6 @@
 // Service worker: guarda a "casca" do app para abrir sem internet. Dados (notas, chamada) sempre vão à rede.
-const V = 'painel-cempfb-v17b';
-const ARQ = ['./', 'index.html', 'professor.html', 'style.css', 'app.js', 'docs.js', 'omr.js', 'som.js', 'fonts/inter.woff2', 'jspdf.umd.min.js', 'vendor/jspdf.umd.min.js', 'config.js', 'manifest.webmanifest',
+const V = 'painel-cempfb-v17c';
+const ARQ = ['./', 'index.html', 'professor.html', 'style.css', 'app.js', 'docs.js', 'omr.js', 'xlsx.js', 'som.js', 'fonts/inter.woff2', 'jspdf.umd.min.js', 'vendor/jspdf.umd.min.js', 'config.js', 'manifest.webmanifest',
   'vendor/jsQR.js', 'vendor/qrcode.js', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(V).then(function (c) { return Promise.all(ARQ.map(function (u) { return c.add(u).catch(function () { }); })); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
