@@ -1,2044 +1,239 @@
-/* Painel Escolar CEMPFB - PWA de teste (v0.1). Dados ficam no Google Sheets; esta página só mostra e envia. */
+/* docs.js (v12) - gera PDF (jsPDF) e JPG (canvas) a partir do MESMO desenho, no padrao das fichas V3.
+   DocGen.pdf(d) -> Promise<Blob>   DocGen.jpg(d) -> Promise<Blob>
+   d.tipo: 'ficha' (Ficha do Aluno V3) | 'boletim' (Boletim da Turma V3) | outro = tabela generica
+   Texto so em Latin-1 (a fonte padrao do PDF nao tem emoji nem alguns simbolos). */
 (function () {
   'use strict';
-  var Q = new URLSearchParams(location.search);
-  var S = { tok: sessionStorage.getItem('tok') || '', perfil: sessionStorage.getItem('perfil') || '', papel: sessionStorage.getItem('papel') || '', nome: sessionStorage.getItem('nome') || '',
-            modo: Q.get('modo') === 'prof' ? 'prof' : 'aluno', mat: (Q.get('m') || Q.get('c') || '').replace(/[^0-9A-Za-z._-]/g, '').slice(0, 40), trocado: sessionStorage.getItem('pt') === '1' };
-  var $app = document.getElementById('app'), timers = [], stream = null, ultimo = {}, sessaoLida = {};
-  function $(i) { return document.getElementById(i); }
-  function el(t, p, k) { var e = document.createElement(t); if (p) for (var a in p) { if (a === 'cls') e.className = p[a]; else if (a === 'txt') e.textContent = p[a]; else e.setAttribute(a, p[a]); } (k || []).forEach(function (c) { if (c) e.appendChild(c); }); return e; }
-  function fmt(v) { return (v === '' || v === null || v === undefined || isNaN(Number(v))) ? '—' : Number(v).toFixed(1).replace('.', ','); }
-  function sitCls(s) { return s === 'APROVADO' ? 'ok' : (String(s).indexOf('RECUPERA') === 0 ? 'rec' : 'amb'); }
-  function uniq(a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }); }
-  function limpaTimers() { timers.forEach(clearInterval); timers = []; pararCam(); $app.classList.remove('wide'); }
+  var NAVY = '#0B1F4B', YEL = '#FFD41F', INK = '#1B2547', GRY = '#6B7794', BG = '#F4F6FB', LINE = '#D7DDEC', CREME = '#FFF6D6';
+  var VERDE = '#1E7B4F', AMBAR = '#C98A12', VERM = '#B42318', TXT = { ok: '#17803d', rec: '#b42318', amb: '#8a6d00' };
+  var PW = 210, PH = 297, M = 12, CW = PW - 2 * M, ROWH = 6.2, FIM = PH - 17;
+  var logoCache = null, medidor = null;
 
-  // ---------- API (Apps Script, POST texto simples = sem preflight) ----------
-  function api(a, p) {
-    var body = JSON.stringify(Object.assign({ a: a, t: S.tok }, p || {}));
-    return fetch(window.CFG.API_URL, { method: 'POST', body: body, redirect: 'follow' }).then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.erro) { if (String(j.erro).indexOf('SESSAO_EXPIRADA') >= 0) { sair(true); } throw new Error(j.erro); }
-      return j;
-    });
+  // ---------- biblioteca de PDF: tenta vendor/, raiz e CDN ----------
+  function carregaLib() {
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
+    var urls = ['vendor/jspdf.umd.min.js', 'jspdf.umd.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js'];
+    return urls.reduce(function (p, u) {
+      return p.catch(function () { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = u; s.onload = function () { (window.jspdf && window.jspdf.jsPDF) ? ok() : no(); }; s.onerror = no; document.head.appendChild(s); }); });
+    }, Promise.reject()).catch(function () { throw new Error('Não foi possível carregar a biblioteca de PDF. Envie o arquivo jspdf.umd.min.js ao GitHub (raiz) e atualize o app.'); });
   }
-  function offline(e) { return e instanceof TypeError || !navigator.onLine; }
-
-  // ---------- login ----------
-  function telaLogin(aviso) {
-    limpaCamadas(); limpaTimers(); document.querySelector('.tabs') && document.querySelector('.tabs').remove();
-    var prof = S.modo === 'prof';
-    var id = el('input', { id: 'id', autocomplete: 'username', maxlength: '40', value: S.mat }), pin = el('input', { id: 'pin', cls: 'pin', type: 'password', maxlength: '12', autocomplete: 'current-password' });
-    var msg = el('div', { cls: 'msg', txt: aviso || '' }), btn = el('button', { txt: 'Entrar' });
-    function go() {
-      msg.textContent = ''; btn.disabled = true;
-      api('login', { id: id.value, pin: pin.value, modo: S.modo }).then(function (r) { aposLogin(r); }).catch(function () { btn.disabled = false; msg.textContent = 'Sem conexão ou endereço do app não configurado.'; });
-    }
-    function aposLogin(r) {
-        btn.disabled = false;
-        if (!r.ok) { msg.textContent = r.msg; pin.value = ''; return; }
-        S.tok = r.token; S.perfil = r.perfil; S.nome = r.nome; S.trocado = !!r.pinTrocado; sessionStorage.setItem('pt', S.trocado ? '1' : '0'); sessionStorage.removeItem('aviso');
-        sessionStorage.setItem('tok', S.tok); sessionStorage.setItem('perfil', S.perfil); sessionStorage.setItem('nome', S.nome);
-        S.papel = r.papel || ''; sessionStorage.setItem('papel', S.papel);
-        iniciar();
-    }
-    btn.onclick = go; pin.onkeydown = function (e) { if (e.key === 'Enter') go(); };
-    var troca = el('button', { cls: 'sec', txt: prof ? 'Sou aluno' : 'Sou professor' });
-    troca.onclick = function () { S.modo = prof ? 'aluno' : 'prof'; telaLogin(); };
-    var demoBox = null;
-    if (Q.get('demo')) {
-      demoBox = el('div', { cls: 'card' }, [el('h2', { txt: 'Experimente a demonstração' }), el('div', { cls: 'muted', txt: 'Dados fictícios (cientistas, pintores e escritores). Nenhum aluno real.' })]);
-      [['aluno', '🎓 Entrar como aluno (demonstração)'], ['prof', '👩‍🏫 Entrar como professor (demonstração)']].forEach(function (d) {
-        var b = el('button', { txt: d[1] }); b.onclick = function () { api('demo', { modo: d[0] }).then(aposLogin).catch(function () { msg.textContent = 'Sem conexão.'; }); }; demoBox.appendChild(b);
-      });
-    }
-    $app.textContent = '';
-    if (demoBox) $app.appendChild(demoBox);
-    $app.appendChild(el('div', { cls: 'card' }, [el('h1', { txt: prof ? 'Acesso do professor' : 'Acesso do aluno' }),
-      el('div', { cls: 'muted', txt: prof ? 'Informe seu código e o PIN da coordenação.' : 'Informe sua matrícula SIAEP e o PIN da sua etiqueta.' }),
-      el('label', { txt: prof ? 'Código do professor' : 'Matrícula SIAEP' }), id, el('label', { txt: 'PIN' }), pin, btn, msg, el('div', { style: 'margin-top:10px' }, [troca]),
-      el('div', { cls: 'muted', style: 'margin-top:12px', txt: 'Primeiro acesso: use o PIN da etiqueta. Depois você pode trocar por um mais fácil. Esqueceu? Procure a coordenação.' }),
-      el('div', { cls: 'muted', style: 'margin-top:6px', txt: 'Consulta informativa. O registro oficial é o SIAEP. Não compartilhe seu PIN.' })]));
-    instalarBox();
+  function J() { return window.jspdf.jsPDF; }
+  function medir(s, size, bold) { if (!medidor) medidor = new (J())({ unit: 'mm', format: 'a4' }); medidor.setFont('helvetica', bold ? 'bold' : 'normal'); medidor.setFontSize(size); return medidor.getTextWidth(String(s)); }
+  function cabe(s, size, bold, maxw) { s = String(s); if (medir(s, size, bold) <= maxw) return s; while (s.length > 1 && medir(s + '…', size, bold) > maxw) s = s.slice(0, -1); return s.trim() + '…'; }
+  function quebra(s, size, bold, maxw) {
+    var pal = String(s).split(/\s+/), lin = [], at = '';
+    pal.forEach(function (p) { var t = at ? at + ' ' + p : p; if (medir(t, size, bold) <= maxw || !at) at = t; else { lin.push(at); at = p; } });
+    if (at) lin.push(at); return lin;
   }
-  // ---------- navegacao: o botao Voltar do celular fecha uma camada do app em vez de sair do link ----------
-  var camadas = [], ignorarPop = 0, ultimaSaida = 0;
-  function toast(t) { var x = el('div', { cls: 'toast', txt: t }); document.body.appendChild(x); setTimeout(function () { x.remove(); }, 2200); }
-  function pushCamada(fechar) { camadas.push(fechar); try { history.pushState({ cam: camadas.length }, ''); } catch (e) { } }
-  function voltaCamada() { if (!camadas.length) return; try { history.back(); } catch (e) { var f = camadas.pop(); f(); } }
-  function limpaCamadas() { var n = camadas.length; camadas = []; if (n) { ignorarPop++; try { history.go(-n); } catch (e) { ignorarPop--; } } }
-  window.addEventListener('popstate', function () {
-    if (ignorarPop) { ignorarPop--; return; }
-    if (camadas.length) { var f = camadas.pop(); try { f(); } catch (e) { } return; }
-    var agora = Date.now();
-    if (agora - ultimaSaida < 2200) { try { history.back(); } catch (e) { } return; }   // segundo toque: deixa sair
-    ultimaSaida = agora; try { history.pushState({ raiz: 1 }, ''); } catch (e) { } toast('Toque em Voltar de novo para sair do app');
-  });
-  try { history.replaceState({ base: 1 }, ''); history.pushState({ raiz: 1 }, ''); } catch (e) { }
-
-  function sair(silencioso) {
-    if (S.tok) { try { api('logout'); } catch (e) {} }
-    S.tok = ''; sessionStorage.clear(); limpaTimers(); telaLogin(silencioso === true ? 'Sessão encerrada. Entre novamente.' : '');
+  function hoje() { return new Date().toLocaleDateString('pt-BR'); }
+  function f1(v) { return (v === null || v === undefined || v === '' || isNaN(Number(v))) ? '—' : Number(v).toFixed(1).replace('.', ','); }
+  function faixa(v) { return v >= 7 ? VERDE : (v >= 6 ? AMBAR : VERM); }
+  function logo() {
+    if (logoCache) return Promise.resolve(logoCache);
+    return fetch('icons/icon-192.png').then(function (r) { return r.blob(); }).then(function (b) { return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { logoCache = fr.result; ok(logoCache); }; fr.readAsDataURL(b); }); }).catch(function () { return ''; });
   }
+  function matrizQR(url) { var q = qrcode(0, 'M'); q.addData(url); q.make(); var n = q.getModuleCount(), m = []; for (var r = 0; r < n; r++) { m[r] = []; for (var c = 0; c < n; c++) m[r][c] = q.isDark(r, c); } return m; }
 
-  // ---------- instalar ----------
-  var evInstalar = null;
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); evInstalar = e; });
-  function instalarBox() {
-    var ios = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-    if (standalone) return;
-    var c = el('div', { cls: 'card' }, [el('h2', { txt: 'Instalar no celular' })]);
-    if (ios) c.appendChild(el('div', { cls: 'muted', txt: 'iPhone: abra no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".' }));
-    else {
-      c.appendChild(el('div', { cls: 'muted', txt: 'Android: menu do Chrome (3 pontos) > "Instalar app" ou "Adicionar à tela inicial".' }));
-      var b = el('button', { cls: 'sec', style: 'margin-top:8px', txt: 'Instalar agora' });
-      b.onclick = function () { if (evInstalar) { evInstalar.prompt(); } else { alert('Use o menu do Chrome: Instalar app / Adicionar à tela inicial.'); } };
-      c.appendChild(b);
-    }
-    $app.appendChild(c);
-  }
-
-  // ---------- navegação ----------
-  function abas(lista, atual) {
-    var old = document.querySelector('.tabs'); if (old) old.remove();
-    var t = el('nav', { cls: 'tabs' }); lista.forEach(function (a) { var b = el('button', { txt: a[1], cls: a[0] === atual ? 'on' : '' }); b.onclick = function () { limpaTimers(); limpaCamadas(); subLimpa(); a[2](); abas(lista, a[0]); }; t.appendChild(b); });
-    document.body.appendChild(t);
-  }
-  // =====================================================================================
-  // v13: CORREÇÃO AUTOMÁTICA POR QR (cartão-resposta) + PEDIDO DE REFEIÇÃO
-  // =====================================================================================
-
-  // ---------- icones de linha (SVG, estilo moderno) ----------
-  var ICO = {
-    aluno: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
-    faltas: '<rect x="3" y="4" width="18" height="18" rx="2.5"/><path d="M16 2v4M8 2v4M3 10h18M9.5 14l5 5M14.5 14l-5 5"/>',
-    rp: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>',
-    chamada: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
-    qr: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="3.5" height="3.5" rx=".5"/><rect x="13.5" y="7" width="3.5" height="3.5" rx=".5"/><rect x="7" y="13.5" width="3.5" height="3.5" rx=".5"/><path d="M13.5 13.5h3.5v3.5M13.5 17h.01"/>',
-    refeicao: '<path d="M5 2v7a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V2M8 2v20M19 22V2c-2.6 1.6-4 4.3-4 8 0 2 1.4 3 4 3"/>',
-    camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
-    doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
-    print: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
-    open: '<path d="M14 3h7v7M21 3l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>',
-    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
-    check: '<path d="M20 6 9 17l-5-5"/>',
-    som: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
-    mudo: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
-    camisaM: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
-    camisaF: '<path d="M8.5 3 4 5.5 3 9l3.2 1.4c.6 2.6-.1 4.1-.6 6.1L5 21h14l-.6-4.5c-.5-2-1.2-3.5-.6-6.1L21 9l-1-3.5L15.5 3c-.5 1.4-1.9 2.3-3.5 2.3S9 4.4 8.5 3z"/><path d="M6.4 14.2c3.7 1.2 7.5 1.2 11.2 0"/>',
-    mais: '<path d="M12 5v14M5 12h14"/>'
+  // ---------- pagina: lista de operacoes (mm; texto em pt) ----------
+  function Pag(d, logoData) { this.d = d; this.logo = logoData; this.pages = []; this.nova(); }
+  Pag.prototype.nova = function () {
+    var o = this.ops = []; this.pages.push(o);
+    o.push({ k: 'rect', x: M, y: 10, w: CW, h: 22, f: NAVY }, { k: 'rect', x: M, y: 32, w: CW, h: 1.6, f: YEL });
+    if (this.logo) o.push({ k: 'img', d: this.logo, x: M + 4, y: 12, w: 18, h: 18 });
+    o.push({ k: 'txt', s: 'CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI', x: M + 26, y: 19.5, z: 10.5, b: 1, c: '#FFFFFF' });
+    o.push({ k: 'txt', s: 'Protagonismo em ação · Painel Escolar ' + (this.d.ano || new Date().getFullYear()), x: M + 26, y: 25.5, z: 8, c: '#DDE3F5' });
+    this.y = 40;
   };
-  function icone(nome, tam) {
-    var NS = 'http://www.w3.org/2000/svg', v = document.createElementNS(NS, 'svg'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('class', 'svgi'); v.setAttribute('aria-hidden', 'true');
-    v.setAttribute('width', tam || 24); v.setAttribute('height', tam || 24); v.innerHTML = ICO[nome] || ''; return v;
-  }
-  function btnIco(nome, txt, cls, extra) { var b = el('button', { cls: cls || '', style: extra || '' }); b.appendChild(icone(nome, 20)); b.appendChild(el('span', { txt: txt })); return b; }
-  var TIPO_COR = { A: '#F57C00', B: '#C2185B', C: '#6A1B9A' }, TIPO_NOME = { A: 'LARANJA', B: 'MELANCIA', C: 'UVA' }, AV_ROT = { AV1: 'AV-1', RP1: 'RP-1', AV2: 'AV-2' };
-  function som(n) { try { if (window.SOM) window.SOM[n](); } catch (e) { } }
-  var AV_COR = { AV1: '#1565C0', RP1: '#E65100', AV2: '#2E7D32' };
-  function chipsProva(c) {
-    var w = el('div', { cls: 'chips' }, [el('span', { cls: 'chp t', txt: c.turma }), el('span', { cls: 'chp p', txt: c.bim + 'º período' }), el('span', { cls: 'chp a', style: 'background:' + (AV_COR[c.av] || '#1565C0'), txt: AV_ROT[c.av] || c.av })]);
-    if (c.grupo === 'AEE') w.appendChild(el('span', { cls: 'chp e', txt: 'AEE' })); return w;
-  }
-  // alerta forte: caixa vermelha com icone, rola ate ela e destaca o campo com problema
-  function alerta(box, texto, campo) {
-    box.textContent = ''; if (!texto) { box.className = 'msg'; return; }
-    box.className = 'msg'; box.appendChild(el('b', { txt: '⚠ ' })); box.appendChild(document.createTextNode(texto));
-    box.classList.remove('treme'); void box.offsetWidth; box.classList.add('treme');
-    try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { }
-    if (campo) { campo.classList.add('err'); try { campo.focus({ preventScroll: true }); } catch (e) { } var f = function () { campo.classList.remove('err'); campo.removeEventListener('input', f); }; campo.addEventListener('input', f); }
-  }
-  function chipTipo(t) { return el('span', { cls: 'tpc', style: 'background:' + (TIPO_COR[t] || '#555'), txt: TIPO_NOME[t] || t }); }
-  function notaTxt(n) { return (n === null || n === undefined || n === '') ? '—' : String(Math.round(n * 100) / 100).replace('.', ','); }
-  function notaCl(n, tot) { return (n === null || n === undefined || n === '') ? '' : (n >= tot * 0.7 ? 'n-ok' : (n >= tot * 0.6 ? 'n-am' : 'n-rc')); }
-  function seg(itens, atual, fn) {   // botoes em segmento: itens [[valor, rotulo]]
-    var w = el('div', { cls: 'seg' }); itens.forEach(function (i) { var b = el('button', { txt: i[1], cls: i[0] === atual ? 'on' : '' }); b.onclick = function () { Array.prototype.forEach.call(w.children, function (x) { x.className = ''; }); b.className = 'on'; fn(i[0]); }; w.appendChild(b); }); return w;
-  }
-  // salva PDF direto em Downloads + pre-visualizacao (usado pelos cartoes)
-  function saidaBlob(titulo, nomeArq, pdf, jpg, rodape) {
-    var base = nomeSeguro(nomeArq), sh = janela(titulo), msg = el('div', { cls: 'okmsg' });
-    if (jpg) sh.appendChild(el('div', { cls: 'prev' }, [el('img', { src: URL.createObjectURL(jpg), alt: 'Pré-visualização' })]));
-    if (rodape) sh.appendChild(el('div', { cls: 'muted', style: 'margin:6px 0', txt: rodape }));
-    var bar = el('div', { cls: 'acoes' });
-    bar.appendChild(botaoCor('⬇ Salvar PDF', '#C62828', function () { baixar(pdf, base + '.pdf'); msg.textContent = '✔ PDF salvo. Procure em Arquivos > Downloads (ou toque em Abrir PDF): ' + base + '.pdf'; }));
-    bar.appendChild(botaoCor('Abrir PDF', '#0B1F4B', function () { window.open(URL.createObjectURL(pdf), '_blank'); }));
-    if (jpg) bar.appendChild(botaoCor('🖼 Salvar JPG (1ª folha)', '#2E7D32', function () { baixar(jpg, base + '.jpg'); msg.textContent = '✔ Imagem salva em Downloads: ' + base + '.jpg'; }));
-    try { var f = new File([pdf], base + '.pdf', { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [f] })) bar.appendChild(botaoCor('📤 Compartilhar', '#1E88E5', function () { navigator.share({ files: [f], title: titulo }).catch(function () { }); })); } catch (e) { }
-    sh.appendChild(bar); sh.appendChild(msg);
-  }
-
-  // ---------- fila offline de leituras ----------
-  function filaCQ() { try { return JSON.parse(localStorage.getItem('cq_fila') || '[]'); } catch (e) { return []; } }
-  function salvaFilaCQ(f) { try { localStorage.setItem('cq_fila', JSON.stringify(f)); } catch (e) { } }
-  function sincCQ(depois) {
-    var f = filaCQ(); if (!f.length || !S.tok) { if (depois) depois(0); return; }
-    var feito = 0, rest = [];
-    f.reduce(function (p, x) { return p.then(function () { return api('provacorrigir', { qr: x.qr, resp: x.resp }).then(function (d) { if (d.ok) feito++; else if (!/assinatura|não é de um cartão/.test(d.msg || '')) rest.push(x); }).catch(function () { rest.push(x); }); }); }, Promise.resolve()).then(function () { salvaFilaCQ(rest); if (depois) depois(feito); });
-  }
-  window.addEventListener('online', function () { sincCQ(); });
-
-  function telaCorrecao() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Correção Automática Provas QR'));
-    var pane = el('div', { cls: 'pane' }), box = el('div');
-    pane.appendChild(seg([['l', 'Ler cartões'], ['p', 'Provas e cartões']], 'l', function (v) { limpaTimers(); if (v === 'l') viewLeitor(box); else viewProvas(box); }));
-    pane.appendChild(box); $app.appendChild(pane); viewLeitor(box);
-  }
-
-  // ---------- leitor (camera) ----------
-  function viewLeitor(box) {
-    box.textContent = '';
-    var st = el('div', { cls: 'cq-st', txt: 'Abrindo a câmera…' }), vw = el('div', { cls: 'cq-vw' }), video = el('video', { playsinline: '', autoplay: '' }), res = el('div'), lista = el('div'), fila = el('div', { cls: 'muted' });
-    video.muted = true; vw.appendChild(video); vw.appendChild(el('div', { cls: 'cq-fr' }, [el('i', { cls: 'a' }), el('i', { cls: 'b' }), el('i', { cls: 'c' }), el('i', { cls: 'd' })]));
-    var ban = el('div', { cls: 'cq-ban' }), cnt = el('div', { cls: 'cq-cnt', txt: 'Lidos: 0' }), diag = el('div', { cls: 'cq-dg', txt: 'QR ✖ · Cantos 0/4' }); vw.appendChild(ban); vw.appendChild(cnt); vw.appendChild(diag);
-    var bCam = btnIco('camera', 'Abrir câmera', 'prim big', 'display:none'), bFoto = btnIco('camera', 'Foto do cartão', 'foto'), arq = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' }), bSinc = el('button', { cls: 'sec', txt: 'Enviar pendentes', style: 'display:none' });
-    var bSom = el('button', { cls: 'sec somb' }); function pintaSom() { var m = window.SOM && SOM.estaMudo(); bSom.textContent = ''; bSom.appendChild(icone(m ? 'mudo' : 'som', 18)); bSom.appendChild(el('span', { txt: m ? ' Som desligado' : ' Som ligado' })); }
-    bSom.onclick = function () { if (!window.SOM) return; SOM.unlock(); SOM.mudo(!SOM.estaMudo()); pintaSom(); if (!SOM.estaMudo()) SOM.sucesso(); }; pintaSom(); som('unlock');
-    box.appendChild(st); box.appendChild(vw); box.appendChild(el('div', { cls: 'acoes' }, [bCam, bFoto, bFim, bSinc, arq])); box.appendChild(el('div', { style: 'margin:6px 0 2px' }, [bSom])); box.appendChild(res); box.appendChild(fila); box.appendChild(lista);
-    var bFim = el('button', { cls: 'sec', txt: 'Terminar leitura' });
-    var pausa = true, ocupado = false, ultimo = null, recentes = {}, lidos = [], repetido = false;
-    function atualizaFila() { var n = filaCQ().length; fila.textContent = n ? ('⚠ ' + n + ' cartão(ões) aguardando internet.') : ''; bSinc.style.display = n ? '' : 'none'; }
-    function aviso(t, cl) { st.textContent = t; st.className = 'cq-st' + (cl ? ' ' + cl : ''); ban.textContent = t; ban.className = 'cq-ban' + (cl ? ' ' + cl : ''); vw.className = 'cq-vw' + (cl ? ' s-' + cl : ''); }
-    function retoma(ms) { setTimeout(function () { pausa = false; ocupado = false; ultimo = null; }, ms || 0); }
-    function falha(m) { aviso('✖ ' + m, 'erro'); som('erro'); retoma(2800); }
-    function listar() {
-      lista.textContent = ''; if (!lidos.length) return; lista.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Lidos nesta sessão: ' + lidos.length }));
-      lidos.slice(-8).reverse().forEach(function (l) { lista.appendChild(el('div', { cls: 'cq-li' }, [el('b', { txt: l.nome }), el('span', { txt: l.txt })])); });
-    }
-    function enviar(qr, resp, leitura) {
-      aviso('Lendo e corrigindo… não mexa o celular', 'aviso'); pausa = true;
-      return api('provacorrigir', { qr: qr, resp: resp }).then(function (d) {
-        if (!d.ok) { falha(d.msg); return; }
-        recentes[qr] = Date.now(); repetido = lidos.some(function (x) { return x.mat === d.mat; }); lidos = lidos.filter(function (x) { return x.mat !== d.mat; }); lidos.push({ mat: d.mat, nome: d.nome, txt: d.blocos.map(function (b) { return notaTxt(b.nota); }).join(' · ') }); listar(); mostra(d, leitura, qr, resp);
-      }).catch(function (e) {
-        if (offline(e)) { var f = filaCQ(); f.push({ qr: qr, resp: resp, q: Date.now() }); salvaFilaCQ(f); recentes[qr] = Date.now(); atualizaFila(); aviso('✔ Cartão guardado (sem internet). Será corrigido quando a conexão voltar.', 'ok'); som('sucesso'); retoma(1800); }
-        else falha(erroTxt(e));
+  Pag.prototype.livre = function (h) { if (this.y + h > FIM) this.nova(); };
+  Pag.prototype.r = function (x, y, w, h, f, extra) { var o = { k: 'rect', x: x, y: y, w: w, h: h, f: f }; if (extra) for (var k in extra) o[k] = extra[k]; this.ops.push(o); };
+  Pag.prototype.t = function (s, x, y, z, b, c, a) { this.ops.push({ k: 'txt', s: String(s), x: x, y: y, z: z, b: b ? 1 : 0, c: c || INK, a: a }); };
+  Pag.prototype.tri = function (a, b, c, f) { this.ops.push({ k: 'tri', p: [a, b, c], f: f }); };
+  Pag.prototype.secao = function (txt, x, w) { x = x === undefined ? M : x; w = w || CW; this.r(x, this.y, w, 6.2, NAVY); this.t(txt, x + 2, this.y + 4.3, 8, 1, '#FFFFFF'); this.y += 6.2; };
+  Pag.prototype.titulo = function (t1, t2) { this.t(t1, M, this.y + 5, 15, 1, NAVY); this.t(t2, M, this.y + 10.5, 8, 0, GRY); this.y += 14; };
+  // celulas de informacao (rotulo pequeno + valor)
+  Pag.prototype.info = function (cels) {
+    var tot = cels.reduce(function (s, c) { return s + (c.w || 1); }, 0), x = M, y = this.y; this.r(M, y, CW, 12, BG);
+    cels.forEach(function (c, i) {
+      var w = CW * (c.w || 1) / tot; this.t(c.l, x + 2, y + 4, 6.3, 1, GRY); this.t(cabe(c.v, 10, true, w - 4), x + 2, y + 9.3, 10, 1, INK); x += w;
+    }, this); this.y += 14.5;
+  };
+  Pag.prototype.cards = function (cs) {
+    var n = cs.length, g = 3, w = (CW - g * (n - 1)) / n, y = this.y;
+    cs.forEach(function (c, i) {
+      var x = M + i * (w + g); this.r(x, y, w, 21, BG); this.r(x, y, 1.1, 21, NAVY);
+      this.t(c.l, x + 3.5, y + 5, 6.3, 1, GRY);
+      this.t(cabe(c.v, c.z || 17, true, w - 5), x + 3.5, y + 13.2, c.z || 17, 1, c.c || NAVY);
+      if (c.s) this.t(cabe(c.s, 6.3, false, w - 5), x + 3.5, y + 18.3, 6.3, 0, GRY);
+    }, this); this.y += 24;
+  };
+  // barra 0-10 com marca no 6,0
+  Pag.prototype.barra = function (x, y, w, v) {
+    this.r(x, y, w, 3.4, '#E4E9F5');
+    if (v !== null && v !== undefined && !isNaN(v)) this.r(x, y, w * Math.max(0, Math.min(10, v)) / 10, 3.4, faixa(v));
+    this.r(x + w * 0.6 - 0.15, y - 0.6, 0.3, 4.6, '#222222');
+  };
+  Pag.prototype.tracejado = function (x, y, w, c) { for (var i = 0; i < w; i += 3) this.r(x + i, y, Math.min(1.7, w - i), 0.25, c || '#444444'); };
+  // grafico de barras verticais (0-10). itens: [{r, a, b}] ; b = media da turma (losango)
+  Pag.prototype.vbars = function (x, y, w, h, titulo, itens, comTurma) {
+    this.r(x, y, w, h, '#FFFFFF', { s: LINE });
+    this.t(titulo, x + w / 2, y + 5, 8, 1, INK, 'c');
+    var px = x + 9, pw = w - 13, py = y + 9, ph = h - 9 - 17, n = Math.max(1, itens.length), slot = pw / n, bw = Math.min(slot * 0.55, 11);
+    for (var g = 0; g <= 10; g += 2) { var gy = py + ph - ph * g / 10; this.r(px, gy, pw, 0.12, '#E3E7F0'); this.t(String(g), px - 1.5, gy + 1, 6, 0, GRY, 'r'); }
+    this.tracejado(px, py + ph - ph * 0.6, pw, '#333333');
+    itens.forEach(function (it, i) {
+      var cx = px + slot * i + slot / 2;
+      if (it.a !== null && it.a !== undefined && !isNaN(it.a)) { var bh = ph * it.a / 10; this.r(cx - bw / 2, py + ph - bh, bw, bh, faixa(it.a)); this.t(f1(it.a), cx, py + ph - bh - 1.2, 7, 1, INK, 'c'); }
+      if (comTurma && it.b !== null && it.b !== undefined && !isNaN(it.b)) { var dy = py + ph - ph * it.b / 10, s = 1.7; this.tri([cx - s, dy], [cx + s, dy], [cx, dy - s], '#7A8099'); this.tri([cx - s, dy], [cx + s, dy], [cx, dy + s], '#7A8099'); }
+      quebra(it.r, 5.8, false, slot - 1).slice(0, 3).forEach(function (l, j) { this.t(l, cx, py + ph + 3.6 + j * 2.6, 5.8, 0, INK, 'c'); }, this);
+    }, this);
+    // legenda
+    var ly = y + h - 3, lx = x + 4;
+    [[VERDE, '>= 7,0'], [AMBAR, '6,0 a 6,9'], [VERM, '< 6,0']].forEach(function (L) { this.r(lx, ly - 1.8, 4, 1.4, L[0]); this.t(L[1], lx + 5, ly - 0.3, 5.5, 0, INK); lx += 15; }, this);
+    this.tracejado(lx, ly - 1.1, 5, '#333333'); if (w > 70) { this.t('Mínima 6,0', lx + 6, ly - 0.3, 5.5, 0, INK); lx += 19; } else lx += 8;
+    if (comTurma) { this.tri([lx, ly - 1.1], [lx + 3, ly - 1.1], [lx + 1.5, ly - 2.6], '#7A8099'); this.tri([lx, ly - 1.1], [lx + 3, ly - 1.1], [lx + 1.5, ly + 0.4], '#7A8099'); this.t('Turma', lx + 4.5, ly - 0.3, 5.5, 0, INK); }
+  };
+  Pag.prototype.rodapes = function () {
+    var n = this.pages.length, d = this.d;
+    this.pages.forEach(function (p, i) {
+      p.push({ k: 'rect', x: M, y: PH - 14, w: CW, h: 0.5, f: YEL });
+      p.push({ k: 'txt', s: 'O que construímos hoje definirá nosso amanhã!', x: PW / 2, y: PH - 4.6, z: 7, b: 1, c: NAVY, a: 'c' });
+      var nota = (d.nota ? d.nota + ' ' : '') + 'Documento gerado pelo Painel de Acompanhamento Escolar; conferir na secretaria em caso de dúvida.';
+      quebra(nota, 6.3, false, CW - 36).slice(0, 2).forEach(function (t, j) { p.push({ k: 'txt', s: t, x: M, y: PH - 10 + j * 2.9, z: 6.3, c: GRY }); });
+      p.push({ k: 'txt', s: 'Emitido em ' + hoje() + ' · pág. ' + (i + 1) + '/' + n, x: M + CW, y: PH - 10, z: 6.3, c: GRY, a: 'r' });
+    });
+  };
+  // tabela com colunas flexiveis. cols:[{h, w, a:'l'|'c', f:(row)=>cell|'bar'}]
+  Pag.prototype.tabela = function (cols, rows, opt) {
+    opt = opt || {}; var self = this, tot = cols.reduce(function (s, c) { return s + c.w; }, 0), cw = cols.map(function (c) { return CW * c.w / tot; });
+    function cab() { self.r(M, self.y, CW, 7, NAVY); var x = M; cols.forEach(function (c, i) { c.a === 'l' ? self.t(c.h, x + 2, self.y + 4.6, 7.5, 1, '#FFFFFF') : self.t(c.h, x + cw[i] / 2, self.y + 4.6, 7.5, 1, '#FFFFFF', 'c'); x += cw[i]; }); self.y += 7; }
+    this.livre(7 + ROWH * 2); cab();
+    rows.forEach(function (row, ri) {
+      if (self.y + ROWH > FIM) { self.nova(); cab(); }
+      if (ri % 2) self.r(M, self.y, CW, ROWH, '#F7F9FD');
+      var x = M;
+      cols.forEach(function (c, i) {
+        var cel = row[i]; if (c.bar) { var v = cel === '' || cel === null || cel === undefined ? null : Number(cel); self.barra(x + 2, self.y + 1.4, cw[i] - 4, v); x += cw[i]; return; }
+        var t = (cel && cel.t !== undefined) ? cel.t : cel, cor = cel && cel.c ? TXT[cel.c] : INK, b = !!(cel && (cel.c || cel.b));
+        if (c.a === 'l') self.t(cabe(t, 8.2, false, cw[i] - 3), x + 2, self.y + 4.3, 8.2, 0, INK);
+        else self.t(cabe(t, 8.2, b, cw[i] - 2), x + cw[i] / 2, self.y + 4.3, 8.2, b, cor, 'c');
+        x += cw[i];
       });
-    }
-    function mostra(d, leitura, qr, resp) {
-      res.textContent = ''; var fl = {}, limpo = true, auto = null, mudou = false; var partes = resp.split('|').map(function (s) { return s.split(''); });
-      if (leitura && leitura.flags) leitura.flags.forEach(function (f) { fl[f.b + ',' + f.q] = f.f; if (f.f === 'duvida' || f.f === 'multi') limpo = false; });
-      d.blocos.forEach(function (b) { if (b.aviso) limpo = false; });
-      var card = el('div', { cls: 'cq-card' }, [el('div', { cls: 'cq-h' }, [el('div', {}, [el('b', { txt: d.nome }), el('small', { txt: d.turma + ' · ' + (AV_ROT[d.prova.av] || d.prova.av) + ' · ' + d.prova.bim + 'º período' + (d.prova.grupo === 'AEE' ? ' · AEE' : '') + (d.dup ? ' · ↻ reescrito' : '') })]), chipTipo(d.tipo)])]);
-      var salvar = el('button', { cls: 'prim', txt: '💾 Salvar correção', style: 'display:none' }), prox = el('button', { cls: 'sec', txt: 'Próximo cartão ▶' });
-      d.blocos.forEach(function (b, bi) {
-        var nota = el('b', { cls: 'cq-n ' + notaCl(b.nota, b.total), txt: notaTxt(b.nota) }), grade = el('div', { cls: 'cq-g' });
-        partes[bi].forEach(function (ch, qi) {
-          var c = el('button', { cls: 'cq-c' + (b.det ? (b.det[qi] ? ' ok' : ' er') : '') + (fl[bi + ',' + qi] === 'duvida' || fl[bi + ',' + qi] === 'multi' ? ' dv' : ''), txt: (qi + 1) + ch });
-          c.onclick = function () { clearTimeout(auto); var ord = ['A', 'B', 'C', 'D', 'E', '-'], x = ord[(ord.indexOf(partes[bi][qi]) + 1) % 6]; partes[bi][qi] = x; c.textContent = (qi + 1) + x; c.className = 'cq-c ed'; mudou = true; salvar.style.display = ''; };
-          grade.appendChild(c);
-        });
-        card.appendChild(el('div', { cls: 'cq-b' }, [el('div', { cls: 'cq-bh' }, [el('span', { cls: 'nm' }, [el('b', { txt: b.comp }), el('small', { txt: 'Prof. ' + (b.prof || '—') + (b.acertos !== null ? ' · ' + b.acertos + '/' + b.nq : '') })]), nota]), grade, b.aviso ? el('div', { cls: 'muted', style: 'color:#B26A00', txt: b.aviso }) : null]));
-      });
-      if (!limpo) card.appendChild(el('div', { cls: 'muted', style: 'margin:6px 0', txt: 'Confira as questões com borda amarela (dúvida ou marca dupla). Toque em uma questão para trocar a letra.' }));
-      card.appendChild(el('div', { cls: 'acoes' }, [prox, salvar])); res.appendChild(card);
-      function fecha() { clearTimeout(auto); res.textContent = ''; aviso('Pronto. Câmera aberta: aponte para o próximo cartão. (' + lidos.length + ' lido(s))', ''); retoma(400); }
-      prox.onclick = fecha;
-      salvar.onclick = function () { clearTimeout(auto); enviar(qr, partes.map(function (p) { return p.join(''); }).join('|'), null); };
-      cnt.textContent = 'Lidos: ' + lidos.length; aviso(repetido ? '↻ Já lido antes, atualizado: ' + d.nome : '✔ SALVO · ' + d.nome + ' · ' + lidos[lidos.length - 1].txt, 'ok'); som(repetido ? 'duplicado' : (limpo ? 'sucesso' : 'duvida')); if (limpo) auto = setTimeout(fecha, 2600);
-    }
-    function aceita(r) {
-      if (!r.ok) { aviso(r.qr && /^(Enquadre|Segure|A leitura|Pouca luz|Não foi)/.test(r.motivo) ? '✔ QR lido. ' + r.motivo : r.motivo, r.qr ? 'aviso' : ''); return false; }
-      return true;
-    }
-    var det = null, hintA = null, hintBusy = false, semQr = 0;
-    try { if ('BarcodeDetector' in window) det = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { det = null; }
-    function nativo() {   // leitor de QR nativo do celular (mais robusto com foco ruim); ajuda o leitor proprio
-      if (!det || hintBusy || !video.videoWidth) return; hintBusy = true;
-      det.detect(video).then(function (a) { hintBusy = false; var b = a && a[0]; hintA = b && b.rawValue && b.cornerPoints ? { qr: b.rawValue, pts: b.cornerPoints, sw: video.videoWidth, t: Date.now() } : null; }).catch(function () { hintBusy = false; det = null; });
-    }
-    function passo() {
-      if (ocupado || pausa || !video.videoWidth) return; ocupado = true; nativo();
-      var r; try { r = OMR.lerQuadro(video, hintA && Date.now() - hintA.t < 700 ? hintA : null); } catch (e) { r = { ok: false, motivo: 'Erro na leitura.' }; }
-      diag.textContent = (r.qr ? 'QR ✔' : 'QR ✖') + ' · Cantos ' + (r.anc || 0) + '/4'; diag.className = 'cq-dg' + (r.qr && r.anc >= 4 ? ' ok' : '');
-      if (!r.qr) { semQr++; } else semQr = 0;
-      if (!aceita(r)) { if (!r.qr && semQr > 14) aviso('Não achei o QR. Chegue mais perto, evite reflexo e sombra, ou toque em “Foto do cartão” (foto nítida).', 'aviso'); ultimo = null; ocupado = false; return; }
-      if (recentes[r.qr] && Date.now() - recentes[r.qr] < 6000) { ocupado = false; return; }
-      var k = r.qr + '#' + r.resp; if (ultimo && ultimo.k === k) ultimo.n++; else ultimo = { k: k, n: 1 };
-      if (ultimo.n < 2) { aviso('Mantenha firme…', ''); ocupado = false; return; }
-      pausa = true; enviar(r.qr, r.resp, r).then(function () { ocupado = false; });
-    }
-    function abrir() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { aviso('Este navegador não abre a câmera aqui. Use “Foto do cartão”.', 'aviso'); bCam.style.display = ''; return; }
-      pararCam();
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (s) { stream = s; video.srcObject = s; try { var tr = s.getVideoTracks()[0], cp = tr.getCapabilities ? tr.getCapabilities() : null; if (cp && cp.focusMode && cp.focusMode.indexOf('continuous') >= 0) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { } return video.play(); })
-        .then(function () { bCam.style.display = 'none'; aviso('Câmera aberta. Enquadre o cartão inteiro: os 4 quadrados pretos e o QR.', ''); retoma(0); })
-        .catch(function () { aviso('Não consegui abrir a câmera. Permita o acesso na barra do navegador ou use “Foto do cartão”.', 'aviso'); bCam.style.display = ''; });
-    }
-    bFim.onclick = function () { pausa = true; pararCam(); bCam.style.display = ''; aviso('Leitura encerrada. ' + lidos.length + ' cartão(ões) lido(s) nesta sessão.', ''); };
-    bCam.onclick = function () { som('unlock'); abrir(); }; bFoto.onclick = function () { som('unlock'); arq.click(); };
-    arq.onchange = function () {
-      var f = arq.files && arq.files[0]; if (!f) return; arq.value = ''; pausa = true; aviso('Lendo a foto…', '');
-      var im = new Image(); im.onload = function () { var r; try { r = OMR.lerQuadro(im); } catch (e) { r = { ok: false, motivo: 'Erro na leitura.' }; } URL.revokeObjectURL(im.src); if (!aceita(r)) { som('erro'); retoma(500); return; } enviar(r.qr, r.resp, r); }; im.onerror = function () { aviso('Não consegui abrir a foto.', 'erro'); retoma(500); }; im.src = URL.createObjectURL(f);
-    };
-    bSinc.onclick = function () { bSinc.textContent = 'Enviando…'; sincCQ(function (n) { bSinc.textContent = 'Enviar pendentes'; atualizaFila(); toast(n ? n + ' cartão(ões) corrigido(s)' : 'Nada enviado'); }); };
-    timers.push(setInterval(passo, 250)); atualizaFila(); sincCQ(function () { atualizaFila(); });
-    abrir();
-  }
-
-  // ---------- provas (cadernos) e gabaritos ----------
-  function viewProvas(box) {
-    box.textContent = '';
-    var nova = el('button', { cls: 'prim', txt: '＋ Nova prova (caderno)', style: 'width:100%;margin-bottom:10px' }), lista = el('div', { cls: 'muted', txt: 'Carregando…' });
-    box.appendChild(nova); box.appendChild(lista);
-    nova.onclick = function () { formProva(null, null, rec); };
-    function rec() {
-      api('provalista').then(function (d) {
-        lista.className = ''; lista.textContent = '';
-        if (!d.itens.length) lista.appendChild(el('div', { cls: 'vazio', txt: 'Nenhuma prova ainda. Toque em “Nova prova” e cadastre o gabarito da sua disciplina. Os outros professores acrescentam as deles na mesma prova.' }));
-        d.itens.forEach(function (c) { lista.appendChild(cardProva(c, d, rec)); });
-      }).catch(function (e) { lista.className = ''; lista.textContent = ''; lista.appendChild(erroBox(e)); });
-    }
-    rec();
-  }
-  function cardProva(c, d, rec) {
-    var tot = c.blocos.reduce(function (s, b) { return s + b.nq; }, 0);
-    var k = el('div', { cls: 'cqp' }, [el('div', { cls: 'cqp-h' }, [chipsProva(c), el('small', { txt: c.id + ' · ' + tot + ' questões no cartão · lidos ' + c.lidos + '/' + c.alunos })])]);
-    c.blocos.forEach(function (b) {
-      var ln = el('div', { cls: 'cqb' }, [el('span', { cls: 'cqb-n', txt: b.n }), el('span', { cls: 'nm' }, [el('b', { txt: b.comp }), el('small', { txt: 'Prof. ' + (b.prof || '—') + ' · ' + b.nq + ' questões' })])]);
-      b.tipos.forEach(function (t) { ln.appendChild(el('span', { cls: 'tpd', style: 'background:' + TIPO_COR[t], txt: t })); });
-      if (b.meu) { var ed = el('button', { cls: 'mini', txt: '✏' }); ed.onclick = function () { formProva(c, b.n, rec); }; ln.appendChild(ed); }
-      k.appendChild(ln);
+      self.r(M, self.y + ROWH - 0.15, CW, 0.15, LINE); self.y += ROWH;
     });
-    var ac = el('div', { cls: 'acoes' });
-    if (c.blocos.length < 4) { var add = el('button', { cls: 'sec', txt: '＋ Minha disciplina' }); add.onclick = function () { formProva(c, null, rec); }; ac.appendChild(add); }
-    var bc = el('button', { cls: 'prim', txt: '🖨 Cartões' }); bc.onclick = function () { janelaCartoes(c); }; ac.appendChild(bc);
-    var br = el('button', { cls: 'sec', txt: '📊 Resultados' }); br.onclick = function () { janelaResultados(c, rec); }; ac.appendChild(br);
-    if (d.eu && d.eu.direcao) { var ex = el('button', { cls: 'mini', txt: '🗑' }); ex.onclick = function () { if (confirm('Excluir esta prova inteira? Os resultados já lidos continuam na planilha.')) api('provaexcluir', { id: c.id }).then(rec); }; ac.appendChild(ex); }
-    k.appendChild(ac); return k;
-  }
-  function formProva(cad, blocoN, rec) {
-    var sh = janela(cad ? (blocoN ? 'Editar gabarito' : 'Minha disciplina nesta prova') : 'Nova prova'), corpo = el('div', { cls: 'muted', txt: 'Carregando…' }); sh.appendChild(corpo);
-    var ini = Promise.all([filtrosC().catch(function () { return { filtros: [] }; }), (cad && blocoN) ? api('provaget', { id: cad.id, bloco: blocoN }) : Promise.resolve(null)]);
-    ini.then(function (r) {
-      var F = r[0].filtros, got = r[1]; if (got && !got.ok) { corpo.textContent = got.msg; return; }
-      corpo.textContent = ''; corpo.className = '';
-      var turmas = uniq(F.map(function (f) { return f.turma; })), st = { nq: got ? got.bloco.nq : 0, grupo: cad ? cad.grupo : 'REGULAR', tipo: 'A', usa: { A: true, B: !!(got && got.bloco.gabB), C: !!(got && got.bloco.gabC) }, gab: { A: [], B: [], C: [] } };
-      if (got) { ['A', 'B', 'C'].forEach(function (t) { st.gab[t] = (got.bloco['gab' + t] || '').split(''); }); }
-      var sTurma = el('select'), sBim = el('select'), sAv = el('select'), comp = el('input', { type: 'text', placeholder: 'Ex.: Gestão de Projetos', list: 'dl-comp', value: got ? got.bloco.comp : '' }), dl = el('datalist', { id: 'dl-comp' }), total = el('input', { type: 'number', min: '1', max: '100', step: '0.5', value: got ? got.bloco.total : '10' }), nqIn = el('input', { type: 'number', min: '1', max: '10', value: '' }), qtxt = el('input', { type: 'text', placeholder: 'Ex.: ABCDEABC', autocapitalize: 'characters' }), msg = el('div', { cls: 'msg' }), gradeBox = el('div'), tabs = el('div');
-      turmas.forEach(function (t) { sTurma.appendChild(el('option', { value: t, txt: t })); });
-      [['1', '1º período'], ['2', '2º período'], ['3', '3º período'], ['4', '4º período']].forEach(function (p) { sBim.appendChild(el('option', { value: p[0], txt: p[1] })); }); sBim.value = '3';
-      [['AV1', 'AV-1'], ['RP1', 'RP-1'], ['AV2', 'AV-2']].forEach(function (p) { sAv.appendChild(el('option', { value: p[0], txt: p[1] })); });
-      function comps() { var t = cad ? cad.turma : sTurma.value; dl.textContent = ''; uniq(F.filter(function (f) { return f.turma === t; }).map(function (f) { return f.comp; })).forEach(function (c) { dl.appendChild(el('option', { value: c })); }); }
-      sTurma.onchange = comps; comps();
-      if (cad) corpo.appendChild(el('div', { cls: 'cqp-h', style: 'margin-bottom:8px' }, [chipsProva(cad), el('small', { txt: 'Você está cadastrando a sua disciplina (professor: ' + S.nome + ')' })]));
-      else { corpo.appendChild(el('div', { cls: 'filtros' }, [el('div', {}, [el('label', { txt: 'Turma' }), sTurma]), el('div', {}, [el('label', { txt: 'Período' }), sBim]), el('div', {}, [el('label', { txt: 'Avaliação' }), sAv])]));
-        corpo.appendChild(el('label', { txt: 'Tipo de prova' })); corpo.appendChild(seg([['REGULAR', 'Regular (8 questões)'], ['AEE', 'AEE (4 questões)']], st.grupo, function (v) { st.grupo = v; if (!got) setNq(v === 'AEE' ? 4 : 8); })); }
-      corpo.appendChild(el('label', { txt: 'Disciplina' })); corpo.appendChild(comp); corpo.appendChild(dl);
-      corpo.appendChild(el('label', { txt: 'Nº de questões (padrão da escola: 8 · AEE: 4 · máx. 10)' }));
-      var qrow = el('div', { cls: 'acoes' }); [4, 8, 10].forEach(function (n) { var b = el('button', { cls: 'sec', txt: String(n) }); b.onclick = function () { setNq(n); }; qrow.appendChild(b); }); qrow.appendChild(nqIn); corpo.appendChild(qrow);
-      nqIn.onchange = function () { setNq(Number(nqIn.value)); };
-      corpo.appendChild(el('label', { txt: 'Valor da prova (nota máxima)' })); corpo.appendChild(total);
-      corpo.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Gabarito' })); corpo.appendChild(tabs); corpo.appendChild(el('div', { cls: 'muted', txt: 'Toque na letra certa de cada questão (✖ = questão anulada) ou digite tudo de uma vez:' })); corpo.appendChild(qtxt); corpo.appendChild(gradeBox);
-      var bs = el('button', { cls: 'prim', txt: '💾 Salvar gabarito', style: 'width:100%;margin-top:12px' }); corpo.appendChild(msg); corpo.appendChild(bs);
-      function setNq(n) { n = Math.max(1, Math.min(10, Math.floor(n) || 0)); if (!n) return; st.nq = n; nqIn.value = n; ['A', 'B', 'C'].forEach(function (t) { st.gab[t] = st.gab[t].slice(0, n); while (st.gab[t].length < n) st.gab[t].push(''); }); desenha(); }
-      function desenhaTabs() {
-        tabs.textContent = ''; var w = el('div', { cls: 'seg' });
-        ['A', 'B', 'C'].forEach(function (t) { var b = el('button', { cls: st.tipo === t ? 'on' : '', txt: (t === 'A' ? '🟠 Laranja (A)' : (t === 'B' ? '🍉 Melancia (B)' : '🍇 Uva (C)')) + (t !== 'A' && !st.usa[t] ? ' · não usar' : '') }); b.onclick = function () { if (t !== 'A') st.usa[t] = true; if (t === 'C') st.usa.B = true; st.tipo = t; desenha(); }; w.appendChild(b); });
-        tabs.appendChild(w);
-        if (st.tipo !== 'A') { var off = el('button', { cls: 'mini', txt: 'Não usar a prova ' + TIPO_NOME[st.tipo], style: 'margin:6px 0' }); off.onclick = function () { st.usa[st.tipo] = false; if (st.tipo === 'B') st.usa.C = false; st.tipo = 'A'; desenha(); }; tabs.appendChild(off); }
-      }
-      function desenha() {
-        desenhaTabs(); gradeBox.textContent = ''; gradeBox.className = 'grade'; gradeBox.style.setProperty('--n', st.nq); var t = st.tipo;
-        for (var q = 0; q < st.nq; q++) (function (q) {
-          var row = el('div', { cls: 'gq' }, [el('b', { txt: ('0' + (q + 1)).slice(-2) })]);
-          ['A', 'B', 'C', 'D', 'E', '*'].forEach(function (l) { var b = el('button', { cls: 'gl' + (st.gab[t][q] === l ? ' on' : ''), txt: l === '*' ? '✖' : l, title: l === '*' ? 'Questão anulada (todos pontuam)' : '' }); b.onclick = function () { st.gab[t][q] = l; Array.prototype.forEach.call(row.querySelectorAll('.gl'), function (x) { x.classList.remove('on'); }); b.classList.add('on'); }; row.appendChild(b); });
-          gradeBox.appendChild(row);
-        })(q);
-      }
-      qtxt.oninput = function () { var v = qtxt.value.toUpperCase().replace(/[^A-E*]/g, ''); if (v.length === st.nq) { st.gab[st.tipo] = v.split(''); qtxt.value = ''; desenha(); toast('Gabarito preenchido'); } };
-      bs.onclick = function () {
-        alerta(msg, ''); var n = st.nq, txt = function (t) { return st.gab[t].join(''); };
-        if (!comp.value.trim()) { alerta(msg, 'Informe a DISCIPLINA (componente) antes de salvar.', comp); return; } if (!n) { alerta(msg, 'Informe o número de questões.', nqIn); return; }
-        for (var t in st.usa) if (st.usa[t] && !new RegExp('^[A-E*]{' + n + '}$').test(txt(t))) { alerta(msg, 'Faltam questões no gabarito ' + TIPO_NOME[t] + ': marque uma alternativa em cada coluna.'); st.tipo = t; desenha(); return; }
-        bs.disabled = true; bs.textContent = 'Salvando…';
-        api('provasalvar', { id: cad ? cad.id : '', bloco: blocoN || '', turma: cad ? cad.turma : sTurma.value, bim: cad ? cad.bim : sBim.value, av: cad ? cad.av : sAv.value, grupo: st.grupo, comp: comp.value.trim(), nq: n, total: total.value, gabA: txt('A'), gabB: st.usa.B ? txt('B') : '', gabC: st.usa.C ? txt('C') : '' }).then(function (d) {
-          bs.disabled = false; bs.textContent = '💾 Salvar gabarito'; if (!d.ok) { alerta(msg, d.msg); return; } toast('Gabarito salvo (' + d.id + ')'); voltaCamada(); rec();
-        }).catch(function (e) { bs.disabled = false; bs.textContent = '💾 Salvar gabarito'; alerta(msg, erroTxt(e)); });
-      };
-      setNq(got ? got.bloco.nq : (st.grupo === 'AEE' ? 4 : 8));
-    }).catch(function (e) { corpo.textContent = ''; corpo.appendChild(erroBox(e)); });
-  }
+    if (!rows.length) { this.t('Sem dados para exibir.', M + 2, this.y + 5, 9, 0, GRY); this.y += 8; }
+  };
 
-  // ---------- gerar cartoes ----------
-  function janelaCartoes(c) {
-    var sh = janela('Cartões · ' + c.turma + ' · ' + (AV_ROT[c.av] || c.av)), corpo = el('div', { cls: 'muted', txt: 'Carregando os alunos…' }); sh.appendChild(corpo);
-    var comuns = ['A', 'B', 'C'].filter(function (t) { return c.blocos.every(function (b) { return b.tipos.indexOf(t) >= 0; }); }), modo = 'A', sel = {};
-    api('provacartoes', { id: c.id, modo: 'A' }).then(function (d) {
-      if (!d.ok) { corpo.textContent = d.msg; return; }
-      corpo.textContent = ''; corpo.className = '';
-      var ntot = c.blocos.reduce(function (s, b) { return s + b.nq; }, 0), nmax = Math.max.apply(null, c.blocos.map(function (b) { return b.nq; })), porFolha = nmax <= 4 ? 8 : 6;
-      corpo.appendChild(el('div', { cls: 'cqp-h' }, [el('b', { txt: c.blocos.length + ' disciplina(s) · ' + ntot + ' questões por cartão' }), el('small', { txt: 'Formato automático: ' + porFolha + ' cartões por folha A4, com linha de corte e tesoura' })]));
-      var op = [['A', 'Uma prova só (Laranja)']]; if (comuns.indexOf('B') >= 0) op.push(['AB', 'Duas provas: Laranja e Melancia alternadas']); if (comuns.indexOf('C') >= 0) op.push(['ABC', 'Três provas: Laranja, Melancia e Uva']);
-      corpo.appendChild(el('label', { txt: 'Versões da prova' })); corpo.appendChild(seg(op, 'A', function (v) { modo = v; }));
-      if (comuns.length < 2) corpo.appendChild(el('div', { cls: 'muted', txt: 'Para usar mais de uma versão (A/B/C), cada professor precisa cadastrar o gabarito Melancia (B) e Uva (C) da sua disciplina.' }));
-      var aee = c.grupo === 'AEE'; d.itens.forEach(function (i) { sel[i.mat] = !aee; });
-      corpo.appendChild(el('label', { txt: aee ? 'Marque os alunos do AEE' : 'Alunos (todos marcados)' }));
-      var ac = el('div', { cls: 'acoes' }), lst = el('div', { cls: 'cq-sel' }), b1 = el('button', { cls: 'mini', txt: 'Marcar todos' }), b0 = el('button', { cls: 'mini', txt: 'Limpar' });
-      function pinta() { lst.textContent = ''; d.itens.forEach(function (i) { var cb = el('label', { cls: 'cq-ck' + (sel[i.mat] ? ' on' : '') }, [el('span', { txt: sel[i.mat] ? '☑' : '☐' }), el('b', { txt: i.nome })]); cb.onclick = function (e) { e.preventDefault(); sel[i.mat] = !sel[i.mat]; pinta(); }; lst.appendChild(cb); }); cont.textContent = Object.keys(sel).filter(function (k) { return sel[k]; }).length + ' selecionado(s)'; }
-      var cont = el('div', { cls: 'muted' }); b1.onclick = function () { Object.keys(sel).forEach(function (k) { sel[k] = true; }); pinta(); }; b0.onclick = function () { Object.keys(sel).forEach(function (k) { sel[k] = false; }); pinta(); };
-      ac.appendChild(b1); ac.appendChild(b0); corpo.appendChild(ac); corpo.appendChild(lst); corpo.appendChild(cont); pinta();
-      var go = el('button', { cls: 'prim', txt: '🖨 Gerar cartões (PDF)', style: 'width:100%;margin-top:10px' }), msg = el('div', { cls: 'msg' }); corpo.appendChild(go); corpo.appendChild(msg);
-      go.onclick = function () {
-        var mats = Object.keys(sel).filter(function (k) { return sel[k]; }); if (!mats.length) { alerta(msg, 'Marque pelo menos um aluno.'); return; }
-        go.disabled = true; go.textContent = 'Gerando…'; msg.textContent = '';
-        api('provacartoes', { id: c.id, modo: modo, mats: mats }).then(function (r) {
-          if (!r.ok) throw new Error(r.msg); if (!window.OMR) throw new Error('Falta o arquivo omr.js no GitHub.');
-          return OMR.cartoes(r.prova, r.itens).then(function (o) { go.disabled = false; go.textContent = '🖨 Gerar cartões (PDF)'; saidaBlob('Cartões-resposta', 'Cartoes_' + c.turma + '_' + (AV_ROT[c.av] || c.av) + '_' + c.id, o.pdf, o.jpg, r.itens.length + ' cartão(ões) · ' + o.paginas + ' folha(s) · ' + o.porFolha + ' por folha. Imprima em A4, 100% (sem “ajustar à página”), e corte na linha tracejada.' + (r.semGab.length ? ' ATENÇÃO: falta gabarito em: ' + r.semGab.join('; ') : '')); });
-        }).catch(function (e) { go.disabled = false; go.textContent = '🖨 Gerar cartões (PDF)'; msg.textContent = (e && e.message) || 'Não foi possível gerar.'; });
-      };
-    }).catch(function (e) { corpo.textContent = ''; corpo.appendChild(erroBox(e)); });
-  }
-
-  // ---------- resultados ----------
-  function janelaResultados(c, rec) {
-    var sh = janela('Resultados · ' + c.turma + ' · ' + (AV_ROT[c.av] || c.av)), corpo = el('div', { cls: 'muted', txt: 'Carregando…' }); sh.appendChild(corpo);
-    function carrega() {
-      api('provaresultados', { id: c.id }).then(function (d) {
-        if (!d.ok) { corpo.textContent = d.msg; return; } corpo.textContent = ''; corpo.className = '';
-        corpo.appendChild(el('div', { cls: 'kpis6' }, [['Cartões lidos', d.itens.length], ['Faltam ler', d.faltam.length]].map(function (k) { return el('div', { cls: 'kp' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
-        d.blocos.forEach(function (b) { corpo.appendChild(el('div', { cls: 'cqb' }, [el('span', { cls: 'cqb-n', txt: b.n }), el('span', { cls: 'nm' }, [el('b', { txt: b.comp }), el('small', { txt: 'Prof. ' + (b.prof || '—') + ' · média ' + notaTxt(b.media) + ' · ' + b.aprov + ' com ≥ 60%' + (b.semNota ? ' · ' + b.semNota + ' sem gabarito' : '') })])])); });
-        var semN = d.blocos.some(function (b) { return b.semNota; });
-        if (semN) { var rc = el('button', { cls: 'prim', txt: '🔄 Recalcular notas (gabarito novo)', style: 'width:100%;margin:8px 0' }); rc.onclick = function () { rc.disabled = true; api('provarecalcular', { id: c.id }).then(function (r) { toast(r.alterados + ' nota(s) atualizada(s)'); carrega(); }); }; corpo.appendChild(rc); }
-        d.itens.forEach(function (a) { corpo.appendChild(el('div', { cls: 'lin' }, [el('span', { cls: 'av g', txt: iniciais(a.nome) }), el('span', { cls: 'nm' }, [el('b', { txt: a.nome }), el('small', { txt: 'Prova ' + (TIPO_NOME[a.tipo] || a.tipo) })]), el('span', { cls: 'cq-nn' }, d.blocos.map(function (b) { return el('i', { cls: notaCl(a.notas[b.n], b.total), txt: notaTxt(a.notas[b.n]) }); }))])); });
-        if (d.faltam.length) { corpo.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Ainda não lidos' })); corpo.appendChild(el('div', { cls: 'muted', txt: d.faltam.map(function (a) { return a.nome; }).join(' · ') })); }
-        var pdf = el('button', { cls: 'sec', txt: '📄 PDF / Excel dos resultados', style: 'margin-top:10px' });
-        pdf.onclick = function () {
-          var cab = ['Estudante', 'Prova'].concat(d.blocos.map(function (b) { return b.comp; })).concat(['Situação']);
-          var linhas = d.itens.map(function (a) { return [a.nome, TIPO_NOME[a.tipo] || a.tipo].concat(d.blocos.map(function (b) { return notaTxt(a.notas[b.n]); })).concat(['Lido']); });
-          pdfBoletim('Resultado da prova · ' + c.turma + ' · ' + (AV_ROT[c.av] || c.av), c.bim + 'º período · ' + d.blocos.map(function (b) { return b.comp + ' (Prof. ' + b.prof + ')'; }).join(' · '), cab, linhas, [['Lidos', d.itens.length], ['Faltam', d.faltam.length]].concat(d.blocos.map(function (b) { return ['Média ' + b.comp.slice(0, 12), notaTxt(b.media)]; })).slice(0, 6), 'Notas calculadas pelo gabarito de cada disciplina. ', 'Resultado_' + c.turma + '_' + c.id, true, false, xlResultado(c, d));
-        };
-        corpo.appendChild(pdf);
-      }).catch(function (e) { corpo.textContent = ''; corpo.appendChild(erroBox(e)); });
-    }
-    carrega();
-  }
-
-  // =====================================================================================
-  // PEDIDO DE REFEIÇÃO (professor ate 10:45) e visao da Cantina / Gestao
-  // =====================================================================================
-  function minHM(t) { var m = String(t || '').match(/(\d+):(\d+)/); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; }
-  function faltaTxt(a, l) { var d = minHM(l) - minHM(a); if (d <= 0) return 'prazo encerrado'; return 'faltam ' + (d >= 60 ? Math.floor(d / 60) + 'h' : '') + (d % 60 ? ('0' + d % 60).slice(-2) + 'min' : ''); }
-  function telaPedidoRef() {
-    limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Minha refeição'));
-    var pane = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Peça a sua refeição de hoje' })]), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
-    function carrega() {
-      api('pedidoshoje').then(function (d) {
-        out.textContent = ''; out.className = '';
-        out.appendChild(el('div', { cls: 'cq-st ' + (d.aberto ? 'ok' : 'erro'), txt: d.aberto ? ('Prazo até ' + d.limite + ' · ' + faltaTxt(d.agora, d.limite)) : ('Prazo encerrado às ' + d.limite + '. Fale com a coordenação.') }));
-        var msg = el('div', { cls: 'msg' });
-        d.refeicoes.forEach(function (ref) {
-          var tenho = !!d.eu[ref], b = el('button', { cls: 'refb' + (tenho ? ' on' : '') });
-          b.appendChild(icone(tenho ? 'check' : 'refeicao', 26));
-          b.appendChild(el('span', { cls: 'tx' }, [el('b', { txt: ref }), el('small', { txt: tenho ? 'Pedido feito · toque para cancelar' : 'Toque para pedir' })]));
-          if (!d.aberto && S.papel !== 'DIRECAO' && S.papel !== 'ADMIN') b.disabled = true;
-          b.onclick = function () {
-            b.disabled = true; msg.textContent = '';
-            api('pedidosalvar', { refeicao: ref, quer: !tenho }).then(function (r) {
-              if (!r.ok) { b.disabled = false; msg.textContent = r.msg; return; }
-              toast(r.quer ? ref + ': pedido enviado à cantina' : ref + ': pedido cancelado'); carrega();
-            }).catch(function (e) { b.disabled = false; msg.textContent = offline(e) ? 'Sem internet.' : erroTxt(e); });
-          };
-          out.appendChild(b);
-        });
-        out.appendChild(msg);
-        out.appendChild(el('div', { cls: 'muted', style: 'margin-top:12px', txt: 'Este pedido é só para o professor. Os alunos são contados pela leitura do QR na portaria. Hoje a cantina recebeu ' + (d.totais['Almoço'] || 0) + ' almoço(s) e ' + (d.totais['Lanche da tarde'] || 0) + ' lanche(s) de professores.' }));
-      }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
-    }
-    carrega();
-  }
-  function telaPedidos() {
-    limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Refeições dos professores'));
-    var pane = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Pedidos de hoje' })]), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
-    Promise.all([api('pedidoshoje'), api('pedidosmensal').catch(function () { return null; })]).then(function (r) {
-      var d = r[0], m = r[1]; out.textContent = ''; out.className = '';
-      out.appendChild(el('div', { cls: 'cq-st ' + (d.aberto ? 'ok' : ''), txt: d.aberto ? ('Pedidos abertos até ' + d.limite + ' · ' + faltaTxt(d.agora, d.limite)) : ('Pedidos encerrados às ' + d.limite) }));
-      out.appendChild(el('div', { cls: 'kpis6' }, [['Almoço', d.totais['Almoço'] || 0], ['Lanche', d.totais['Lanche da tarde'] || 0]].map(function (k) { return el('div', { cls: 'kp' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
-      d.refeicoes.forEach(function (ref) {
-        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: ref }));
-        var l = (d.nomes && d.nomes[ref]) || [];
-        if (!l.length) { out.appendChild(el('div', { cls: 'vazio', txt: 'Nenhum pedido ainda.' })); return; }
-        out.appendChild(el('div', { cls: 'nomes' }, l.map(function (n) { return el('span', { cls: 'nome' + (n.fora ? ' fora' : ''), txt: n.nome }); })));
-      });
-      if (m && m.meses.length) {
-        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:18px', txt: 'Almoço no mês · ' + m.ano + ' (professores + alunos por QR)' }));
-        var mx = Math.max.apply(null, m.meses.map(function (x) { return x.totAlmoco; }).concat([1]));
-        m.meses.forEach(function (x) {
-          out.appendChild(el('div', { cls: 'pm' }, [el('b', { txt: x.rot + ' · ' + x.totAlmoco + ' almoços' }),
-            el('div', { cls: 'pm-b' }, [el('i', { style: 'width:' + Math.round(x.totAlmoco * 100 / mx) + '%' })]),
-            el('small', { cls: 'muted', txt: 'Professores ' + x.profAlmoco + (x.pctProfAlmoco !== null ? ' (' + x.pctProfAlmoco + '%)' : '') + ' · Alunos (QR) ' + x.alunoAlmoco + ' · Lanche: prof. ' + x.profLanche + ', alunos ' + x.alunoLanche })]));
-        });
-        var t = m.total; out.appendChild(el('div', { cls: 'muted', style: 'margin-top:6px', txt: 'Ano: ' + t.totAlmoco + ' almoços (' + t.profAlmoco + ' de professores) e ' + t.totLanche + ' lanches.' }));
-      }
-    }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
-  }
-
-  // =====================================================================================
-  // EVENTOS (v17): camisa, ingresso, lanche coletivo... aberto a qualquer professor e a gestao
-  // =====================================================================================
-  function reais(n) { return 'R$ ' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2).replace('.', ','); }
-  function stEv(s) { return s === 'SIM' ? ['Pago', 'ok'] : (s === 'AGUARDANDO' ? ['Aguardando confirmação', 'aviso'] : ['Falta pagar', 'erro']); }
-  function brDate(iso) { var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
-  function isoDate(br) { var m = String(br || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; }
-  function crc16(s) { var c = 0xFFFF; for (var i = 0; i < s.length; i++) { c ^= s.charCodeAt(i) << 8; for (var j = 0; j < 8; j++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF; } return ('000' + c.toString(16).toUpperCase()).slice(-4); }
-  function pixPayload(ev, valor) {
-    function f(id, v) { v = String(v); return id + ('0' + v.length).slice(-2) + v; }
-    function asc(t, n) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ]/g, '').toUpperCase().slice(0, n); }
-    var chave = String(ev.pixChave || '').trim(); if (!chave) return '';
-    var conta = f('00', 'br.gov.bcb.pix') + f('01', chave);
-    var p = f('00', '01') + f('26', conta) + f('52', '0000') + f('53', '986') + (valor > 0 ? f('54', Number(valor).toFixed(2)) : '') + f('58', 'BR') + f('59', asc(ev.pixNome || 'EVENTO', 25) || 'EVENTO') + f('60', asc(ev.pixCidade || 'BALSAS', 15) || 'BALSAS') + f('62', f('05', '***')) + '6304';
-    return p + crc16(p);
-  }
-  function copiar(t, ok) {
-    function fim() { toast(ok || 'Copiado'); }
-    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(fim, function () { cp2(); }); return; } } catch (e) { }
-    cp2();
-    function cp2() { var a = el('textarea', { style: 'position:fixed;opacity:0' }); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); fim(); } catch (e) { toast('Não foi possível copiar'); } a.remove(); }
-  }
-  function icoModelo(k, i) { return k === 'M' || (k !== 'F' && k !== 'B' && i === 0) ? 'camisaM' : 'camisaF'; }
-  var EV_ST = { PENDENTE: ['Aguardando aprovação', 'a'], ABERTO: ['Aberto', 'ok'], FECHADO: ['Pedidos fechados', 't'], PRODUCAO: ['Em produção', 't'], CHEGOU: ['Chegou', 'ok'], ENCERRADO: ['Encerrado', 'e'], RECUSADO: ['Recusado', 'e'] };
-  var EV_TIPO = { COMPRA: 'Compra (camisa, ingresso, lanche…)', DOACAO: 'Doação / contribuição', AMIGO: 'Amigo secreto', CONFIRMA: 'Confirmação de presença', PASSEIO: 'Passeio / visita técnica', TRABALHO: 'TRABALHO ESCOLAR' };
-  function chipSt(st) { var m = EV_ST[st] || [st, 't']; return el('span', { cls: 'chp ' + m[1], txt: m[0] }); }
-  function driveImg(u) { var m = String(u || '').match(/\/d\/([\w-]{10,})/) || String(u || '').match(/[?&]id=([\w-]{10,})/); return m ? 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w900' : u; }
-  function voltaEv() { return S.perfil === 'aluno' ? telaDiarioAluno : telaDiario; }
-  function hojeIso() { var d = new Date(), z = function (n) { return ('0' + n).slice(-2); }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
-  function telaEventos() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Eventos'));
-    var pane = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Eventos' })]), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
-    api('eventolista').then(function (d) {
-      out.textContent = ''; out.className = '';
-      if (d.lider) out.appendChild(el('div', { cls: 'evbn ok', txt: 'Você é ' + (d.lider === 'LIDER' ? 'Líder' : 'Vice-líder') + ' da turma ' + d.minhaTurma + '. Propostas de colegas até R$ ' + reais(d.limites.lider).replace('R$ ', '') + ' passam por você.' }));
-      var dv = d.eventos.filter(function (x) { return x.devo; }); if (dv.length) out.appendChild(el('div', { cls: 'evbn warn', txt: '⚠ Você tem pagamento pendente em ' + dv.length + ' evento(s).' }));
-      var nb = btnIco('mais', d.ehAluno ? 'Propor evento da minha turma' : 'Novo evento', 'prim big'); nb.onclick = function () { formEvento(null, d, telaEventos); }; out.appendChild(nb);
-      var ap = d.eventos.filter(function (e) { return e.possoAprovar; });
-      if (ap.length) { out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px;color:#C98A12', txt: 'Aguardando a sua aprovação (' + ap.length + ')' })); ap.forEach(function (e) { out.appendChild(cartao(e)); }); }
-      if (!d.eventos.length) out.appendChild(el('div', { cls: 'vazio', txt: d.ehAluno ? 'Nenhum evento liberado para a sua turma ainda.' : 'Nenhum evento ainda. Toque em “Novo evento” para criar (camisa, amigo secreto, passeio…).' }));
-      else if (ap.length) out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: 'Todos os eventos' }));
-      d.eventos.filter(function (e) { return !e.possoAprovar; }).forEach(function (e) { out.appendChild(cartao(e)); });
-      if (S.papel === 'DIRECAO' || S.papel === 'ADMIN') { var bq = btnIco('doc', 'Encerrar o ano: arquivar eventos…', 'cb ful', 'background:#5B6478;margin-top:16px'); bq.onclick = arquivarJanela; out.appendChild(bq); }
-    }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
-    function cartao(e) {
-      if (e.esm) return el('div', { cls: 'evc enc esm' }, [el('span', { cls: 'tx' }, [el('b', { txt: e.nome }), el('small', { txt: 'Evento fechado · organizador: ' + e.criadorNome + ' (só os convidados participam)' })])]);
-      var enc = e.status === 'ENCERRADO' || e.status === 'RECUSADO', b = el('button', { cls: 'evc' + (enc ? ' enc' : '') });
-      b.appendChild(el('span', { cls: 'ico', style: 'background:#0B1F4B1F;color:#0B1F4B' }, [icone(e.tipo === 'COMPRA' ? 'camisaM' : 'mais', 26)]));
-      var linha;
-      if (e.status === 'PENDENTE') linha = 'Falta aprovar: ' + e.falta.map(function (k) { return { lider: 'Líder/Vice', prof: 'Professor', trio: 'Trio Gestor' }[k]; }).join(' + ');
-      else if (e.tipo === 'COMPRA' || e.tipo === 'DOACAO') linha = e.meuQtd ? 'Meu pedido: ' + e.meuQtd + (e.meuStatus === 'SIM' ? ' · pago' : ' · falta pagar') : (e.aberto ? 'Você ainda não pediu' : '');
-      else linha = e.minhaResp === 'SIM' ? 'Você vai participar' : (e.minhaResp === 'NAO' ? 'Você respondeu que não vai' : (e.aberto ? 'Responda se vai participar' : ''));
-      var tx = el('span', { cls: 'tx' }, [el('b', { txt: e.nome }), el('small', { txt: e.grupo + (e.prazo ? ' · até ' + e.prazo : '') + ' · ' + (e.tipo === 'COMPRA' || e.tipo === 'DOACAO' ? e.pessoas + ' pedido(s)' : e.confirmados + ' confirmado(s)') }), el('small', { cls: e.meuQtd || e.minhaResp === 'SIM' ? 'meu' : 'pend', txt: linha })]);
-      tx.insertBefore(el('span', { cls: 'chp ' + (EV_ST[e.status] || ['', 't'])[1] + ' sm', txt: (EV_ST[e.status] || [e.status])[0] }), tx.firstChild);
-      if (e.alerta) tx.appendChild(el('small', { cls: 'alr', txt: e.alerta === 'VENCIDO' ? '⚠ Prazo vencido: prorrogue ou feche os pedidos' : (e.alerta === 'HOJE' ? '⚠ O prazo vence hoje' : '⚠ O prazo vence amanhã') }));
-      if (e.devo) tx.appendChild(el('small', { cls: 'alr', txt: e.cobrado ? '⚠ Cobrança em ' + e.cobrado + ': falta pagar' : '⚠ Falta pagar' }));
-      b.appendChild(tx); b.appendChild(el('span', { cls: 'ch', txt: '›' })); b.onclick = function () { telaEvento(e.id); }; return b;
-    }
-  }
-  // ---- v18.1: arquivos, imagens e senha
-  function lerB64(file) { return new Promise(function (ok, no) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result).split(',')[1] || ''); }; fr.onerror = function () { no(new Error('Não foi possível ler o arquivo.')); }; fr.readAsDataURL(file); }); }
-  function comprimeImg(file, lado, q) {
-    return new Promise(function (ok, no) {
-      var fr = new FileReader(); fr.onerror = function () { no(new Error('Não foi possível ler a imagem.')); };
-      fr.onload = function () { var im = new Image(); im.onerror = function () { no(new Error('Imagem inválida.')); }; im.onload = function () {
-        var k = Math.min(1, lado / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
-        var u = c.toDataURL('image/jpeg', q); ok({ dados: u.split(',')[1], mime: 'image/jpeg', url: u }); }; im.src = fr.result; };
-      fr.readAsDataURL(file);
-    });
-  }
-  function imgEv(id, slot, valor, im) { if (String(valor).indexOf('drive:') === 0) { api('eventoimg', { id: id, slot: slot }).then(function (x) { if (x && x.ok && x.dados) im.src = 'data:' + x.mime + ';base64,' + x.dados; else if (x && x.url) im.src = driveImg(x.url); else im.style.display = 'none'; }).catch(function () { im.style.display = 'none'; }); } else im.src = driveImg(valor); }
-  function baixaB64(nome, mime, dados) { var b = atob(dados), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); var url = URL.createObjectURL(new Blob([u], { type: mime || 'application/octet-stream' })), a = el('a', { href: url, download: nome }); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000); }
-  function pedeSenha(titulo, texto, rotBtn, fn) {
-    var sh = janela(titulo), pin = el('input', { cls: 'fi', type: 'password', inputmode: 'numeric', placeholder: 'Sua senha (PIN)', autocomplete: 'off', maxlength: 12 }), mt = el('div', { cls: 'msg' }), go = btnIco('check', rotBtn, 'prim big', 'background:#B42318');
-    sh.appendChild(el('div', { cls: 'muted', txt: texto })); sh.appendChild(pin); sh.appendChild(mt); sh.appendChild(go);
-    go.onclick = function () { if (!pin.value.trim()) { alerta(mt, 'Digite a sua senha.', pin); return; } go.disabled = true; fn(pin.value.trim()).then(function (x) { if (x && x.ok === false) { go.disabled = false; alerta(mt, x.msg || 'Erro'); return; } voltaCamada(); }).catch(function (e) { go.disabled = false; alerta(mt, offline(e) ? 'Sem internet.' : erroTxt(e)); }); };
-  }
-  function arquivarJanela() {
-    var sh = janela('Encerrar o ano: arquivar eventos'), cx = el('div', { cls: 'muted', txt: 'Conferindo…' }); sh.appendChild(cx);
-    api('eventoarquivar', {}).then(function (x) {
-      cx.textContent = ''; if (!x.eventos.length) { cx.textContent = 'Nada para arquivar: não há evento encerrado, recusado ou vencido há mais de 30 dias.'; return; }
-      cx.appendChild(el('div', { cls: 'evbn', txt: x.eventos.length + ' evento(s) vão para as abas “_Arq” da planilha (nada é apagado): encerrados, recusados e os vencidos há mais de 30 dias. Linhas movidas: pedidos ' + (x.linhas.EventoPedidos || 0) + ', respostas ' + (x.linhas.EventoResp || 0) + ', entregas ' + (x.linhas.Entregas || 0) + '.' }));
-      x.eventos.slice(0, 12).forEach(function (e) { cx.appendChild(el('div', { cls: 'muted', txt: '• ' + e.nome + ' (' + (EV_ST[e.status] || [e.status])[0] + (e.prazo ? ', prazo ' + e.prazo : '') + ')' })); });
-      var cf = el('input', { cls: 'fi', placeholder: 'Digite ARQUIVAR' }), mt = el('div', { cls: 'msg' }), go = btnIco('check', 'Arquivar agora', 'prim big', 'background:#B42318'); sh.appendChild(cf); sh.appendChild(mt); sh.appendChild(go);
-      go.onclick = function () { go.disabled = true; api('eventoarquivar', { confirma: cf.value }).then(function (r) { if (r.previa || r.ok === false) { go.disabled = false; alerta(mt, r.msg || 'Digite ARQUIVAR para confirmar.', cf); return; } voltaCamada(); toast(r.arquivados + ' evento(s) arquivado(s)'); telaEventos(); }).catch(function (e) { go.disabled = false; alerta(mt, erroTxt(e)); }); };
-    }).catch(function (e) { cx.textContent = erroTxt(e); });
-  }
-  // bloco de entrega de arquivo (trabalho escolar): aluno envia, professor do componente recebe, valida e pontua
-  function entregaBloco(out, id, ev, recarrega) {
-    var box = el('div'), cx = el('div', { cls: 'muted', txt: 'Carregando…' }); box.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:16px', txt: 'Entrega do trabalho · AV-2' })); box.appendChild(cx);
-    api('entregaget', { id: id }).then(function (x) {
-      if (!x || !x.ok) return; out.appendChild(box); cx.textContent = ''; var en = x.entrega, ST = { ENVIADO: ['Enviado · aguardando o professor', 'a'], ACEITO: ['Aceito', 'ok'], DEVOLVIDO: ['Devolvido para refazer', 'e'] };
-      if (en) {
-        var st = ST[en.status] || [en.status, 't'];
-        cx.appendChild(el('div', { cls: 'chips' }, [el('span', { cls: 'chp ' + st[1] + ' sm', txt: st[0] + (en.status === 'ACEITO' && en.nota !== '' ? ' · nota ' + String(en.nota).replace('.', ',') : '') })]));
-        cx.appendChild(el('div', { cls: 'muted', txt: en.arquivo + ' (' + en.tipo + ', ' + Math.max(1, Math.round(en.bytes / 1024)) + ' KB) · enviado por ' + en.por + ' em ' + en.quando }));
-        if (en.comentario) cx.appendChild(el('div', { cls: 'evbn' + (en.status === 'DEVOLVIDO' ? ' warn' : ''), txt: 'Professor: ' + en.comentario }));
-        var bd = btnIco('doc', 'Baixar arquivo', 'cb ful', 'background:#0B1F4B'); bd.onclick = function () { bd.disabled = true; api('entregabaixar', { id: id }).then(function (r) { bd.disabled = false; if (!r.ok) { toast(r.msg); return; } baixaB64(r.nome, r.mime, r.dados); }).catch(function (e) { bd.disabled = false; toast(erroTxt(e)); }); }; cx.appendChild(bd);
-      } else cx.appendChild(el('div', { cls: 'vazio', txt: 'Nenhum arquivo enviado ainda.' }));
-      if (x.podeEnviar && (!en || en.status !== 'ACEITO')) {
-        var fi = el('input', { type: 'file', accept: '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.odt,.png,.jpg,.jpeg', style: 'display:none' }), mt = el('div', { cls: 'msg' }), bs = btnIco('mais', en ? 'Enviar outra versão (até 5 MB)' : 'Enviar arquivo (até 5 MB)', 'cb ful', 'background:#2E7D32;margin-top:8px');
-        bs.onclick = function () { fi.click(); };
-        fi.onchange = function () {
-          var f = fi.files && fi.files[0]; if (!f) return; if (f.size > x.max) { alerta(mt, 'O arquivo tem ' + (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB. O limite é 5 MB.'); return; }
-          bs.disabled = true; alerta(mt, 'Enviando…', null, true);
-          lerB64(f).then(function (b) { return api('entregaenviar', { id: id, nome: f.name, dados: b }); }).then(function (r) { bs.disabled = false; if (!r.ok) { alerta(mt, r.msg); return; } toast('Arquivo enviado'); recarrega(); }).catch(function (e) { bs.disabled = false; alerta(mt, offline(e) ? 'Sem internet. Tente de novo com sinal melhor.' : erroTxt(e)); });
-        };
-        cx.appendChild(bs); cx.appendChild(fi); cx.appendChild(mt); cx.appendChild(el('div', { cls: 'muted', txt: 'PDF, Word, PowerPoint, Excel, PNG ou JPG. O arquivo vai direto para o professor do componente; ninguém vê onde fica guardado.' }));
-      }
-      if (x.podeAvaliar && en) {
-        cx.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Avaliar (nota da AV-2)' }));
-        var nt = el('input', { cls: 'fi', inputmode: 'decimal', placeholder: 'Nota de 0 a 10', maxlength: 5 }), cm = el('input', { cls: 'fi', placeholder: 'Comentário para o grupo (opcional)', maxlength: 200 }), mt2 = el('div', { cls: 'msg' }); if (en.nota !== '') nt.value = String(en.nota).replace('.', ',');
-        var rowb = el('div', { cls: 'acoes tb' }), ba = btnIco('check', 'Aceitar e dar nota', 'cb', 'background:#2E7D32'), bv = btnIco('faltas', 'Devolver para refazer', 'cb', 'background:#EF6C00');
-        function av(stt) { return function () { ba.disabled = bv.disabled = true; api('entregaavaliar', { id: id, status: stt, nota: nt.value, comentario: cm.value }).then(function (r) { if (!r.ok) { ba.disabled = bv.disabled = false; alerta(mt2, r.msg); return; } toast(stt === 'ACEITO' ? 'Aceito' : 'Devolvido'); recarrega(); }).catch(function (e) { ba.disabled = bv.disabled = false; alerta(mt2, erroTxt(e)); }); }; }
-        ba.onclick = av('ACEITO'); bv.onclick = av('DEVOLVIDO'); rowb.appendChild(ba); rowb.appendChild(bv); cx.appendChild(nt); cx.appendChild(cm); cx.appendChild(mt2); cx.appendChild(rowb);
-      }
-    }).catch(function () { });
-  }
-  // seletor simples
-  function selectOf(opts, val, cls) { var s = el('select', { cls: cls || 'fi' }); opts.forEach(function (o) { var op = el('option', { txt: o[1] }); op.value = o[0]; s.appendChild(op); }); s.value = val; return s; }
-  // formulario de evento (novo ou editar). ev = evento do eventoget; d = resposta do eventolista
-  function formEvento(ev, d, depois) {
-    var aluno = !!d.ehAluno, turmas = d.turmas || [], sh = janela(ev ? 'Editar evento' : (aluno ? 'Propor evento' : 'Novo evento')), msg = el('div', { cls: 'msg' });
-    function campo(rot, attrs, val, alvo) { var i = el('input', Object.assign({ cls: 'fi' }, attrs || {})); if (val !== undefined) i.value = val; (alvo || sh).appendChild(el('label', { cls: 'fl', txt: rot })); (alvo || sh).appendChild(i); return i; }
-    function tit(t) { sh.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: t })); }
-    if (aluno) sh.appendChild(el('div', { cls: 'evbn', txt: 'Até R$ ' + reais(d.limites.livre).replace('R$ ', '') + ': abre na hora. Até R$ ' + reais(d.limites.lider).replace('R$ ', '') + ': o Líder/Vice aprova. Até R$ ' + reais(d.limites.prof).replace('R$ ', '') + ': Líder/Vice e professor. Acima disso, só o professor. TRABALHO ESCOLAR: 1 grupo por aluno, até 5 no grupo, até ' + d.limites.dias + ' dias; o professor do componente aprova e pode ampliar em mais ' + d.limites.prorroga + ' dias. Outra turma ou a escola toda: Trio Gestor. Limite de eventos ativos: ' + (d.lider ? d.limites.maxLider + ' (Líder/Vice)' : d.limites.maxAluno) + '.' }));
-    var nome = campo('Nome do evento', { placeholder: aluno ? 'Ex.: Formatura 2027, Camisa da turma' : 'Ex.: Camisa PROTAGONISTAS 2027' }, ev ? ev.nome : '');
-    sh.appendChild(el('label', { cls: 'fl', txt: 'Tipo de evento' }));
-    var tipos = [['COMPRA', EV_TIPO.COMPRA], ['DOACAO', EV_TIPO.DOACAO], ['AMIGO', EV_TIPO.AMIGO], ['CONFIRMA', EV_TIPO.CONFIRMA]]; if (!aluno) tipos.push(['PASSEIO', EV_TIPO.PASSEIO]); else tipos.splice(1, 0, ['TRABALHO', EV_TIPO.TRABALHO]);
-    var tipo = selectOf(tipos, ev ? ev.tipo : 'COMPRA'); sh.appendChild(tipo);
-    var exTr = el('div', { cls: 'fade-ex', txt: 'Ex.: Aquisição de itens: cartolina / EVA / isopor' }), compBox = el('div'), compSel = null; sh.appendChild(exTr); sh.appendChild(compBox);
-    function desenhaTrab() {
-      var t = tipo.value === 'TRABALHO'; exTr.style.display = t ? '' : 'none'; compBox.textContent = ''; compSel = null;
-      if (t && aluno) { compBox.appendChild(el('label', { cls: 'fl', txt: 'Componente (matéria) · o professor dele aprova e acompanha' })); compSel = selectOf([['', '— escolha o componente —']].concat((d.componentes || []).map(function (c) { return [c, c]; })), ev && ev.componente || ''); compBox.appendChild(compSel); if (!(d.componentes || []).length) compBox.appendChild(el('div', { cls: 'muted', txt: 'Ainda não há componentes cadastrados para a sua turma: qualquer professor poderá aprovar.' })); }
-    }
-    // ---- publico
-    tit('Para quem é');
-    var pubSel = null, conv = {}, turSel = {}, pubBox = el('div');
-    (ev && ev.turmas || []).forEach(function (t) { turSel[t] = 1; }); (ev && ev.convidados || []).forEach(function (c) { conv[c.pid] = c.nome; });
-    var aviso = el('div', { cls: 'cq-st ok' }); if (aluno) { turSel[d.minhaTurma] = 1; sh.appendChild(aviso); }
-    else { pubSel = selectOf([['DOCENTES', 'Sala do Docente · só professores e gestão'], ['ESCOLA', 'Toda a escola'], ['TURMAS', 'Turmas liberadas'], ['CONVIDADOS', 'Só convidados']], ev ? ev.publico : 'DOCENTES'); sh.appendChild(pubSel); }
-    sh.appendChild(pubBox);
-    var acesso = ev && ev.acesso || 'ABERTO', incluiTrio = ev ? ev.incluiTrio !== false : true, acBox = el('div');
-    function pubAtual() { return aluno ? (tipo.value === 'TRABALHO' ? 'CONVIDADOS' : 'TURMAS') : pubSel.value; }
-    function desenhaPub() {
-      pubBox.textContent = ''; var pv = pubAtual();
-      if (aluno) aviso.textContent = pv === 'CONVIDADOS' ? 'Grupo do trabalho: você + de 1 a 4 colegas da turma ' + d.minhaTurma : 'Turma ' + d.minhaTurma + ' (sua turma)';
-      if (aluno && pv === 'CONVIDADOS') {
-        var cn = el('div', { cls: 'muted' }), ls = el('div', { cls: 'cq-sel' }); function ct() { cn.textContent = Object.keys(conv).length + ' de 4 colegas escolhidos'; } ct();
-        (d.colegas || []).forEach(function (a) { var cb = el('label', { cls: 'cq-ck' + (conv[a.pid] ? ' on' : '') }, [el('span', { txt: conv[a.pid] ? '☑' : '☐' }), el('b', { txt: a.nome })]); cb.onclick = function (e) { e.preventDefault(); if (!conv[a.pid] && Object.keys(conv).length >= 4) return; if (conv[a.pid]) delete conv[a.pid]; else conv[a.pid] = a.nome; cb.className = 'cq-ck' + (conv[a.pid] ? ' on' : ''); cb.firstChild.textContent = conv[a.pid] ? '☑' : '☐'; ct(); }; ls.appendChild(cb); });
-        pubBox.appendChild(ls); pubBox.appendChild(cn); return;
-      }
-      if (pv === 'TURMAS') {
-        pubBox.appendChild(el('div', { cls: 'muted', txt: aluno ? 'Quer convidar outra turma? (precisa da aprovação do Trio Gestor)' : 'Marque as turmas que podem ver e participar:' }));
-        var w = el('div', { cls: 'chips' }); turmas.forEach(function (t) { if (aluno && t === d.minhaTurma) return; var b = el('button', { cls: 'chp tm' + (turSel[t] ? ' on' : ''), txt: t }); b.onclick = function () { if (turSel[t]) delete turSel[t]; else turSel[t] = 1; b.classList.toggle('on'); }; w.appendChild(b); }); pubBox.appendChild(w);
-      } else if (pv === 'CONVIDADOS') {
-        var cnt = el('div', { cls: 'muted' }), sel = selectOf([['', '— escolha a turma —']].concat(turmas.map(function (t) { return [t, t]; })), ''), lst = el('div', { cls: 'cq-sel' });
-        function conta() { cnt.textContent = Object.keys(conv).length + ' convidado(s) escolhido(s)'; } conta();
-        sel.onchange = function () {
-          lst.textContent = ''; if (!sel.value) return; lst.textContent = 'Carregando…';
-          api('liderlista').then(function (l) {
-            lst.textContent = ''; var t = l.turmas.filter(function (x) { return x.turma === sel.value; })[0]; if (!t) return;
-            t.alunos.forEach(function (a) { var cb = el('label', { cls: 'cq-ck' + (conv[a.mat] ? ' on' : '') }, [el('span', { txt: conv[a.mat] ? '☑' : '☐' }), el('b', { txt: a.nome })]); cb.onclick = function (e) { e.preventDefault(); if (conv[a.mat]) delete conv[a.mat]; else conv[a.mat] = a.nome; cb.className = 'cq-ck' + (conv[a.mat] ? ' on' : ''); cb.firstChild.textContent = conv[a.mat] ? '☑' : '☐'; conta(); }; lst.appendChild(cb); });
-          }).catch(function (e) { lst.textContent = erroTxt(e); });
-        };
-        pubBox.appendChild(sel); pubBox.appendChild(lst); pubBox.appendChild(cnt);
-      } else if (pv === 'DOCENTES' && !aluno) {
-        var asel = selectOf([['ABERTO', 'ABERTO · todos os professores'], ['FECHADO', 'FECHADO · só quem eu convidar']], acesso); pubBox.appendChild(asel); pubBox.appendChild(acBox);
-        function desenhaAc() {
-          acBox.textContent = ''; acBox.appendChild(el('div', { cls: 'muted', txt: acesso === 'ABERTO' ? 'Todos os professores e o Trio Gestor podem participar.' : 'Só convidados participam. Os outros professores veem que o evento existe, esmaecido, sem abrir. Alunos nunca veem.' }));
-          var tr = el('label', { cls: 'cq-ck' + (incluiTrio ? ' on' : '') }, [el('span', { txt: incluiTrio ? '☑' : '☐' }), el('b', { txt: 'Incluir o Trio Gestor (padrão: sim)' })]); tr.onclick = function (e) { e.preventDefault(); incluiTrio = !incluiTrio; desenhaAc(); }; acBox.appendChild(tr);
-          if (acesso === 'FECHADO') { var ls = el('div', { cls: 'cq-sel' }); (d.professores || []).filter(function (p) { return !p.trio; }).forEach(function (p) { var cb = el('label', { cls: 'cq-ck' + (conv[p.pid] ? ' on' : '') }, [el('span', { txt: conv[p.pid] ? '☑' : '☐' }), el('b', { txt: p.nome })]); cb.onclick = function (e) { e.preventDefault(); if (conv[p.pid]) delete conv[p.pid]; else conv[p.pid] = p.nome; cb.className = 'cq-ck' + (conv[p.pid] ? ' on' : ''); cb.firstChild.textContent = conv[p.pid] ? '☑' : '☐'; }; ls.appendChild(cb); }); acBox.appendChild(el('div', { cls: 'muted', txt: 'Convide os professores:' })); acBox.appendChild(ls); }
-        }
-        asel.onchange = function () { acesso = asel.value; desenhaAc(); }; desenhaAc();
-      } else pubBox.appendChild(el('div', { cls: 'muted', txt: pv === 'ESCOLA' ? 'Todos os alunos e professores veem o evento.' + (S.papel === 'DIRECAO' || S.papel === 'ADMIN' ? '' : ' Para a escola toda, o Trio Gestor aprova antes de abrir.') : 'Alunos nem sabem que existe: só professores e gestão.' }));
-    }
-    if (pubSel) pubSel.onchange = desenhaPub; desenhaPub();
-    // ---- datas
-    tit('Datas');
-    var abre = campo('Abre em', { type: 'date' }, ev && ev.abre ? isoDate(ev.abre) : hojeIso()), prazo = campo('Prazo para pedir / responder (opcional)', { type: 'date' }, ev ? isoDate(ev.prazo) : ''), entrega = campo('Previsão de entrega ou de realização (opcional)', { type: 'date' }, ev ? isoDate(ev.entrega) : '');
-    // ---- itens
-    var itBox = el('div'), linhasIt = [], tw = el('div', { cls: 'chips' }), tams = ['PP', 'P', 'M', 'G', 'GG', 'XG'], on = (ev && ev.tipo === 'COMPRA' && ev.tams) || ['PP', 'P', 'M', 'G', 'GG'];
-    var img1, img2, vsug, vconf, up = {}, delSlot = {}, imgV = { img1: ev && ev.img1 || '', img2: ev && ev.img2 || '' };
-    function desenhaItens() {
-      itBox.textContent = ''; linhasIt = []; var t = tipo.value;
-      if (t === 'AMIGO') { itBox.appendChild(el('label', { cls: 'fl', txt: 'Valor sugerido do presente (opcional)' })); vsug = el('input', { cls: 'fi', placeholder: 'Ex.: R$ 30', maxlength: 40 }); vsug.value = ev && ev.vsug || ''; itBox.appendChild(vsug); itBox.appendChild(el('div', { cls: 'muted', txt: 'Cada pessoa confirma “Sim” e, quando você sortear, o app mostra só para ela quem ela tirou.' })); return; }
-      if (t === 'CONFIRMA') {
-        itBox.appendChild(el('div', { cls: 'muted', style: 'margin-top:10px', txt: 'Cada pessoa responde Sim ou Não. Você acompanha quem vai e quem ainda não respondeu. Se houver contribuição (confraternização, festa), quem diz “Sim” já recebe o valor e o Pix para pagar.' }));
-        itBox.appendChild(el('label', { cls: 'fl', txt: 'Contribuição por pessoa (R$) · deixe vazio se não houver' })); vconf = el('input', { cls: 'fi', inputmode: 'decimal', placeholder: 'Ex.: 40' }); vconf.value = ev && ev.valorConfirma ? String(ev.valorConfirma).replace('.', ',') : ''; itBox.appendChild(vconf); return;
-      }
-      var it = (ev && ev.itens && ev.tipo === t) ? ev.itens : null, padrao = t === 'COMPRA' ? [{ nome: 'Camisa masculina', k: 'M' }, { nome: 'Camisa feminina', k: 'F' }, { nome: 'Baby look', k: 'B' }, { nome: '', k: 'I4' }] : [{ nome: t === 'PASSEIO' ? 'Passeio' : (t === 'TRABALHO' ? 'Material' : 'Contribuição'), k: 'I1' }];
-      itBox.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: t === 'COMPRA' ? 'Modelos e valores (R$)' : (t === 'TRABALHO' ? 'Material e valor por colega (R$) · ex.: isopor, cartolina' : 'Valor por pessoa (R$)') }));
-      var n = t === 'COMPRA' ? 4 : 1;
-      for (var i = 0; i < n; i++) {
-        (function (i) {
-          var x = (it && it[i]) || (it ? { nome: '', valor: '' } : padrao[i]) || { nome: '', valor: '' }, ln = el('div', { cls: 'f2' }), nn = el('input', { cls: 'fi', placeholder: 'Modelo' }), vv = el('input', { cls: 'fi', inputmode: 'decimal', placeholder: 'R$' });
-          nn.value = x.nome || ''; vv.value = x.valor ? String(x.valor).replace('.', ',') : '';
-          if (t === 'COMPRA') ln.appendChild(el('span', { cls: 'ico sm' }, [icone(icoModelo(x.k, i), 22)])); ln.appendChild(nn); ln.appendChild(vv); itBox.appendChild(ln); linhasIt.push({ k: x.k || padrao[i] && padrao[i].k || ('I' + (i + 1)), n: nn, v: vv });
-        })(i);
-      }
-      if (t === 'COMPRA') {
-        itBox.appendChild(el('div', { cls: 'muted', txt: 'Camisa feminina e Baby look são modelos diferentes: use só os que fizerem sentido. Deixe o nome vazio para não usar.' }));
-        itBox.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Tamanhos disponíveis' })); tw.textContent = '';
-        tams.forEach(function (tm) { var b = el('button', { cls: 'chp tm' + (on.indexOf(tm) >= 0 ? ' on' : ''), txt: tm }); b.onclick = function () { b.classList.toggle('on'); }; tw.appendChild(b); }); itBox.appendChild(tw);
-        itBox.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Imagem da camisa · frente e verso (opcional)' }));
-        [['img1', 'Frente'], ['img2', 'Verso']].forEach(function (x) {
-          var slot = x[0], th = el('img', { cls: 'upth', alt: x[1], style: 'display:none' }), fi = el('input', { type: 'file', accept: 'image/*', style: 'display:none' }), bt = btnIco('camera', x[1] + ': escolher foto', 'cb', 'background:#0B1F4B'), rm = el('button', { cls: 'mini', style: 'background:#B42318', txt: 'Tirar' }), ln = el('div', { cls: 'upc' });
-          if (imgV[slot]) { th.style.display = ''; imgEv(ev ? ev.id : '', slot, imgV[slot], th); }
-          bt.onclick = function () { fi.click(); };
-          fi.onchange = function () { var f = fi.files && fi.files[0]; if (!f) return; comprimeImg(f, 1400, 0.82).then(function (r) { up[slot] = r; delete delSlot[slot]; th.src = r.url; th.style.display = ''; }).catch(function (e) { alerta(msg, erroTxt(e)); }); };
-          rm.onclick = function () { delete up[slot]; if (imgV[slot]) delSlot[slot] = true; th.style.display = 'none'; };
-          ln.appendChild(th); ln.appendChild(bt); ln.appendChild(rm); ln.appendChild(fi); itBox.appendChild(ln);
-        });
-        itBox.appendChild(el('div', { cls: 'muted', txt: 'A foto é reduzida e guardada pelo próprio app. Quem participa vê a imagem; ninguém vê onde ela fica guardada.' }));
-      }
-    }
-    sh.appendChild(itBox); tipo.onchange = function () { desenhaPub(); desenhaItens(); desenhaTrab(); }; desenhaItens(); desenhaTrab();
-    // ---- dinheiro
-    tit('Dinheiro (opcional)');
-    var meta = campo('Meta: quanto o grupo pretende arrecadar no total (R$)', { inputmode: 'decimal', placeholder: 'Ex.: 650' }, ev && ev.meta ? String(ev.meta).replace('.', ',') : '');
-    var chave = campo('Chave Pix', { placeholder: 'CPF, telefone, e-mail ou chave aleatória' }, ev ? ev.pixChave : ''), titular = null;
-    if (aluno) {
-      sh.appendChild(el('label', { cls: 'fl', txt: 'De quem é a chave Pix?' }));
-      titular = selectOf([['ADULTO', 'De um adulto responsável (pai, mãe, responsável ou professor)'], ['EU', 'Minha: tenho 18 anos ou mais e a conta é minha']], ev ? ev.pixTitular : 'ADULTO'); sh.appendChild(titular);
-      sh.appendChild(el('div', { cls: 'muted', txt: 'Menor de 18 anos não abre conta sem autorização dos pais: use a chave de um adulto.' }));
-    }
-    var pn = campo('Nome do recebedor' + (aluno ? ' (adulto ou titular da conta)' : ''), { maxlength: 25 }, ev ? ev.pixNome : ''), pc = campo('Cidade', { maxlength: 15 }, ev ? ev.pixCidade : 'Balsas');
-    var la = el('label', { cls: 'cq-ck on', style: 'margin-top:10px' }, [el('span', { txt: '☑' }), el('b', { txt: 'Lista aberta: todos veem quem vai (nunca mostra pagamento)' })]), laOn = ev ? ev.listaAberta !== false : true;
-    function pintaLa() { la.className = 'cq-ck' + (laOn ? ' on' : ''); la.firstChild.textContent = laOn ? '☑' : '☐'; } pintaLa(); la.onclick = function (e) { e.preventDefault(); laOn = !laOn; pintaLa(); }; sh.appendChild(la);
-    var obs = campo('Observação (opcional)', { maxlength: 200 }, ev ? ev.obs : '');
-    sh.appendChild(msg);
-    var sv = btnIco('check', aluno && !ev ? 'Enviar proposta' : 'Salvar evento', 'prim big'); sh.appendChild(sv);
-    sv.onclick = function () {
-      var t = tipo.value, pv = pubAtual(), itens = linhasIt.filter(function (l) { return l.n.value.trim(); }).map(function (l) { return { k: l.k, nome: l.n.value.trim(), valor: l.v.value.trim() }; });
-      var ts = t === 'COMPRA' ? Array.prototype.filter.call(tw.children, function (b) { return b.classList.contains('on'); }).map(function (b) { return b.textContent; }) : ['U'];
-      if (!nome.value.trim()) { alerta(msg, 'Dê um nome ao evento.', nome); return; }
-      if (t === 'TRABALHO' && aluno && compSel && (d.componentes || []).length && !compSel.value) { alerta(msg, 'Escolha o componente (matéria) do trabalho.', compSel); return; }
-      if (pv === 'DOCENTES' && !aluno && acesso === 'FECHADO' && !Object.keys(conv).length && !incluiTrio) { alerta(msg, 'Evento fechado: convide ao menos um professor ou inclua o Trio Gestor.'); return; }
-      if (t === 'TRABALHO' && !prazo.value) { alerta(msg, 'Informe o prazo: trabalho e material têm no máximo ' + d.limites.dias + ' dias.', prazo); return; }
-      if ((t === 'COMPRA' || t === 'DOACAO' || t === 'PASSEIO' || t === 'TRABALHO') && !itens.length) { alerta(msg, 'Informe pelo menos um item com valor.'); return; }
-      if (t === 'COMPRA' && !ts.length) { alerta(msg, 'Escolha ao menos um tamanho.'); return; }
-      var tl = Object.keys(turSel); if (pv === 'TURMAS' && !tl.length) { alerta(msg, 'Escolha ao menos uma turma.'); return; }
-      if (pv === 'CONVIDADOS' && !Object.keys(conv).length) { alerta(msg, 'Escolha ao menos um convidado.'); return; }
-      sv.disabled = true;
-      var cfg = { tipo: t, publico: pv, turmas: pv === 'TURMAS' ? tl : [], convidados: (pv === 'CONVIDADOS' || (pv === 'DOCENTES' && !aluno && acesso === 'FECHADO')) ? Object.keys(conv).map(function (k) { return { pid: k, nome: conv[k] }; }) : [], abre: brDate(abre.value), entrega: brDate(entrega.value), meta: meta.value, img1: t === 'COMPRA' ? imgV.img1 : '', img2: t === 'COMPRA' ? imgV.img2 : '', acesso: pv === 'DOCENTES' ? acesso : 'ABERTO', incluiTrio: incluiTrio, componente: compSel ? compSel.value : (ev && ev.componente || ''), valorConfirma: vconf && t === 'CONFIRMA' ? vconf.value : '', vsug: vsug && t === 'AMIGO' ? vsug.value : '', pixTitular: titular ? titular.value : 'ADULTO', listaAberta: laOn, itens: itens, tams: ts };
-      api('eventosalvar', { id: ev ? ev.id : '', nome: nome.value, prazo: brDate(prazo.value), cfg: cfg, pixChave: chave.value, pixNome: pn.value, pixCidade: pc.value, obs: obs.value }).then(function (r) {
-        if (!r.ok || t !== 'COMPRA') return r; var fila = Promise.resolve();
-        ['img1', 'img2'].forEach(function (sl) { if (up[sl]) fila = fila.then(function () { return api('eventoimgsalvar', { id: r.id, slot: sl, mime: up[sl].mime, dados: up[sl].dados }); }); else if (delSlot[sl]) fila = fila.then(function () { return api('eventoimgsalvar', { id: r.id, slot: sl, acao: 'del' }); }); });
-        return fila.then(function () { return r; });
-      }).then(function (r) {
-        sv.disabled = false; if (!r.ok) { alerta(msg, r.msg); return; } voltaCamada();
-        if (r.status === 'PENDENTE') { toast('Enviado para aprovação' + (r.falta && r.falta.length ? ': ' + r.falta.join(' + ') : '')); if (depois === telaEventos) telaEventos(); else depois(r.id); return; }
-        toast('Evento salvo'); if (depois === telaEventos) telaEvento(r.id); else depois(r.id);
-      }).catch(function (e) { sv.disabled = false; alerta(msg, offline(e) ? 'Sem internet.' : erroTxt(e)); });
-    };
-  }
-  function gradeTam(ev, inicial) {
-    var q = {}, w = el('div'), tot = el('div', { cls: 'evtot' });
-    (inicial || []).forEach(function (l) { q[l.k + '|' + l.tam] = l.qtd; });
-    function soma() { var t = 0, n = 0; ev.itens.forEach(function (it) { ev.tams.forEach(function (tm) { var c = q[it.k + '|' + tm] || 0; n += c; t += c * it.valor; }); }); tot.textContent = n ? (n + (ev.tipo === 'COMPRA' || !ev.tipo ? ' peça(s)' : ' cota(s)') + ' · total ' + reais(t)) : (ev.tipo === 'COMPRA' || !ev.tipo ? 'Nenhuma peça escolhida' : 'Nada escolhido'); }
-    ev.itens.forEach(function (it, i) {
-      var cor = ['#0B1F4B', '#C2185B', '#7B1FA2', '#00796B'][i] || '#0B1F4B', card = el('div', { cls: 'evm' }), ic = el('span', { cls: 'ico', style: 'background:' + cor + '1F;color:' + cor }, [icone(icoModelo(it.k, i), 30)]);
-      card.appendChild(el('div', { cls: 'evm-h' }, [ic, el('span', { cls: 'tx' }, [el('b', { txt: it.nome }), el('small', { txt: it.valor ? reais(it.valor) + ' cada' : 'valor a definir' })])]));
-      var g = el('div', { cls: 'evg' });
-      ev.tams.forEach(function (tm) {
-        var key = it.k + '|' + tm, n = el('b', { txt: q[key] || 0 }), plus = el('button', { cls: 'evp', txt: tm === 'U' ? 'Qtd' : tm }), menos = el('button', { cls: 'evmn', txt: '−', 'aria-label': 'menos ' + tm }), c = el('div', { cls: 'evc1' + (q[key] ? ' on' : '') }, [plus, n, menos]);
-        function atual() { n.textContent = q[key] || 0; c.classList.toggle('on', !!q[key]); soma(); }
-        plus.onclick = function () { q[key] = Math.min(20, (q[key] || 0) + 1); atual(); }; menos.onclick = function () { q[key] = Math.max(0, (q[key] || 0) - 1); if (!q[key]) delete q[key]; atual(); };
-        g.appendChild(c);
-      }); card.appendChild(g); w.appendChild(card);
-    });
-    w.appendChild(tot); soma();
-    return { el: w, get: function () { var l = []; Object.keys(q).forEach(function (k) { var p = k.split('|'); if (q[k] > 0) l.push({ k: p[0], tam: p[1], qtd: q[k] }); }); return l; } };
-  }
-  function descLinhas(ev, ls) { return ls.map(function (l) { var it = ev.itens.filter(function (x) { return x.k === l.k; })[0]; var nm = it ? it.nome.replace(/^Camisa\s+/i, '') : l.k; if (nm.length > 16) nm = nm.split(' ')[0]; return nm + (l.tam === 'U' ? '' : ' ' + l.tam) + (l.qtd > 1 ? ' ×' + l.qtd : ''); }).join(' · '); }
-  function telaEvento(id) {
-    limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Evento'));
-    var pane = el('div', { cls: 'pane' }), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
-    var vb = el('div', { id: 'subbar', style: 'padding:8px 12px 0' }), bb = el('button', { cls: 'sec', txt: '← Eventos' }); bb.onclick = function () { subDe(telaEventos, voltaEv()); }; vb.appendChild(bb); $app.parentNode.insertBefore(vb, $app);
-    function recarrega() { telaEvento(id); }
-    function acaoBtn(b, fn, ok) { b.onclick = function () { b.disabled = true; fn().then(function (x) { if (x && x.ok === false) { toast(x.msg || 'Erro'); b.disabled = false; return; } if (ok) toast(ok); recarrega(); }).catch(function (e) { b.disabled = false; toast(erroTxt(e)); }); }; return b; }
-    api('eventoget', { id: id }).then(function (d) {
-      out.textContent = ''; out.className = ''; var ev = d.evento, ag = d.agregado, meu = d.meu, comItens = ev.itens.length > 0;
-      out.appendChild(el('div', { cls: 'sec-t big', txt: ev.nome }));
-      var ch = el('div', { cls: 'chips' }, [chipSt(ev.status), el('span', { cls: 'chp t', txt: ev.grupo }), el('span', { cls: 'chp p', txt: ev.prazo ? 'Prazo ' + ev.prazo : 'Sem prazo' })]);
-      if (ev.entrega) ch.appendChild(el('span', { cls: 'chp t', txt: (ev.tipo === 'COMPRA' ? 'Previsão de entrega ' : 'Data ') + ev.entrega })); out.appendChild(ch);
-      out.appendChild(el('div', { cls: 'muted', style: 'margin:6px 0', txt: EV_TIPO[ev.tipo] + ' · Organizador: ' + ev.criadorNome + (ev.abre ? ' · abre em ' + ev.abre : '') + (ev.obs ? ' · ' + ev.obs : '') }));
-      if (d.alerta) out.appendChild(el('div', { cls: 'evbn warn', txt: d.alerta === 'VENCIDO' ? '⚠ O prazo venceu. Prorrogue o prazo ou feche os pedidos (em “Gerenciar evento”).' : (d.alerta === 'HOJE' ? '⚠ O prazo vence hoje.' : '⚠ O prazo vence amanhã.') }));
-      if (d.trabalho) out.appendChild(el('div', { cls: 'evbn' }, [el('b', { txt: 'Trabalho escolar' + (d.trabalho.componente ? ' · ' + d.trabalho.componente : '') }), el('div', { txt: 'Prazo original ' + (d.trabalho.prazoOrig || ev.prazo) + '. O professor do componente pode ampliar em até ' + d.trabalho.dias + ' dias.' + (d.trabalho.prorrogado ? ' Ampliado por ' + d.trabalho.prorrogado.quem + ' em ' + d.trabalho.prorrogado.quando + '.' : '') })]));
-      if (meu && meu.qtd && meu.status !== 'SIM' && ev.cobrancaEm && ev.status !== 'ENCERRADO') out.appendChild(el('div', { cls: 'evbn warn', txt: '⚠ Cobrança do organizador em ' + ev.cobrancaEm + ': falta pagar ' + reais(meu.total) + '.' }));
-      // ---- aprovacao
-      if (ev.status === 'PENDENTE') {
-        var ap = el('div', { cls: 'evbn warn' }, [el('b', { txt: 'Aguardando aprovação' }), el('div', { txt: 'Falta: ' + d.aprovacao.falta.join(' + ') + (d.aprovacao.feitas.length ? ' · já aprovou: ' + d.aprovacao.feitas.map(function (f) { return f.quem + ' (' + f.nome + ')'; }).join(', ') : '') })]);
-        if (d.aprovacao.pode) {
-          var ba = btnIco('check', 'Aprovar', 'cb', 'background:#2E7D32'), br = btnIco('faltas', 'Recusar', 'cb', 'background:#B42318'), bar = el('div', { cls: 'acoes' });
-          acaoBtn(ba, function () { return api('eventoaprovar', { id: id, ok: true }); }, 'Aprovado');
-          br.onclick = function () { var sh = janela('Recusar proposta'), mt = el('input', { cls: 'fi', placeholder: 'Motivo (o autor vai ler)', maxlength: 120 }), go = btnIco('faltas', 'Confirmar recusa', 'prim big', 'background:#B42318'); sh.appendChild(mt); sh.appendChild(go); go.onclick = function () { go.disabled = true; api('eventoaprovar', { id: id, ok: false, motivo: mt.value }).then(function () { voltaCamada(); toast('Proposta recusada'); recarrega(); }).catch(function (e) { go.disabled = false; toast(erroTxt(e)); }); }; };
-          bar.appendChild(ba); bar.appendChild(br); ap.appendChild(bar);
-        }
-        out.appendChild(ap);
-      }
-      if (ev.status === 'RECUSADO') out.appendChild(el('div', { cls: 'evbn warn', txt: 'Proposta recusada.' + (ev.obs ? ' ' + ev.obs : '') }));
-      // ---- imagem do modelo
-      if (ev.img1 || ev.img2) { var gi = el('div', { cls: 'evimgs' }); [['img1', ev.img1, 'Frente'], ['img2', ev.img2, 'Verso']].forEach(function (x) { if (!x[1]) return; var im = el('img', { alt: x[2] }); imgEv(id, x[0], x[1], im); im.onclick = function () { if (im.src && im.src.indexOf('data:') !== 0) window.open(im.src, '_blank'); }; gi.appendChild(el('figure', {}, [im, el('figcaption', { txt: x[2] })])); }); out.appendChild(gi); }
-      var podeAgir = ev.status === 'ABERTO' && ev.aberto, msg = el('div', { cls: 'msg' });
-      // ---- confirmacao Sim / Nao (todos os tipos menos compra)
-      if (!comItens || ev.tipo === 'PASSEIO' || ev.tipo === 'CONFIRMA') {
-        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: ev.tipo === 'AMIGO' ? 'Você quer participar?' : 'Você vai?' }));
-        if (podeAgir && !ev.sorteado) {
-          var rb = el('div', { cls: 'acoes' });
-          [['SIM', 'Sim, eu vou', '#2E7D32'], ['NAO', 'Não vou', '#8A94AD']].forEach(function (o) {
-            var b = el('button', { cls: 'cb' + (d.resp === o[0] ? ' sel' : ''), style: 'background:' + o[2] + (d.resp && d.resp !== o[0] ? ';opacity:.45' : ''), txt: (d.resp === o[0] ? '✔ ' : '') + o[1] });
-            acaoBtn(b, function () { return api('eventoresp', { id: id, resp: d.resp === o[0] ? '' : o[0] }); }, d.resp === o[0] ? 'Resposta apagada' : 'Resposta salva'); rb.appendChild(b);
-          }); out.appendChild(rb);
-        } else out.appendChild(el('div', { cls: 'cq-st ' + (d.resp === 'SIM' ? 'ok' : ''), txt: d.resp === 'SIM' ? 'Você respondeu: vou.' : (d.resp === 'NAO' ? 'Você respondeu: não vou.' : (ev.sorteado ? 'O sorteio já foi feito.' : 'Respostas encerradas.')) }));
-        if (ev.tipo === 'AMIGO') {
-          if (ev.vsug) out.appendChild(el('div', { cls: 'muted', txt: 'Valor sugerido do presente: ' + ev.vsug }));
-          if (d.meuAmigo) out.appendChild(el('div', { cls: 'amigo' }, [el('small', { txt: 'Você tirou' }), el('b', { txt: d.meuAmigo }), el('small', { txt: 'Segredo! Só você vê isso.' })]));
-          else if (ev.sorteado && d.resp === 'SIM') out.appendChild(el('div', { cls: 'cq-st', txt: 'Sorteio feito. Seu nome não estava entre os confirmados.' }));
-        }
-      }
-      if (d.confirmados && d.confirmados.length) { out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:12px', txt: 'Quem vai (' + d.confirmados.length + ')' })); out.appendChild(el('div', { cls: 'muted', txt: d.confirmados.join(' · ') })); }
-      // ---- meu pedido (so eventos com itens)
-      if (comItens && !(ev.tipo === 'TRABALHO' && ev.criadorAluno && S.perfil !== 'aluno')) {
-        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: ev.tipo === 'COMPRA' ? 'Meu pedido' : (ev.tipo === 'CONFIRMA' ? 'Minha contribuição' : 'Minha participação') }));
-        var pago = meu && meu.status === 'SIM';
-        if (!podeAgir && ev.status !== 'PENDENTE' && ev.status !== 'RECUSADO') out.appendChild(el('div', { cls: 'cq-st erro', txt: ev.status !== 'ABERTO' ? 'Os pedidos deste evento estão fechados (' + (EV_ST[ev.status] || [ev.status])[0].toLowerCase() + ').' : 'O prazo acabou. Fale com o organizador para incluir ou mudar.' }));
-        var gr = gradeTam(ev, meu ? meu.linhas : []); if (podeAgir && !pago && ev.tipo !== 'CONFIRMA') out.appendChild(gr.el);
-        else if (meu) out.appendChild(el('div', { cls: 'cq-st ' + (pago ? 'ok' : ''), txt: descLinhas(ev, meu.linhas) + ' · ' + reais(meu.total) })); else if (ev.status !== 'PENDENTE') out.appendChild(el('div', { cls: 'vazio', txt: ev.tipo === 'CONFIRMA' ? 'Responda “Sim, eu vou” para gerar o valor e o Pix.' : 'Você não fez pedido.' }));
-        if (pago) out.appendChild(el('div', { cls: 'cq-st ok', txt: '✔ Pagamento confirmado. Para mudar, fale com o organizador.' }));
-        if (podeAgir && !pago && ev.tipo !== 'CONFIRMA') {
-          var sv = btnIco('check', meu ? 'Atualizar' : (ev.tipo === 'COMPRA' ? 'Salvar meu pedido' : 'Quero participar'), 'prim big'); out.appendChild(msg); out.appendChild(sv);
-          sv.onclick = function () { var l = gr.get(); if (!l.length && !meu) { alerta(msg, ev.tipo === 'COMPRA' ? 'Escolha ao menos um tamanho tocando na letra (PP, P, M, G, GG).' : 'Escolha a quantidade (toque no +).'); return; } sv.disabled = true; api('eventopedir', { id: id, linhas: l }).then(function (r) { if (!r.ok) { sv.disabled = false; alerta(msg, r.msg); return; } toast(l.length ? 'Salvo' : 'Removido'); recarrega(); }).catch(function (e) { sv.disabled = false; alerta(msg, offline(e) ? 'Sem internet.' : erroTxt(e)); }); };
-        }
-        if (meu && meu.qtd) {
-          var pb = el('div', { cls: 'pixb' }); out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: 'Pagamento' }));
-          var s = stEv(meu.status); pb.appendChild(el('div', { cls: 'cq-st ' + s[1], txt: s[0] + ' · ' + reais(meu.total) }));
-          if (ev.pixChave && !pago) {
-            pb.appendChild(el('div', { cls: 'muted', txt: 'Pix para ' + (ev.pixNome || ev.criadorNome) + ':' })); pb.appendChild(el('div', { cls: 'pixk', txt: ev.pixChave }));
-            var br2 = el('div', { cls: 'acoes' }); var b1 = btnIco('share', 'Copiar chave', 'cb', 'background:#0B1F4B'); b1.onclick = function () { copiar(ev.pixChave, 'Chave Pix copiada'); }; br2.appendChild(b1);
-            var pay = pixPayload(ev, meu.total); if (pay) { var b2 = btnIco('qr', 'Pix copia e cola', 'cb', 'background:#1E88E5'); b2.onclick = function () { copiar(pay, 'Pix copia e cola copiado'); }; br2.appendChild(b2); try { var q = qrcode(0, 'M'); q.addData(pay); q.make(); pb.appendChild(el('img', { cls: 'pixqr', src: q.createDataURL(5, 2), alt: 'QR Pix' })); } catch (e) { } }
-            pb.appendChild(br2);
-          } else if (!pago) pb.appendChild(el('div', { cls: 'muted', txt: 'Combine o pagamento diretamente com o organizador.' }));
-          if (!pago) { var jp = btnIco('check', meu.status === 'AGUARDANDO' ? 'Desfazer “já paguei”' : 'Já paguei', 'prim big', meu.status === 'AGUARDANDO' ? 'background:#888' : 'background:#2E7D32'); jp.onclick = function () { jp.disabled = true; api('eventopagar', { id: id, estado: meu.status === 'AGUARDANDO' ? '' : 'AGUARDANDO' }).then(function (r) { if (!r.ok) { alerta(msg, r.msg); jp.disabled = false; return; } toast(r.estado ? 'Aviso enviado ao organizador' : 'Aviso desfeito'); recarrega(); }).catch(function (e) { jp.disabled = false; alerta(msg, erroTxt(e)); }); }; pb.appendChild(jp); pb.appendChild(el('div', { cls: 'muted', txt: 'O organizador confirma depois de ver o Pix.' })); }
-          out.appendChild(pb);
-        }
-        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:16px', txt: 'Quantidade geral' }));
-        out.appendChild(el('div', { cls: 'kpis6' }, [['Total', ag.qtd], ['Pessoas', ag.pessoas], ['Pagaram', ag.pagos], ['Aguardando', ag.aguard], ['Faltam pagar', ag.pendentes]].map(function (k) { return el('div', { cls: 'kp' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
-        if (ev.tipo === 'COMPRA') out.appendChild(matriz(ag.itens, ag.tams, ag.totTam, ag.qtd));
-      }
-      // ---- lider / vice: remover ou liberar colegas neste evento
-      if (d.paraLider && d.paraLider.length) {
-        out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:18px', txt: 'Líder/Vice · minha turma neste evento' })); out.appendChild(el('div', { cls: 'muted', txt: 'Você pode tirar um colega deste evento (e liberar de novo). O bloqueio geral é só do Trio Gestor.' }));
-        d.paraLider.forEach(function (a) { var ln = el('div', { cls: 'evp1' }, [el('span', { cls: 'tx' }, [el('b', { txt: a.nome }), el('small', { txt: a.bloq ? 'Fora deste evento' : '' })])]); var b = el('button', { cls: 'mini', style: 'background:' + (a.bloq ? '#2E7D32' : '#B42318'), txt: a.bloq ? 'Liberar' : 'Remover' }); acaoBtn(b, function () { return api('eventobloq', { id: id, pid: a.pid, acao: a.bloq ? 'del' : 'add' }); }); ln.appendChild(b); out.appendChild(ln); });
-      }
-      if (ev.tipo === 'TRABALHO' && ev.status !== 'PENDENTE' && ev.status !== 'RECUSADO') entregaBloco(out, id, ev, recarrega);
-      if (d.organizador) organizador(out, d, id, recarrega);
-    }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
-  }
-  function matriz(itens, tams, totTam, qtd) {
-    var t = el('table', { cls: 'evt' }), h = el('tr', {}, [el('th', { txt: 'Modelo' })].concat(tams.map(function (x) { return el('th', { txt: x }); })).concat([el('th', { txt: 'Total' })])); t.appendChild(h);
-    itens.forEach(function (i, n) { t.appendChild(el('tr', {}, [el('td', { cls: 'm' }, [icone(icoModelo(i.k, n), 16), document.createTextNode(' ' + i.nome)])].concat(tams.map(function (x) { return el('td', { txt: i.porTam[x] || '·' }); })).concat([el('td', { cls: 'tt', txt: i.total })]))); });
-    t.appendChild(el('tr', { cls: 'sum' }, [el('td', { txt: 'Total' })].concat(tams.map(function (x) { return el('td', { txt: totTam[x] || 0 }); })).concat([el('td', { cls: 'tt', txt: qtd })])));
-    return el('div', { cls: 'evtw' }, [t]);
-  }
-  function organizador(out, d, id, recarrega) {
-    var ev = d.evento, r = d.resumo, pess = d.pessoas, comItens = ev.itens.length > 0, hoje = new Date().toLocaleDateString('pt-BR'), alunoCria = !!ev.criadorAluno;
-    out.appendChild(el('div', { cls: 'sec-t big', style: 'margin-top:22px', txt: 'Painel do organizador' }));
-    function tudo() { var m = {}; (d.faltamPedir || []).concat(d.semResposta || [], d.respLista ? d.respLista.sim.concat(d.respLista.nao) : [], pess).forEach(function (p) { if (p.pid && !m[p.pid]) m[p.pid] = { pid: p.pid, nome: String(p.nome).replace(' (já pediu)', '') }; }); return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.nome.localeCompare(b.nome); }); }
-    function btnP(ln, txt, cor, fn) { var b = el('button', { cls: 'mini', style: 'background:' + cor, txt: txt }); b.onclick = function () { b.disabled = true; fn().then(function (x) { if (x && x.ok === false) { toast(x.msg || 'Erro'); b.disabled = false; return; } recarrega(); }).catch(function (e) { b.disabled = false; toast(erroTxt(e)); }); }; ln.appendChild(b); }
-    function lista(titulo, arr, cor, acao, mostra) {
-      out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px;color:' + cor, txt: titulo + ' (' + arr.length + ')' }));
-      if (!arr.length) { out.appendChild(el('div', { cls: 'muted', txt: 'Ninguém.' })); return; }
-      var fade = cor !== '#1E7B4F';
-      arr.forEach(function (p, ix) { var ln = el('div', { cls: 'evp1' + (fade ? ' fade' : ' okp') }, [el('span', { cls: 'n', txt: String(ix + 1) }), el('span', { cls: 'tx' }, [el('b', { txt: p.nome }), el('small', { txt: p.linhas && mostra !== false ? descLinhas(ev, p.linhas) + ' · ' + reais(p.total) : '' })])]); if (acao) acao(ln, p); out.appendChild(ln); });
-    }
-    function pag(pid, est) { return function () { return api('eventopagar', { id: id, pid: pid, estado: est }); }; }
-    function bloq(pid, acao) { return function () { return api('eventobloq', { id: id, pid: pid, acao: acao }); }; }
-    if (comItens) {
-      out.appendChild(el('div', { cls: 'kpis6' }, [['Custo geral', reais(r.custo)], ['Recebido', reais(r.recebido)], ['Falta receber', reais(r.falta)]].map(function (k) { return el('div', { cls: 'kp big', }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
-      if (ev.meta) out.appendChild(el('div', { cls: 'muted', txt: 'Meta de arrecadação: ' + reais(ev.meta) + ' · recebido ' + Math.round(r.recebido / ev.meta * 100) + '%' }));
-      out.appendChild(el('div', { cls: 'muted', txt: 'Valores: ' + r.itens.map(function (i) { return i.nome + ' ' + reais(i.valor) + ' × ' + i.total + ' = ' + reais(i.custo); }).join(' · ') }));
-      lista('Pagos', pess.filter(function (p) { return p.status === 'SIM'; }), '#1E7B4F', function (ln, p) { btnP(ln, 'Desfazer', '#888', pag(p.pid, '')); });
-      lista('Dizem que pagaram (confirmar)', pess.filter(function (p) { return p.status === 'AGUARDANDO'; }), '#C98A12', function (ln, p) { btnP(ln, 'Confirmar', '#2E7D32', pag(p.pid, 'SIM')); });
-      lista('Pediram e faltam pagar', pess.filter(function (p) { return !p.status; }), '#B42318', function (ln, p) { btnP(ln, 'Marcar pago', '#2E7D32', pag(p.pid, 'SIM')); });
-      lista('Ainda não pediram', d.faltamPedir || [], '#6B7794', null);
-      var ad = btnIco('mais', 'Adicionar ou ajustar pessoa', 'cb ful', 'background:#0B1F4B;margin-top:14px;width:100%'); out.appendChild(ad);
-      ad.onclick = function () {
-        var sh = janela('Adicionar ou ajustar pessoa'), msg = el('div', { cls: 'msg' }), sel = el('select', { cls: 'fi' }), nm = el('input', { cls: 'fi', placeholder: 'Nome (se não estiver na lista)' }), gr = null, area = el('div');
-        var op0 = el('option', { txt: '— escolher da lista ou digitar abaixo —' }); op0.value = ''; sel.appendChild(op0);
-        (d.faltamPedir || []).concat(pess.map(function (p) { return { pid: p.pid, nome: p.nome + ' (já pediu)', linhas: p.linhas }; })).forEach(function (p) { var o = el('option', { txt: p.nome }); o.value = p.pid; if (p.linhas) o.setAttribute('data-l', JSON.stringify(p.linhas)); sel.appendChild(o); });
-        function monta() { var o = sel.options[sel.selectedIndex], l = []; try { l = JSON.parse(o.getAttribute('data-l') || '[]'); } catch (e) { } area.textContent = ''; gr = gradeTam(ev, l); area.appendChild(gr.el); }
-        sel.onchange = monta; sh.appendChild(el('label', { cls: 'fl', txt: 'Pessoa' })); sh.appendChild(sel); sh.appendChild(nm); sh.appendChild(area); monta(); sh.appendChild(msg);
-        var sv = btnIco('check', 'Salvar', 'prim big'); sh.appendChild(sv); sh.appendChild(el('div', { cls: 'muted', txt: 'Sem nenhuma escolha, o pedido da pessoa é removido.' }));
-        sv.onclick = function () { var pid = sel.value, nome = nm.value.trim(); if (!pid && !nome) { alerta(msg, 'Escolha alguém na lista ou digite um nome.', nm); return; } if (pid) nome = sel.options[sel.selectedIndex].textContent.replace(' (já pediu)', ''); sv.disabled = true; api('eventoorgadd', { id: id, pid: pid, nome: nome, linhas: gr.get() }).then(function (x) { if (!x.ok) { sv.disabled = false; alerta(msg, x.msg); return; } voltaCamada(); toast('Salvo'); recarrega(); }).catch(function (e) { sv.disabled = false; alerta(msg, erroTxt(e)); }); };
-      };
-    }
-    // ---- respostas Sim / Nao
-    if (!comItens || ev.tipo === 'PASSEIO' || ev.tipo === 'CONFIRMA') {
-      lista('Vão participar', d.respLista.sim, '#1E7B4F', ev.sorteado ? null : function (ln, p) { btnP(ln, 'Remover', '#B42318', bloq(p.pid, 'add')); }, false);
-      lista('Disseram que não', d.respLista.nao, '#6B7794', null, false);
-      lista('Ainda sem resposta', d.semResposta || [], '#C98A12', null, false);
-    }
-    // ---- sorteio (amigo secreto)
-    if (ev.tipo === 'AMIGO') {
-      out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:18px', txt: 'Sorteio' }));
-      out.appendChild(el('div', { cls: 'muted', txt: ev.sorteado ? 'Sorteio feito em ' + ev.sorteado + '. Cada pessoa vê só quem tirou; você não vê os pares.' : 'Quando fechar as confirmações, faça o sorteio. Mínimo de 3 pessoas. Ninguém tira a si mesmo.' }));
-      var bsr = btnIco('mais', ev.sorteado ? 'Refazer sorteio…' : 'Sortear agora', 'cb ful', 'background:#6A1B9A;width:100%;margin-top:6px'); out.appendChild(bsr);
-      bsr.onclick = function () {
-        var sh = janela('Sorteio do amigo secreto'), go = btnIco('check', 'Sortear', 'prim big'), cf = el('input', { cls: 'fi', placeholder: 'Digite SORTEAR' });
-        sh.appendChild(el('div', { cls: 'muted', txt: (d.respLista.sim.length) + ' confirmado(s). Depois do sorteio, ninguém mais pode mudar a resposta.' }));
-        if (ev.sorteado) { sh.appendChild(el('div', { cls: 'cq-st erro', txt: 'Isso refaz tudo: os pares antigos serão apagados.' })); sh.appendChild(cf); }
-        sh.appendChild(go); go.onclick = function () { go.disabled = true; api('eventosorteio', { id: id, confirma: cf.value }).then(function (x) { if (!x.ok) { go.disabled = false; toast(x.msg); return; } voltaCamada(); toast('Sorteio feito para ' + x.total + ' pessoas'); recarrega(); }).catch(function (e) { go.disabled = false; toast(erroTxt(e)); }); };
-      };
-    }
-    // ---- equipe de apoio
-    var lim = alunoCria ? 4 : 6, ap = d.apoio || [];
-    out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:18px', txt: 'Equipe de apoio (' + ap.length + ' de ' + lim + ')' }));
-    if (!ap.length) out.appendChild(el('div', { cls: 'muted', txt: 'Quem ajuda a organizar. Apoio vê o painel e pode lançar pedidos.' }));
-    ap.forEach(function (a) { var ln = el('div', { cls: 'evp1' }, [el('span', { cls: 'tx' }, [el('b', { txt: a.nome })])]); btnP(ln, 'Tirar', '#888', function () { return api('eventoapoio', { id: id, pid: a.pid, acao: 'del' }); }); out.appendChild(ln); });
-    if (ap.length < lim && d.evento.criadorNome !== undefined) {
-      var ba = btnIco('mais', 'Adicionar apoio', 'cb ful', 'background:#0B1F4B;width:100%;margin-top:6px'); out.appendChild(ba);
-      ba.onclick = function () {
-        var sh = janela('Equipe de apoio'), sel = el('select', { cls: 'fi' }), go = btnIco('check', 'Adicionar', 'prim big'), o0 = el('option', { txt: '— escolha —' }); o0.value = ''; sel.appendChild(o0);
-        tudo().forEach(function (p) { var o = el('option', { txt: p.nome }); o.value = p.pid; sel.appendChild(o); }); sh.appendChild(sel); sh.appendChild(go);
-        go.onclick = function () { if (!sel.value) return; go.disabled = true; api('eventoapoio', { id: id, pid: sel.value, nome: sel.options[sel.selectedIndex].textContent, acao: 'add' }).then(function (x) { if (!x.ok) { go.disabled = false; toast(x.msg); return; } voltaCamada(); toast('Apoio adicionado'); recarrega(); }).catch(function (e) { go.disabled = false; toast(erroTxt(e)); }); };
-      };
-    }
-    // ---- relatorios
-    out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:18px', txt: 'Relatórios' }));
-    var rb = el('div', { cls: 'acoes tb' });
-    function sit(s) { return s === 'SIM' ? 'Pago' : (s === 'AGUARDANDO' ? 'Aguardando' : 'Pendente'); }
-    if (comItens) {
-      var b1 = btnIco('doc', 'Lista A–Z (PDF / Excel)', 'cb', 'background:#C62828');
-      b1.onclick = function () {
-        var rows = pess.map(function (p) { return [p.nome, descLinhas(ev, p.linhas), String(p.qtd), reais(p.total), sit(p.status)]; });
-        saidaDoc({ titulo: ev.nome, sub: 'Público: ' + ev.grupo + ' · Organizador: ' + ev.criadorNome + ' · gerado em ' + hoje, kpis: [['Itens', r.qtd], ['Pessoas', r.pessoas], ['Custo geral', reais(r.custo)], ['Recebido', reais(r.recebido)], ['Falta', reais(r.falta)]],
-          cols: ['Nome', 'Modelo / tamanho', 'Qtd', 'Valor', 'Situação'], w: [3.6, 4, 0.7, 1.5, 1.6], rows: rows,
-          xl: { sheets: [{ nome: 'Lista', cols: ['Código', 'Nome', 'Modelo / tamanho', 'Qtd', 'Valor (R$)', 'Situação'], rows: pess.map(function (p) { return [p.pid, p.nome, descLinhas(ev, p.linhas), p.qtd, p.total, sit(p.status)]; }), fmt: { 4: 2 } }] } }, 'Evento_' + ev.nome + '_lista');
-      }; rb.appendChild(b1);
-      if (ev.tipo === 'COMPRA') {
-        var b2 = btnIco('doc', 'Resumo por tamanho (PDF)', 'cb', 'background:#0B1F4B');
-        b2.onclick = function () {
-          var rows = r.itens.map(function (i) { return [i.nome].concat(r.tams.map(function (t) { return String(i.porTam[t] || 0); })).concat([String(i.total), reais(i.custo)]); });
-          rows.push(['TOTAL'].concat(r.tams.map(function (t) { return String(r.totTam[t] || 0); })).concat([String(r.qtd), reais(r.custo)]));
-          saidaDoc({ titulo: ev.nome + ' - resumo', sub: 'Público: ' + ev.grupo + ' · gerado em ' + hoje, kpis: [['Peças', r.qtd], ['Custo geral', reais(r.custo)], ['Recebido', reais(r.recebido)], ['Falta', reais(r.falta)], ['Pagaram', r.pagos], ['Faltam pagar', r.pendentes + r.aguard]],
-            cols: ['Modelo'].concat(r.tams).concat(['Total', 'Custo']), w: [3.4].concat(r.tams.map(function () { return 0.8; })).concat([1, 1.6]), rows: rows }, 'Evento_' + ev.nome + '_resumo');
-        }; rb.appendChild(b2);
-      }
-    } else {
-      var b5 = btnIco('doc', 'Lista de presença (PDF / Excel)', 'cb', 'background:#C62828');
-      b5.onclick = function () {
-        var linhas = d.respLista.sim.map(function (p) { return [p.nome, 'Vai']; }).concat(d.respLista.nao.map(function (p) { return [p.nome, 'Não vai']; }), (d.semResposta || []).map(function (p) { return [p.nome, 'Sem resposta']; }));
-        saidaDoc({ titulo: ev.nome, sub: 'Público: ' + ev.grupo + ' · Organizador: ' + ev.criadorNome + ' · gerado em ' + hoje, kpis: [['Vão', d.respLista.sim.length], ['Não vão', d.respLista.nao.length], ['Sem resposta', (d.semResposta || []).length]], cols: ['Nome', 'Resposta'], w: [5, 2], rows: linhas, xl: { sheets: [{ nome: 'Presença', cols: ['Nome', 'Resposta'], rows: linhas }] } }, 'Evento_' + ev.nome + '_presenca');
-      }; rb.appendChild(b5);
-    }
-    out.appendChild(rb);
-    var rb2 = el('div', { cls: 'acoes tb' });
-    var b3 = btnIco('share', 'Copiar resumo p/ WhatsApp', 'cb', 'background:#25A244');
-    b3.onclick = function () {
-      var t = '*' + ev.nome + '* (' + ev.grupo + ')\n' + (comItens ? r.itens.map(function (i) { return i.nome + ': ' + i.total + (ev.tipo === 'COMPRA' ? ' (' + r.tams.map(function (x) { return x + ' ' + (i.porTam[x] || 0); }).join(', ') + ')' : ''); }).join('\n') + '\nTotal: ' + r.qtd + ' · ' + reais(r.custo) + '\nPagaram: ' + r.pagos + ' · Faltam: ' + (r.pendentes + r.aguard) + ' · Recebido: ' + reais(r.recebido) : 'Vão: ' + d.respLista.sim.length + ' · Não vão: ' + d.respLista.nao.length + ' · Sem resposta: ' + (d.semResposta || []).length);
-      if (navigator.share) navigator.share({ text: t }).catch(function () { copiar(t, 'Resumo copiado'); }); else copiar(t, 'Resumo copiado');
-    }; rb2.appendChild(b3);
-    if (comItens) { var b4 = btnIco('share', 'Cobrar quem não pagou', 'cb', 'background:#1E88E5'); b4.onclick = function () { b4.disabled = true; api('eventocobrar', { id: id }).then(function (x) { b4.disabled = false; if (!x.ok) { toast(x.msg); return; } if (!x.devedores.length) { toast('Ninguém está devendo'); return; } var t = '*' + ev.nome + '* - cobrança (' + x.devedores.length + ' pendente(s)):\n' + x.devedores.map(function (p, i) { return (i + 1) + '. ' + p.nome + ' - ' + reais(p.total) + (p.status === 'AGUARDANDO' ? ' (diz que pagou)' : ''); }).join('\n') + (ev.pixChave ? '\nPix: ' + ev.pixChave : ''); if (navigator.share) navigator.share({ text: t }).catch(function () { copiar(t, 'Cobrança copiada'); }); else copiar(t, 'Cobrança copiada'); toast('Cobrança registrada: cada devedor vê o aviso no app'); }).catch(function (e) { b4.disabled = false; toast(erroTxt(e)); }); }; rb2.appendChild(b4); }
-    out.appendChild(rb2);
-    // ---- gerenciar: ciclo, prazo, editar
-    out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:18px', txt: 'Gerenciar evento' }));
-    if (ev.status !== 'PENDENTE' && ev.status !== 'RECUSADO') {
-      out.appendChild(el('div', { cls: 'muted', txt: 'Etapa do evento (toque para mudar):' }));
-      var cw = el('div', { cls: 'chips' }); ['ABERTO', 'FECHADO', 'PRODUCAO', 'CHEGOU', 'ENCERRADO'].forEach(function (st) { var b = el('button', { cls: 'chp tm' + (ev.status === st ? ' on' : ''), txt: EV_ST[st][0] }); if (ev.status !== st) b.onclick = function () { if (st === 'ENCERRADO') { pedeSenha('Encerrar evento', 'Encerrar fecha o evento de vez. Digite a sua senha para confirmar (evita encerrar sem querer).', 'Encerrar evento', function (pin) { return api('eventostatus', { id: id, status: 'ENCERRADO', senha: pin }).then(function (x) { if (x.ok !== false) { toast('Evento encerrado'); recarrega(); } return x; }); }); return; } api('eventostatus', { id: id, status: st }).then(function (x) { if (x.ok === false) { toast(x.msg); return; } toast('Etapa: ' + EV_ST[st][0]); recarrega(); }); }; cw.appendChild(b); }); out.appendChild(cw);
-    }
-    var gb = el('div', { cls: 'acoes tb' });
-    var bp = btnIco('mudo', 'Prorrogar prazo', 'cb', 'background:#EF6C00'); bp.onclick = function () {
-      var sh = janela('Prorrogar prazo'), dt = el('input', { cls: 'fi', type: 'date' }), go = btnIco('check', 'Salvar novo prazo', 'prim big'), mt = el('div', { cls: 'msg' }); dt.value = isoDate(ev.prazo) || hojeIso();
-      sh.appendChild(el('div', { cls: 'muted', txt: 'Prazo atual: ' + (ev.prazo || 'sem prazo') + '. Se os pedidos estavam fechados, voltam a abrir.' })); sh.appendChild(dt); sh.appendChild(mt); sh.appendChild(go);
-      go.onclick = function () { go.disabled = true; api('eventoprazo', { id: id, prazo: brDate(dt.value) }).then(function (x) { if (!x.ok) { go.disabled = false; alerta(mt, x.msg); return; } voltaCamada(); toast('Prazo: ' + x.prazo); recarrega(); }).catch(function (e) { go.disabled = false; alerta(mt, erroTxt(e)); }); };
-    }; if (d.trabalho && !d.trabalho.podeProrrogar) out.appendChild(el('div', { cls: 'muted', txt: 'O prazo do trabalho só é ampliado pelo professor do componente (até +' + d.trabalho.dias + ' dias).' })); else gb.appendChild(bp);
-    var be = btnIco('doc', 'Editar dados e valores', 'cb', 'background:#0B1F4B'); be.onclick = function () { api('eventolista').then(function (l) { formEvento(ev, l, recarrega); }); }; gb.appendChild(be); out.appendChild(gb);
-    if ((d.bloqueados || []).length) { out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: 'Fora deste evento (' + d.bloqueados.length + ')' })); var nomes = {}; tudo().forEach(function (p) { nomes[p.pid] = p.nome; }); d.bloqueados.forEach(function (pid) { var ln = el('div', { cls: 'evp1' }, [el('span', { cls: 'tx' }, [el('b', { txt: nomes[pid] || pid })])]); btnP(ln, 'Liberar', '#2E7D32', bloq(pid, 'del')); out.appendChild(ln); }); }
-    var zr = el('div', { cls: 'acoes tb' }); var bl = btnIco('faltas', 'Limpar pedidos…', 'cb', 'background:#B42318'); zr.appendChild(bl);
-    bl.onclick = function () { confirmaApagar(ev, id, false, recarrega); };
-    var bx = btnIco('faltas', 'Excluir evento…', 'cb', 'background:#7f1d1d'); zr.appendChild(bx); out.appendChild(zr);
-    bx.onclick = function () { confirmaApagar(ev, id, true, function () { telaEventos(); }); };
-  }
-  // ---- LIDER E VICE-LIDER DE TURMA (v18) ----
-  function telaLideres() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Líderes de turma'));
-    var pane = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Líder e Vice-líder de turma' })]), out = el('div', { cls: 'muted', txt: 'Carregando…' }); pane.appendChild(out); $app.appendChild(pane);
-    function carrega() { telaLideres(); }
-    api('liderlista').then(function (d) {
-      out.textContent = ''; out.className = '';
-      var com = d.turmas.filter(function (t) { return t.lider; }).length, vc = d.turmas.filter(function (t) { return t.vice; }).length;
-      out.appendChild(el('div', { cls: 'muted', txt: 'Líder e Vice têm o mesmo poder. Cada turma pode ter 1 Líder e 1 Vice. Se o aluno sair da turma ou da escola, o cargo deixa de valer e aparece aqui como pendência.' }));
-      out.appendChild(el('div', { cls: 'kpis6' }, [['Turmas', d.turmas.length], ['Com líder', com], ['Com vice', vc], ['Sem líder', d.turmas.length - com]].map(function (k) { return el('div', { cls: 'kp' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
-      if (d.pendencias.length) { var pb = el('div', { cls: 'evbn warn' }, [el('b', { txt: 'Atenção: aluno que saiu da turma' })]); d.pendencias.forEach(function (p) { pb.appendChild(el('div', { txt: p.nome + ' · ' + p.turma + ' · ' + (p.funcao === 'LIDER' ? 'Líder' : 'Vice-líder') + ' → exclua o cargo' })); }); out.appendChild(pb); }
-      var rel = btnIco('doc', 'Relação geral (PDF / Excel)', 'prim big'); rel.onclick = function () { relacaoLideres(d); }; out.appendChild(rel);
-      d.turmas.forEach(function (t) {
-        var card = el('div', { cls: 'card ldr' }, [el('h3', { txt: 'Turma ' + t.turma })]);
-        [['LIDER', 'Líder', t.lider], ['VICE', 'Vice-líder', t.vice]].forEach(function (f) {
-          var x = f[2], ln = el('div', { cls: 'ldr-l' }), tx = el('span', { cls: 'tx' }, [el('small', { txt: f[1] }), el('b', { txt: x ? x.nome : '— vago —', style: x ? '' : 'color:#8A94AD' }), x ? el('small', { txt: 'desde ' + (x.desde || '').slice(0, 10) + (x.por ? ' · por ' + x.por : '') + (x.ok ? '' : ' · SAIU DA TURMA') }) : null]);
-          var bi = el('button', { cls: 'mini', style: 'background:' + (x ? '#B8C0D4' : '#2E7D32'), txt: 'Incluir' }), be = el('button', { cls: 'mini', style: 'background:' + (x ? '#B42318' : '#B8C0D4'), txt: 'Excluir' });
-          bi.onclick = function () { if (x) { toast('Já existe ' + f[1] + '. Exclua primeiro.'); return; } escolher(t, f); }; be.onclick = function () { if (!x) { toast('Não há ' + f[1] + ' nesta turma.'); return; } confirma(t, f, x); };
-          ln.appendChild(tx); ln.appendChild(bi); ln.appendChild(be); card.appendChild(ln);
-        }); out.appendChild(card);
-      });
-    }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
-    function escolher(t, f) {
-      var sh = janela('Incluir ' + f[1] + ' · ' + t.turma), q = el('input', { cls: 'fi', placeholder: 'Buscar o aluno pelo nome' }), lst = el('div', { cls: 'cq-sel' }), msg = el('div', { cls: 'msg' });
-      var usados = {}; if (t.lider) usados[t.lider.mat] = 1; if (t.vice) usados[t.vice.mat] = 1;
-      function pinta() { lst.textContent = ''; var n = q.value.trim().toLowerCase(); t.alunos.filter(function (a) { return !n || a.nome.toLowerCase().indexOf(n) >= 0; }).forEach(function (a) { var b = el('button', { cls: 'lin sel1', style: 'width:100%;text-align:left' }, [el('span', { cls: 'nm' }, [el('b', { txt: a.nome }), el('small', { txt: 'Matrícula ' + a.mat + (usados[a.mat] ? ' · já é Líder/Vice' : '') })])]); b.onclick = function () { if (usados[a.mat]) { alerta(msg, 'Esse aluno já tem cargo nesta turma.'); return; } b.disabled = true; api('lidersalvar', { turma: t.turma, funcao: f[0], acao: 'incluir', mat: a.mat }).then(function (r) { if (!r.ok) { b.disabled = false; alerta(msg, r.msg); return; } voltaCamada(); toast(f[1] + ' incluído: ' + a.nome); carrega(); }).catch(function (e) { b.disabled = false; alerta(msg, erroTxt(e)); }); }; lst.appendChild(b); }); }
-      q.oninput = pinta; sh.appendChild(q); sh.appendChild(msg); sh.appendChild(lst); pinta();
-    }
-    function confirma(t, f, x) {
-      var sh = janela('Excluir ' + f[1]), go = btnIco('faltas', 'Excluir ' + f[1], 'prim big', 'background:#B42318');
-      sh.appendChild(el('div', { cls: 'muted', txt: x.nome + ' deixará de ser ' + f[1] + ' da turma ' + t.turma + '. O histórico fica registrado.' })); sh.appendChild(go);
-      go.onclick = function () { go.disabled = true; api('lidersalvar', { turma: t.turma, funcao: f[0], acao: 'excluir' }).then(function (r) { if (!r.ok) { go.disabled = false; toast(r.msg); return; } voltaCamada(); toast('Cargo excluído'); carrega(); }).catch(function (e) { go.disabled = false; toast(erroTxt(e)); }); };
-    }
-  }
-  function relacaoLideres(d) {
-    var hoje = new Date().toLocaleDateString('pt-BR'), rows = d.turmas.map(function (t) { return [t.turma, t.lider ? t.lider.nome : '—', t.lider ? t.lider.mat : '', t.vice ? t.vice.nome : '—', t.vice ? t.vice.mat : '']; });
-    var det = []; d.turmas.forEach(function (t) { [['Líder', t.lider], ['Vice-líder', t.vice]].forEach(function (f) { if (f[1]) det.push([t.turma, f[0], f[1].mat, f[1].nome, (f[1].desde || '').slice(0, 10), f[1].por || '', f[1].ok ? 'Ativo' : 'Saiu da turma']); }); });
-    saidaDoc({ ano: anoAtual(), titulo: 'Líderes e vice-líderes de turma ' + anoAtual(), sub: 'Relação geral · gerada em ' + hoje, kpis: [['Turmas', d.turmas.length], ['Com líder', d.turmas.filter(function (t) { return t.lider; }).length], ['Com vice', d.turmas.filter(function (t) { return t.vice; }).length], ['Sem líder', d.turmas.filter(function (t) { return !t.lider; }).length]],
-      cols: ['Turma', 'Líder', 'Matrícula', 'Vice-líder', 'Matrícula'], w: [1.5, 4, 1.3, 4, 1.3], rows: rows, nota: 'Líder e vice-líder têm a mesma hierarquia de poder. Cargos são designados pela gestão ou pelo professor.',
-      xl: { sheets: [{ nome: 'Relação geral', cols: ['Turma', 'Líder', 'Matrícula do líder', 'Vice-líder', 'Matrícula do vice'], rows: rows }, { nome: 'Detalhe', cols: ['Turma', 'Função', 'Matrícula', 'Nome do aluno', 'Desde', 'Designado por', 'Situação'], rows: det }] } }, 'Lideres_de_turma_' + anoAtual());
-  }
-  function confirmaApagar(ev, id, tudo, depois) {
-    var pal = tudo ? 'EXCLUIR' : 'APAGAR', sh = janela(tudo ? 'Excluir evento' : 'Limpar pedidos'), msg = el('div', { cls: 'msg' });
-    sh.appendChild(el('div', { cls: 'cq-st erro', txt: tudo ? 'Isso exclui o evento “' + ev.nome + '” e todos os pedidos. Não dá para desfazer.' : 'Isso apaga TODOS os pedidos e pagamentos de “' + ev.nome + '”. O evento continua, vazio. Não dá para desfazer.' }));
-    sh.appendChild(el('div', { cls: 'muted', txt: 'Para confirmar, digite ' + pal + ':' })); var i = el('input', { cls: 'fi', autocapitalize: 'characters' }); sh.appendChild(i); sh.appendChild(msg);
-    var b = btnIco('faltas', tudo ? 'Excluir definitivamente' : 'Limpar agora', 'prim big', 'background:#B42318'); sh.appendChild(b);
-    b.onclick = function () { if (i.value.trim().toUpperCase() !== pal) { alerta(msg, 'Digite ' + pal + ' para confirmar.', i); return; } b.disabled = true; api('eventolimpar', { id: id, tudo: tudo, confirma: i.value }).then(function (r) { if (!r.ok) { b.disabled = false; alerta(msg, r.msg); return; } voltaCamada(); toast(tudo ? 'Evento excluído' : r.apagados + ' linha(s) apagada(s)'); depois(); }).catch(function (e) { b.disabled = false; alerta(msg, erroTxt(e)); }); };
-  }
-
-  function iniciar() {
-    var pp = (S.papel || 'PROF').toUpperCase();
-    if (S.perfil === 'prof' && pp === 'PORTARIA') { var P = [['es', '📟 Estação', function () { telaEstacao('P'); }], ['mn', '✍ Manual', telaPortaria], ['fd', '📅 Sáb/Dom', telaFds], ['hj', '📊 Hoje', telaHoje], ['av', '📢 Avisos', telaAvisos]]; P[0][2](); abas(P, 'es'); }
-    else if (S.perfil === 'prof' && pp === 'CANTINA') { var C = [['es', '📟 Estação', function () { telaEstacao('C'); }], ['ls', '📋 Lista', telaListaCantina], ['pd', '🍴 Pedidos', telaPedidos], ['hj', '📊 Hoje', telaHoje], ['ca', 'Cardápio', telaCardapio], ['pq', '📋 Pesquisas', function () { telaPesquisas(null); }], ['av', '📢 Avisos', telaAvisos]]; C[0][2](); abas(C, 'es'); }
-    else if (S.perfil === 'prof' && pp === 'ADMIN') { var M = [['gs', '⚙ Gestão', telaGestao], ['pd', '🍴 Pedidos', telaPedidos], ['hj', '📊 Hoje', telaHoje], ['ca', '🍽 Cardápio', telaCardapio], ['av', '📢 Avisos', telaAvisos]]; M[0][2](); abas(M, 'gs'); }
-    else if (S.perfil === 'prof' && pp === 'DIRECAO') { var D = [['hj', '📊 Hoje', telaHoje], ['dr', '📘 Diário', telaDiario], ['es', '📟 Estação', function () { telaEstacao('D'); }], ['en', '✍ Manual', telaPortaria], ['fd', '📅 Sáb/Dom', telaFds], ['rf', '🍽 Refeição', telaRefeicao], ['pd', '🍴 Pedidos', telaPedidos], ['gs', '⚙ Gestão', telaGestao], ['av', '📢 Avisos', telaAvisos]]; D[0][2](); abas(D, 'hj'); }
-    else if (S.perfil === 'prof') { var L = [['dr', '📘 Diário', telaDiario], ['pd', '🍴 Minha refeição', telaPedidoRef], ['ca', '🍽 Cardápio', telaCardapio], ['av', '📢 Avisos', telaAvisos]]; L[0][2](); abas(L, 'dr'); }
-    else { var A = [['dr', '📘 Diário', telaDiarioAluno], ['rg', '📲 Registrar', telaRegistrar], ['qr', '▣ Meu QR', telaQR], ['ca', '🍽 Cardápio', telaCardapio]]; A[0][2](); abas(A, 'dr'); }
-    sincronizarFila(); badgeAvisos();
-  }
-  function topo(sub) {
-    var bs = el('button', { cls: 'sec', txt: 'Sair' }); bs.onclick = function () { sair(); };
-    var bp = el('button', { cls: 'sec', style: 'margin-right:6px', txt: '🔑 Trocar PIN' }); bp.onclick = function () { telaTrocarPin(); };
-    var kids = [el('div', { cls: 'top' }, [el('div', {}, [el('h1', { txt: S.nome }), el('div', { cls: 'muted', txt: sub || '' })]), el('div', {}, [bp, bs])])];
-    if (!S.trocado && !sessionStorage.getItem('aviso')) {
-      var av = el('div', { cls: 'msg', style: 'margin-top:10px;background:#FFF8DC;border:1px solid #F5C518;border-radius:8px;padding:8px;color:#0B1F4B', txt: 'Dica: troque o PIN da etiqueta por um mais fácil de lembrar. Toque em "Trocar PIN".' });
-      kids.push(av); sessionStorage.setItem('aviso', '1');
-    }
-    return el('div', { cls: 'card' }, kids);
-  }
-
-  // ---------- avisos e comunicados (v8) ----------
-  function avKey() { return 'av_vistos_' + (S.perfil || '') + '_' + (S.nome || ''); }
-  function avVisto() { try { return Number(localStorage.getItem(avKey())) || 0; } catch (e) { return 0; } }
-  function avMarca(ts) { try { localStorage.setItem(avKey(), String(ts)); } catch (e) { } }
-  function badgeAvisos() {
-    api('avisos').then(function (d) {
-      var v = avVisto(), n = d.itens.filter(function (a) { return a.ts > v; }).length;
-      var bs = document.querySelectorAll('.tabs button');
-      for (var i = 0; i < bs.length; i++) { var al = S.perfil === 'aluno'; if (bs[i].textContent.indexOf(al ? 'Diário' : 'Avisos') >= 0) bs[i].textContent = (al ? '📘 Diário' : '📢 Avisos') + (n ? ' (' + n + ')' : ''); }
-    }).catch(function () { });
-  }
-  function telaAvisos() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Avisos e comunicados'));
-    var box = el('div', { txt: 'Carregando…' }); $app.appendChild(box);
-    function form(publicos) {
-      var ti = el('input', { maxlength: '80', placeholder: 'Ex.: Reunião de pais na sexta' }), tx = el('textarea', { rows: '4', maxlength: '600', placeholder: 'Escreva o aviso (até 600 letras)' }), pb = el('select'), ex = el('input', { type: 'date' }), fx = el('input', { type: 'checkbox', id: 'avfx' }), ms = el('div', { cls: 'msg' }), go = el('button', { style: 'margin-top:10px;width:100%', txt: 'Publicar aviso' });
-      Object.keys(publicos).forEach(function (k) { pb.appendChild(el('option', { value: k, txt: publicos[k] })); });
-      go.onclick = function () {
-        ms.style.color = ''; ms.textContent = ''; var f = ''; if (ex.value) { var p = ex.value.split('-'); f = p[2] + '/' + p[1] + '/' + p[0]; } go.disabled = true;
-        api('avisocriar', { titulo: ti.value, texto: tx.value, publico: pb.value, expira: f, fixado: fx.checked }).then(function (r) { go.disabled = false; if (!r.ok) { ms.textContent = r.msg; return; } telaAvisos(); })
-          .catch(function (e) { go.disabled = false; ms.textContent = offline(e) ? 'Sem internet.' : 'Não foi possível publicar.'; });
-      };
-      return el('div', { cls: 'card' }, [el('h2', { txt: 'Novo aviso' }), el('label', { txt: 'Título' }), ti, el('label', { txt: 'Texto' }), tx, el('label', { txt: 'Para quem' }), pb, el('label', { txt: 'Válido até (opcional)' }), ex, el('div', { style: 'display:flex;align-items:center;gap:8px;margin-top:12px' }, [(fx.style.width = 'auto', fx), el('span', { txt: 'Fixar no topo' })]), go, ms]);
-    }
-    api('avisos').then(function (d) {
-      box.textContent = ''; var visto = avVisto(), maior = visto;
-      if (d.pode) box.appendChild(form(d.publicos));
-      if (!d.itens.length) box.appendChild(el('div', { cls: 'card muted', txt: 'Nenhum aviso no momento.' }));
-      d.itens.forEach(function (a) {
-        if (a.ts > maior) maior = a.ts;
-        var k = [el('b', { txt: (a.fixado ? '📌 ' : '') + a.titulo + (a.ts > visto ? '  • novo' : '') }), el('div', { style: 'white-space:pre-wrap;margin:6px 0', txt: a.texto }),
-          el('div', { cls: 'muted', txt: a.data + ' · ' + a.autor + (d.pode ? ' · para: ' + d.publicos[a.publico] : '') + (a.expira ? ' · até ' + a.expira : '') + (a.expirado ? ' (expirado)' : '') })];
-        if (d.pode) { var ex = el('button', { cls: 'sec', style: 'margin-top:8px', txt: 'Excluir' }); ex.onclick = function () { if (confirm('Excluir este aviso?')) api('avisoexcluir', { id: a.id }).then(function () { telaAvisos(); }); }; k.push(ex); }
-        box.appendChild(el('div', { cls: 'card' }, k));
-      });
-      avMarca(maior);
-      var bs = document.querySelectorAll('.tabs button'); for (var i = 0; i < bs.length; i++) { var al2 = S.perfil === 'aluno'; if (bs[i].textContent.indexOf(al2 ? 'Diário' : 'Avisos') >= 0) bs[i].textContent = al2 ? '📘 Diário' : '📢 Avisos'; }
-    }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
-  }
-  // ---------- trocar PIN (sem e-mail) ----------
-  function telaTrocarPin() {
-    limpaTimers(); var nav = document.querySelector('.tabs'); if (nav) nav.style.display = 'none';
-    var atual = el('input', { type: 'password', maxlength: '12', autocomplete: 'current-password' }), novo = el('input', { type: 'password', maxlength: '12', autocomplete: 'new-password' }), rep = el('input', { type: 'password', maxlength: '12', autocomplete: 'new-password' });
-    var mostrar = el('input', { type: 'checkbox', id: 'ver' }); mostrar.onchange = function () { [atual, novo, rep].forEach(function (i) { i.type = mostrar.checked ? 'text' : 'password'; }); };
-    var msg = el('div', { cls: 'msg' }), ok = el('button', { txt: 'Salvar novo PIN' }), cancel = el('button', { cls: 'sec', style: 'margin-top:8px;width:100%', txt: 'Cancelar' });
-    function volta() { if (nav) nav.style.display = ''; iniciar(); }
-    cancel.onclick = volta;
-    function aviso(t) { msg.style.color = ''; msg.textContent = t; msg.className = 'msg pinerr'; try { msg.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { } }
-    ok.onclick = function () {
-      msg.style.color = ''; msg.textContent = '';
-      if (novo.value.length < 4 || novo.value.length > 12) { aviso('O novo PIN deve ter de 4 a 12 caracteres.'); return; }
-      if (!/^[\x21-\x7E]+$/.test(novo.value)) { aviso('Use letras sem acento, números e símbolos (@ # ! ...). Sem espaços e sem acentos.'); return; }
-      if (/^\d+$/.test(novo.value) && novo.value.length > 6) { aviso('PIN só de números: no máximo 6 dígitos. Com letras e números pode ter até 12.'); return; }
-      if (novo.value !== rep.value) { aviso('Os dois campos do novo PIN não são iguais.'); return; }
-      ok.disabled = true;
-      api('trocarpin', { atual: atual.value, novo: novo.value }).then(function (r) {
-        ok.disabled = false;
-        if (!r.ok) { aviso(r.msg); return; }
-        S.trocado = true; sessionStorage.setItem('pt', '1'); msg.style.color = '#1B7F3B'; msg.textContent = 'PIN alterado! Use o novo PIN no próximo acesso.'; ok.style.display = 'none'; cancel.textContent = 'Voltar';
-      }).catch(function (e) { ok.disabled = false; msg.textContent = offline(e) ? 'Sem internet.' : 'Não foi possível salvar: ' + (e && e.message ? e.message : 'erro do servidor') + '. Se persistir, avise o professor Lauenberg.'; });
-    };
-    $app.textContent = '';
-    $app.appendChild(el('div', { cls: 'card' }, [el('h1', { txt: 'Trocar PIN' }), el('div', { cls: 'muted', txt: 'Escolha algo fácil para você lembrar: só números (4 a 6 dígitos) ou letras, números e símbolos como @ # ! (4 a 12 caracteres, sem acento nem espaço). Evite datas óbvias, 1234 e sua matrícula.' }),
-      el('label', { txt: 'PIN atual (o da etiqueta ou o último que você usou)' }), atual, el('label', { txt: 'Novo PIN' }), novo, el('label', { txt: 'Repita o novo PIN' }), rep,
-      el('label', { style: 'display:flex;gap:8px;align-items:center;margin-top:8px' }, [mostrar, el('span', { txt: 'Mostrar o que estou digitando' })]), msg, el('div', { style: 'margin-top:10px' }, [ok]), cancel,
-      el('div', { cls: 'muted', style: 'margin-top:10px', txt: 'Esqueceu o PIN? Procure a coordenação: ela emite um novo.' })]));
-  }
-  function erroTxt(e) {
-    var m = e && e.message;
-    if (offline(e)) return 'Sem internet.';
-    if (m === 'ACAO_INVALIDA') { var u = String((window.CFG && window.CFG.API_URL) || ''), fim = u.replace(/\/exec.*$/, '').slice(-8); return 'O Apps Script que o app está chamando é antigo e não conhece esta função. O app usa o link terminado em …' + fim + '/exec. Confira se é o mesmo do seu "Código de implantação" (config.js no GitHub) e, em Implantar > Gerenciar implantações > lápis, escolha “Nova versão”.'; }
-    if (m === 'SESSAO_EXPIRADA') return 'Sessão expirada. Toque em Sair e entre de novo.';
-    return 'Não foi possível carregar.' + (m ? ' (' + m + ')' : '');
-  }
-  function erroBox(e) { return el('div', { cls: 'msg', txt: erroTxt(e) }); }
-  // ---- plano B: monta busca e ficha a partir do que o app ja le (filtros + boletim), sem depender de acao nova no Apps Script ----
-  var cacheF = null, cacheT = {};
-  function filtrosC() { if (!cacheF) cacheF = api('filtros').catch(function (e) { cacheF = null; throw e; }); return cacheF; }
-  function norm(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
-  function alunosViaBoletim() {
-    return filtrosC().then(function (d) {
-      var vistos = {}, ts = []; d.filtros.forEach(function (f) { if (!vistos[f.turma]) { vistos[f.turma] = 1; ts.push(f); } });
-      return Promise.all(ts.map(function (f) {
-        if (!cacheT[f.turma]) cacheT[f.turma] = api('boletim', { turma: f.turma, comp: f.comp, bim: f.bim }).then(function (b) { return b.linhas.map(function (l) { return { mat: l.mat, nome: l.nome, turma: f.turma }; }); }).catch(function () { delete cacheT[f.turma]; return []; });
-        return cacheT[f.turma];
-      })).then(function (a) { return [].concat.apply([], a); });
-    });
-  }
-  function buscaViaBoletim(q) {
-    var n = norm(q); return alunosViaBoletim().then(function (all) { return { itens: all.filter(function (a) { return norm(a.nome).indexOf(n) >= 0; }).slice(0, 10) }; });
-  }
-  function fichaViaBoletim(mat, turma, nome) {
-    return filtrosC().then(function (d) {
-      var F = d.filtros.filter(function (f) { return f.turma === turma; });
-      return Promise.all(F.map(function (f) {
-        return api('boletim', { turma: f.turma, comp: f.comp, bim: f.bim }).then(function (b) {
-          var me = null, s = 0, n = 0; b.linhas.forEach(function (l) { var m = num(l.media); if (m !== null) { s += m; n++; } if (l.mat === mat) me = l; });
-          return me ? { turma: f.turma, comp: f.comp, bim: f.bim, av1: me.av1, rp1: me.rp1, av2: me.av2, media: me.media, sit: me.sit, pend: me.pend, turmaMedia: n ? Math.round(s / n * 10) / 10 : '', _nome: me.nome } : null;
-        }).catch(function () { return null; });
-      }));
-    }).then(function (L) {
-      L = L.filter(Boolean).sort(function (a, b) { return (Number(a.bim) - Number(b.bim)) || a.comp.localeCompare(b.comp); });
-      if (!L.length) return { ok: false, msg: 'Aluno não encontrado nas notas publicadas.' };
-      return { ok: true, mat: mat, nome: nome || L[0]._nome, turma: turma, linhas: L, atualizado: '', faltas: null };
-    });
-  }
-
-  // ---------- aluno: notas ----------
-  function telaNotas() {
-    $app.textContent = ''; $app.appendChild(el('div', { cls: 'card', txt: 'Carregando…' }));
-    api('aluno').then(function (d) {
-      $app.textContent = ''; $app.appendChild(topo('Matrícula ' + d.matricula + ' · ' + d.turma));
-      if (d.frase) $app.appendChild(el('div', { cls: 'card', style: 'border-left:4px solid #F5C518' }, [el('div', { cls: 'muted', txt: 'Personagem' }), el('div', { style: 'font-style:italic;color:#0B1F4B;margin-top:4px', txt: d.frase })]));
-      if (!d.linhas.length) $app.appendChild(el('div', { cls: 'card', txt: 'Ainda não há notas publicadas para você.' }));
-      var bims = {}; d.linhas.forEach(function (l) { (bims[l.bim] = bims[l.bim] || []).push(l); });
-      Object.keys(bims).sort().forEach(function (b) {
-        var t = el('table', {}, [el('tr', {}, [el('th', { cls: 'l', txt: 'Componente' }), el('th', { txt: 'AV1' }), el('th', { txt: 'RP1' }), el('th', { txt: 'AV2' }), el('th', { txt: 'Média' }), el('th', { txt: 'Situação' })])]);
-        bims[b].forEach(function (l) {
-          var s = l.media === '' ? 'EM ANDAMENTO' : l.sit;
-          t.appendChild(el('tr', {}, [el('td', { cls: 'l', txt: l.comp }), el('td', { txt: fmt(l.av1) }), el('td', { txt: fmt(l.rp1) }), el('td', { txt: fmt(l.av2) }), el('td', { cls: sitCls(s), txt: fmt(l.media) }), el('td', {}, [el('span', { cls: 'chip ' + sitCls(s), txt: s })])]));
-          if (l.pend) t.appendChild(el('tr', {}, [el('td', { cls: 'l muted', colspan: '6', txt: '↳ ' + l.pend + ' (ainda não lançada)' })]));
-        });
-        $app.appendChild(el('div', { cls: 'card' }, [el('h2', { txt: b + 'º bimestre' }), t]));
-      });
-      if (d.linhas.length) {
-        var bp = el('button', { style: 'width:100%;margin-bottom:10px;background:#C62828', txt: '📄 Minha ficha · PDF / JPG' });
-        bp.onclick = function () { saidaDoc(fichaDoc(Object.assign({}, d, { mat: d.matricula, nome: d.nome || S.nome }), false), 'Ficha_' + (d.nome || S.nome) + '_' + anoAtual()); };
-        $app.insertBefore(bp, $app.children[1] || null);
-      }
-      if (d.docs.length) { var c = el('div', { cls: 'card' }, [el('h2', { txt: 'Documentos' })]); d.docs.forEach(function (x) { c.appendChild(el('a', { cls: 'doc', href: x.url, target: '_blank', rel: 'noopener', txt: '📄 ' + x.titulo })); }); $app.appendChild(c); }
-      $app.appendChild(el('div', { cls: 'muted', txt: 'Dados atualizados em ' + (d.atualizado || '—') + '. Média ≥ 6,0 = aprovado.' }));
-    }).catch(function (e) { $app.textContent = ''; $app.appendChild(erroBox(e)); });
-  }
-
-
-  // ---------- boletim em PDF (v9): abre a janela de impressao; o usuario escolhe "Salvar como PDF" ----------
-  function esc(t) { return String(t === null || t === undefined ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  // Excel padrao dos resultados da prova: codigo (matricula), nome, turma, prova, acertos e nota por componente, nota final e % de acerto
-  function xlResultado(c, d) {
-    var cols = ['Código (matrícula)', 'Nome do aluno', 'Turma', 'Prova (tipo)', 'Período', 'Avaliação'], fmt = {}, bl = d.blocos;
-    bl.forEach(function (b) { cols.push((b.comp.slice(0, 22)) + ' - acertos'); cols.push(b.comp.slice(0, 22) + ' - nota (0 a ' + b.total + ')'); });
-    cols.push('Nota final'); cols.push('% de acerto'); fmt[cols.length - 2] = 2; fmt[cols.length - 1] = 3; bl.forEach(function (b, i) { fmt[6 + i * 2 + 1] = 2; });
-    var rows = d.itens.map(function (a) {
-      var r = [a.mat, a.nome, c.turma, TIPO_NOME[a.tipo] || a.tipo, c.bim + 'º período', AV_ROT[c.av] || c.av], soma = 0, n = 0, ac = 0, nq = 0;
-      bl.forEach(function (b) { var ace = a.acertos ? a.acertos[b.n] : null, nt = a.notas[b.n]; r.push(typeof ace === 'number' ? ace : null); r.push(typeof nt === 'number' ? nt : null); if (typeof nt === 'number') { soma += nt; n++; } if (typeof ace === 'number') { ac += ace; nq += b.nq || 0; } });
-      r.push(n ? Math.round(soma / n * 100) / 100 : null); r.push(nq ? Math.round(ac / nq * 1000) / 1000 : null); return r;
-    });
-    var out = [{ nome: 'Resultados', cols: cols, rows: rows, fmt: fmt }];
-    if (d.faltam && d.faltam.length) out.push({ nome: 'Ainda não lidos', cols: ['Código (matrícula)', 'Nome do aluno', 'Turma'], rows: d.faltam.map(function (a) { return [a.mat, a.nome, c.turma]; }) });
-    return { sheets: out };
-  }
-  function pdfBoletim(titulo, sub, cab, linhas, kpis, extra, nomeArq, semMedia, xl) {
-    var w = cab.map(function (c, i) { return i === 0 ? 3.2 : (i === cab.length - 1 ? 2.4 : 1); });
-    saidaDoc({ ano: anoAtual(), titulo: titulo, sub: sub, kpis: kpis, cols: cab, w: w, rows: linhas.map(function (r) { return r.map(function (c) { return (c && c.t !== undefined) ? { t: c.t, c: c.cls } : c; }); }), nota: (extra || '') + (semMedia ? '' : ' Média >= 6,0 = aprovado.'), xl: xl || null }, nomeArq);
-  }
-  function anoAtual() { return new Date().getFullYear(); }
-  function nomeSeguro(t) { return String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 70) || 'documento'; }
-  function baixar(blob, nome) {
-    var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; a.style.display = 'none'; document.body.appendChild(a); a.click();
-    setTimeout(function () { a.remove(); URL.revokeObjectURL(u); }, 5000);
-  }
-  function janela(titulo) {
-    var ov = el('div', { cls: 'ov' }), sh = el('div', { cls: 'sheet' }), fe = el('button', { cls: 'sec fechar', txt: '✕ Fechar' });
-    pushCamada(function () { ov.remove(); document.body.classList.remove('trava'); });
-    fe.onclick = voltaCamada;
-    sh.appendChild(el('div', { cls: 'sh-top' }, [el('b', { txt: titulo }), fe])); ov.appendChild(sh); document.body.appendChild(ov); document.body.classList.add('trava');
-    ov.onclick = function (e) { if (e.target === ov) fe.onclick(); };
-    return sh;
-  }
-  function botaoCor(txt, cor, fn) { var b = el('button', { cls: 'cb', style: 'background:' + cor, txt: txt }); b.onclick = fn; return b; }
-  // abre a janela de saida: pre-visualizacao + salvar PDF (vai direto para Downloads) + salvar JPG + compartilhar
-  function saidaDoc(doc, nomeArq) {
-    var base = nomeSeguro(nomeArq || doc.titulo), sh = janela(doc.titulo), corpo = el('div', { cls: 'muted', txt: 'Gerando o documento…' }); sh.appendChild(corpo);
-    if (!window.DocGen) { corpo.textContent = 'Falta o arquivo docs.js no GitHub. Envie docs.js, atualize o app (2 vezes) e tente de novo.'; return; }
-    Promise.all([DocGen.pdf(doc), DocGen.jpg(doc)]).then(function (r) {
-      var pdf = r[0], jpg = r[1], url = URL.createObjectURL(jpg); corpo.remove();
-      var msg = el('div', { cls: 'okmsg' });
-      sh.appendChild(el('div', { cls: 'prev' }, [el('img', { src: url, alt: 'Pré-visualização' })]));
-      var bar = el('div', { cls: 'acoes' });
-      bar.appendChild(botaoCor('⬇ Salvar PDF', '#C62828', function () { baixar(pdf, base + '.pdf'); msg.textContent = '✔ PDF salvo. Procure em Arquivos > Downloads (ou toque em Abrir PDF): ' + base + '.pdf'; }));
-      bar.appendChild(botaoCor('Abrir PDF', '#0B1F4B', function () { window.open(URL.createObjectURL(pdf), '_blank'); }));
-      if (doc.xl && window.XL) bar.appendChild(botaoCor('📊 Salvar Excel', '#1D6F42', function () { try { baixar(XL.xlsx(doc.xl.sheets), base + '.xlsx'); msg.textContent = '✔ Excel salvo em Downloads: ' + base + '.xlsx'; } catch (e) { msg.textContent = 'Não consegui gerar o Excel.'; } }));
-      else bar.appendChild(botaoCor('🖼 Salvar JPG', '#2E7D32', function () { baixar(jpg, base + '.jpg'); msg.textContent = '✔ Imagem salva em Downloads: ' + base + '.jpg'; }));
-      if (doc.qr && doc.qr.url) bar.appendChild(botaoCor('▣ QR da ficha', '#7C3AED', function () { qrJanela({ nome: doc.nome || doc.titulo, mat: doc.cod || '', url: doc.qr.url }); }));
-      try {
-        var f = new File([pdf], base + '.pdf', { type: 'application/pdf' });
-        if (navigator.canShare && navigator.canShare({ files: [f] })) bar.appendChild(botaoCor('📤 Compartilhar', '#1E88E5', function () { navigator.share({ files: [f], title: doc.titulo }).catch(function () { }); }));
-      } catch (e) { }
-      sh.appendChild(bar); sh.appendChild(msg);
-    }).catch(function (e) { corpo.textContent = 'Não foi possível gerar o documento. ' + (e && e.message ? e.message : ''); });
-  }
-  function urlFicha(mat) { return location.origin + location.pathname.replace(/[^\/]*$/, '') + '?m=' + encodeURIComponent(mat); }
-  function num(v) { return (v === '' || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v); }
-  // Ficha do Aluno (padrao unico). prof=true inclui a media da turma (visao exclusiva do professor).
-  function pctTxt(v) { return String(v).replace('.', ',') + '%'; }
-  function sitFreq(fl) {
-    if (fl.pct === null || fl.pct === undefined) return { t: 'percentual indisponível', c: 'amb', o: 'o percentual ainda não está disponível (total de aulas não informado).' };
-    if (fl.pct >= 25) return { t: 'acima do limite', c: 'rec', o: 'faltas acima do limite de 25%. Procure a coordenação.' };
-    if (fl.pct >= 15) return { t: 'em alerta', c: 'amb', o: 'atenção: faltas a partir de 15% (limite de 25%).' };
-    return { t: 'dentro do limite', c: 'ok', o: 'dentro do limite de faltas.' };
-  }
-  function fichaDoc(d, prof) {
-    var L = d.linhas.slice().sort(function (a, b) { return (Number(a.bim) - Number(b.bim)) || String(a.comp).localeCompare(b.comp); });
-    var ms = L.map(function (l) { return num(l.media); }).filter(function (x) { return x !== null; }), mg = ms.length ? ms.reduce(function (x, y) { return x + y; }, 0) / ms.length : null;
-    var fl = d.faltas || { F: 0, FJ: 0, AT: 0, ATR: 0, faltas: 0, aulas: 0, pct: null }, sf = sitFreq(fl);
-    var rec = L.filter(function (l) { return String(l.sit).indexOf('RECUPERA') === 0; }).length, aprov = ms.filter(function (m) { return m >= 6; }).length;
-    var evo = [1, 2, 3, 4].map(function (p) { var v = L.filter(function (l) { return Number(l.bim) === p; }).map(function (l) { return num(l.media); }).filter(function (x) { return x !== null; }); return { m: v.length ? v.reduce(function (x, y) { return x + y; }, 0) / v.length : null }; });
-    var ant = null; evo.forEach(function (e) { e.v = (e.m !== null && ant !== null) ? Math.round((e.m - ant) * 10) / 10 : null; if (e.m !== null) ant = e.m; });
-    return {
-      tipo: 'ficha', ano: anoAtual(), prof: prof ? S.nome : '', turma: d.turma, nome: d.nome, cod: d.mat, situacao: 'Ativo', comTurma: !!prof,
-      mediaGeral: mg === null ? '—' : fmt(mg), aprovados: aprov + ' de ' + L.length, faltasTxt: fl.pct !== null && fl.pct !== undefined ? fl.faltas + ' · ' + pctTxt(fl.pct) : String(fl.faltas),
-      alertas: rec ? rec + ' em recuperação' : (fl.pct >= 15 ? 'faltas em alerta' : 'Sem alertas'), alertasCor: (rec || fl.pct >= 15) ? 'rec' : 'ok',
-      comps: L.map(function (l) { var st = l.media === '' ? 'EM ANDAMENTO' : l.sit; return { per: l.bim, comp: l.comp, av1: fmt(l.av1), rp1: fmt(l.rp1), av2: fmt(l.av2), media: num(l.media), turma: prof ? num(l.turmaMedia) : null, sitTxt: st, cls: sitCls(st) }; }),
-      evo: evo,
-      freq: { linhas: ['Faltas computadas (F + FJ): ' + fl.faltas, fl.pct !== null && fl.pct !== undefined ? 'Faltas: ' + pctTxt(fl.pct) + ' · alerta a partir de 15% · limite 25%' : 'F ' + fl.F + ' · FJ ' + fl.FJ + ' · AT ' + fl.AT + ' · ATR ' + fl.ATR, 'Situação: ' + sf.t], pct: fl.pct },
-      orient: [rec ? 'Notas: ' + rec + ' componente(s) abaixo da nota mínima (6,0). Procure o professor para organizar a recuperação (RP1).' : (ms.length ? 'Notas: todas as médias lançadas estão na nota mínima (6,0) ou acima.' : 'Notas: ainda não há médias lançadas.'), 'Frequência: ' + sf.o],
-      qr: { url: urlFicha(d.mat) }, nota: 'Média >= 6,0 = aprovado. Dados atualizados em ' + (d.atualizado || '—') + '.'
-    };
-  }
-  function boletimDoc(b, turma, comp, bim) {
-    var L = b.linhas, tem = function (v) { return num(v) !== null; }, N = L.length, avg = function (k) { var v = L.map(function (l) { return num(l[k]); }).filter(function (x) { return x !== null; }); return v.length ? v.reduce(function (x, y) { return x + y; }, 0) / v.length : null; };
-    var apr = L.filter(function (l) { return String(l.sit).indexOf('APROV') === 0; }).length, rec = L.filter(function (l) { return String(l.sit).indexOf('RECUPERA') === 0; }).length;
-    var recup = L.filter(function (l) { return tem(l.rp1) && String(l.sit).indexOf('APROV') === 0; }).length, nums = L.map(function (l) { return num(l.media); }).filter(function (x) { return x !== null; });
-    var cnt = function (re) { return L.filter(function (l) { return re.test(l.pend || ''); }).length; };
-    return {
-      tipo: 'boletim', ano: anoAtual(), turma: turma, comp: comp, prof: S.nome, periodo: bim + 'º Período',
-      cards: { n: N, medTurma: avg('media'), mdn: mediana(nums), apr: apr, pct: N ? (apr / N * 100).toFixed(1).replace('.', ',') + '%' : '0%', rec: rec, conv: rec + recup, recup: recup, pend: L.filter(function (l) { return l.pend; }).length, pAv2: cnt(/AV2/i), pRp1: cnt(/RP1/i), pAv1: cnt(/AV1/i) },
-      medias: { av1: avg('av1'), rp1: avg('rp1'), av2: avg('av2'), media: avg('media') },
-      rows: L.map(function (l) { var st = l.media === '' ? 'EM ANDAMENTO' : l.sit; return { nome: l.nome, av1: fmt(l.av1), rp1: fmt(l.rp1), av2: fmt(l.av2), media: num(l.media), sitTxt: st, cls: sitCls(st), lanc: l.pend ? l.pend : (l.media === '' ? 'a lançar' : 'completo'), lancCls: l.pend || l.media === '' ? 'amb' : 'ok' }; }),
-      nota: 'Visão do professor: contém a média da turma.'
-    };
-  }
-  function qrJanela(d) {
-    var sh = janela('QR da ficha'), url = d.url || urlFicha(d.mat), q = qrcode(0, 'M'); q.addData(url); q.make();
-    var img = el('img', { alt: 'QR da ficha', src: q.createDataURL(10, 4), style: 'width:260px;height:260px;display:block;margin:12px auto' });
-    sh.appendChild(el('div', { style: 'text-align:center' }, [el('b', { txt: d.nome }), el('div', { cls: 'muted', txt: 'Aponte a câmera: abre o app já com a matrícula ' + d.mat + ' (o aluno ainda digita o PIN).' }), img]));
-    var bar = el('div', { cls: 'acoes' }), msg = el('div', { cls: 'okmsg' });
-    bar.appendChild(botaoCor('⬇ Salvar QR (imagem)', '#1E88E5', function () { fetch(img.src).then(function (r) { return r.blob(); }).then(function (b) { baixar(b, 'QR_' + nomeSeguro(d.nome) + '.png'); msg.textContent = '✔ QR salvo em Downloads.'; }); }));
-    if (navigator.share) bar.appendChild(botaoCor('📤 Compartilhar link', '#7C3AED', function () { navigator.share({ title: 'Ficha de ' + d.nome, url: url }).catch(function () { }); }));
-    sh.appendChild(bar); sh.appendChild(msg);
-  }
-  function mediana(a) { if (!a.length) return null; var b = a.slice().sort(function (x, y) { return x - y; }), m = Math.floor(b.length / 2); return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; }
-
-  // ---------- Diário (v10): professor e aluno ----------
-  function subLimpa() { var x = document.getElementById('subbar'); if (x) x.remove(); }
-  function subDe(fn, volta, rot) {
-    subLimpa(); var sb = el('div', { id: 'subbar', style: 'padding:8px 12px 0' }), b = el('button', { cls: 'sec', txt: rot || '← Diário' });
-    pushCamada(function () { subLimpa(); volta(); });
-    b.onclick = voltaCamada; sb.appendChild(b); $app.parentNode.insertBefore(sb, $app); fn();
-  }
-  function mItem(ico, cor, tit, desc, fn) {
-    var ic = el('span', { cls: 'ico', style: 'background:' + cor + '1F;color:' + cor }); if (ICO[ico]) ic.appendChild(icone(ico, 24)); else ic.textContent = ico;
-    var b = el('button', { cls: 'mi' }, [ic, el('span', { cls: 'tx' }, [el('b', { txt: tit }), el('small', { txt: desc })]), el('span', { cls: 'ch', style: 'color:' + cor, txt: '›' })]);
-    b.onclick = fn; return b;
-  }
-  function chavePath() { return 'M1,15 C1,9 5,8 16,8 H38 C45,8 48,5 50,1 C52,5 55,8 62,8 H84 C95,8 99,9 99,15'; }
-  var PERIODOS = [['#1E88E5', '1º'], ['#2E7D32', '2º'], ['#EF6C00', '3º'], ['#C62828', '4º']];
-  function grupoSem(rot, a) {
-    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 100 16'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'chave');
-    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', chavePath()); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#9AA6C4'); p.setAttribute('stroke-width', '2.2'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('vector-effect', 'non-scaling-stroke'); svg.appendChild(p);
-    var g = el('div', { cls: 'sem' }, [el('div', { cls: 'sem-t', txt: rot })]); g.appendChild(svg);
-    var tl = el('div', { cls: 'tls' });
-    [a, a + 1].forEach(function (i) {
-      var t = el('button', { cls: 'tl', style: 'background:' + PERIODOS[i][0] }, [el('b', { txt: PERIODOS[i][1] }), el('span', { txt: 'Período' })]);
-      t.onclick = function () { subDe(function () { telaPeriodo(i + 1); }, telaDiario); }; tl.appendChild(t);
-    });
-    g.appendChild(tl); return g;
-  }
-  function telaDiario() {
-    limpaTimers(); subLimpa(); $app.textContent = '';
-    var tp = topo('Centro Educa Mais Padre Fábio Bertagnolli · ' + anoAtual()), h1 = tp.querySelector('h1'), esqd = tp.querySelector('.top > div');
-    if (h1) h1.textContent = 'Diário Prof. ' + S.nome;
-    if (esqd) { esqd.classList.add('dleft'); esqd.insertBefore(el('img', { src: 'icons/icon-192.png', alt: 'CEMPFB' }), esqd.firstChild); }
-    $app.appendChild(tp);
-    var raiz = el('div', { cls: 'pane' }, [el('div', { cls: 'raiz' }, [el('span', { cls: 'rz', txt: '📘 Diário ' + anoAtual() })]), el('div', { cls: 'arv' }, [grupoSem('1º Semestre', 0), grupoSem('2º Semestre', 2)]), el('div', { cls: 'muted', style: 'text-align:center;margin-top:10px', txt: 'Toque em um período para ver a turma e abrir a ficha do aluno.' })]);
-    $app.appendChild(raiz);
-    var fer = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Ferramentas' })]);
-    fer.appendChild(mItem('aluno', '#7C3AED', 'Ficha do aluno', 'Buscar por nome · PDF, JPG e QR', function () { subDe(telaBoletimAluno, telaDiario); }));
-    fer.appendChild(mItem('faltas', '#0288D1', 'Relatório de faltas', 'Faltas, justificativas, atestados e atrasos', function () { subDe(telaFaltas, telaDiario); }));
-    fer.appendChild(mItem('rp', '#EF6C00', 'RP-1', 'Quem precisa de recuperação', function () { subDe(telaRP1, telaDiario); }));
-    fer.appendChild(mItem('chamada', '#2E7D32', 'Chamada', 'Lista da turma', function () { subDe(telaChamada, telaDiario); }));
-    fer.appendChild(mItem('qr', '#0B1F4B', 'Correção Automática Provas QR', 'Leitor de gabarito · provas, gabaritos e cartões', function () { subDe(telaCorrecao, telaDiario); }));
-    fer.appendChild(mItem('refeicao', '#D84315', 'Minha refeição', 'Peça seu almoço ou lanche até 10:45', function () { subDe(telaPedidoRef, telaDiario); }));
-    fer.appendChild(mItem('camisaM', '#0F766E', 'Eventos', 'Camisa, amigo secreto, passeio · pedidos, confirmações e aprovações', function () { subDe(telaEventos, telaDiario); }));
-    fer.appendChild(mItem('aluno', '#B45309', 'Líderes de turma', 'Líder e vice-líder · incluir, excluir e relação geral', function () { subDe(telaLideres, telaDiario); }));
-    $app.appendChild(fer);
-    $app.appendChild(el('div', { cls: 'lema', txt: 'O que construímos hoje definirá nosso amanhã!' }));
-  }
-  function telaDiarioAluno() {
-    limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Meu diário'));
-    var p = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t', txt: 'Meu diário ' + anoAtual() })]);
-    p.appendChild(mItem('📚', '#7C3AED', 'Meu boletim', 'Notas, médias e PDF', function () { subDe(telaNotas, telaDiarioAluno); }));
-    var msgs = mItem('📢', '#EF6C00', 'Mensagens da escola', 'Avisos e comunicados', function () { subDe(telaAvisos, telaDiarioAluno); }); p.appendChild(msgs);
-    p.appendChild(mItem('📋', '#0288D1', 'Pesquisa', 'Responder pesquisas abertas', function () { subDe(telaPesqAluno, telaDiarioAluno); }));
-    p.appendChild(mItem('camisaM', '#0F766E', 'Eventos da turma', 'Camisa, trabalhos, confirmar presença · propor evento', function () { subDe(telaEventos, telaDiarioAluno); }));
-    $app.appendChild(p);
-    api('avisos').then(function (d) { var v = avVisto(), n = d.itens.filter(function (a) { return a.ts > v; }).length; if (n) msgs.querySelector('small').textContent = n + (n === 1 ? ' aviso novo' : ' avisos novos'); }).catch(function () { });
-  }
-  // ---- periodo: turma (esquerda) + ficha do aluno (direita) ----
-  function iniciais(n) { var p = String(n).trim().split(/\s+/); return ((p[0] || '')[0] || '') + ((p.length > 1 ? p[p.length - 1][0] : '') || ''); }
-  function chipSit(l) { var st = l.media === '' ? 'EM ANDAMENTO' : l.sit; return sitCls(st); }
-  function chaveSvg() {
-    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 100 16'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'chave');
-    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', chavePath()); p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#9AA6C4'); p.setAttribute('stroke-width', '2.2'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('vector-effect', 'non-scaling-stroke'); svg.appendChild(p); return svg;
-  }
-  var estreito = function () { return window.matchMedia && window.matchMedia('(max-width:899px)').matches; };
-  // ---- periodo: turma (esquerda) + ficha do aluno (direita). Avaliacoes (AV-1, RP-1, AV-2) -> Media ----
-  function telaPeriodo(n) {
-    limpaTimers(); $app.classList.add('wide'); $app.textContent = ''; $app.appendChild(topo('Diário · ' + n + 'º Período'));
-    var cor = PERIODOS[n - 1][0], split = el('div', { cls: 'split' }), esq = el('div', { cls: 'pane esq' }), dir = el('div', { cls: 'pane dir' });
-    dir.appendChild(el('div', { cls: 'vazio', txt: 'Toque em um estudante para abrir a ficha.' })); split.appendChild(esq); split.appendChild(dir); $app.appendChild(split);
-    esq.appendChild(el('div', { cls: 'faixa', style: 'background:' + cor }, [el('b', { txt: n + 'º Período' }), el('span', { txt: String(anoAtual()) })]));
-    var lista = el('div'), fil = el('div', { txt: 'Carregando…', cls: 'muted' }); esq.appendChild(fil); esq.appendChild(lista);
-    api('filtros').then(function (d) {
-      var F = d.filtros.filter(function (f) { return String(f.bim) === String(n); });
-      if (!F.length) { fil.textContent = 'Ainda não há notas publicadas neste período.'; return; }
-      var sT = el('select'), sC = el('select');
-      function opt(x, v) { x.textContent = ''; v.forEach(function (y) { x.appendChild(el('option', { value: y, txt: y })); }); }
-      function cT() { opt(sC, uniq(F.filter(function (f) { return f.turma === sT.value; }).map(function (f) { return f.comp; }))); carregar(); }
-      opt(sT, uniq(F.map(function (f) { return f.turma; }))); sT.onchange = cT; sC.onchange = carregar;
-      fil.textContent = ''; fil.className = 'filtros'; fil.appendChild(el('div', {}, [el('label', { txt: 'Turma' }), sT])); fil.appendChild(el('div', {}, [el('label', { txt: 'Componente' }), sC]));
-      function carregar() {
-        lista.textContent = ''; lista.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
-        api('boletim', { turma: sT.value, comp: sC.value, bim: String(n) }).then(function (b) {
-          lista.textContent = ''; var L = b.linhas, N = L.length, tem = function (v) { return num(v) !== null; }, filtro = '';
-          var nums = L.map(function (l) { return num(l.media); }).filter(function (x) { return x !== null; }), med = nums.length ? nums.reduce(function (x, y) { return x + y; }, 0) / nums.length : null, mdn = mediana(nums), r = b.resumo;
-          var kfil = '', kbtn = {};
-          var KP = [['Estudantes', r.n, '', '#1E88E5'], ['Aprovados', r.apr, 'apr', '#2E7D32'], ['Recuperação', r.rec, 'rec', '#EF6C00'], ['A lançar', r.pend, 'pend', '#7C3AED'], ['Média da turma', fmt(med), null], ['Mediana', fmt(mdn), null]];
-          lista.appendChild(el('div', { cls: 'kpis6' }, KP.map(function (k) {
-            var b = el(k[2] === null ? 'div' : 'button', { cls: 'kp' + (k[2] === null ? '' : ' kpb'), style: k[3] ? '--kc:' + k[3] : '' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]);
-            if (k[2] !== null) { kbtn[k[2]] = b; b.onclick = function () { kfil = (kfil === k[2] || k[2] === '') ? '' : k[2]; filtro = ''; marca(); pintar(); if (kfil) { try { rowsBox.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { } } }; }
-            return b;
-          })));
-          function marca() { Object.keys(kbtn).forEach(function (x) { kbtn[x].classList.toggle('on', x !== '' && x === kfil); }); }
-          // Avaliacoes: chave abracando AV-1, RP-1 e AV-2 que levam a Media
-          var conv = L.filter(function (l) { return String(l.sit).indexOf('RECUPERA') === 0 || tem(l.rp1); });
-          var AV = [['av1', 'AV-1', '#1E88E5', L.filter(function (l) { return tem(l.av1); }).length, N], ['rp1', 'RP-1', '#EF6C00', conv.filter(function (l) { return tem(l.rp1); }).length, conv.length], ['av2', 'AV-2', '#7C3AED', L.filter(function (l) { return tem(l.av2); }).length, N]];
-          var avl = el('div', { cls: 'avl' }), top = el('div', { cls: 'avl-top' }, [el('span', { txt: 'Avaliações' })]); top.appendChild(chaveSvg()); avl.appendChild(top);
-          var pills = {}, rowsBox = el('div'), dica = el('div', { cls: 'muted', style: 'margin:6px 2px 2px' });
-          AV.forEach(function (a) {
-            var pb = el('button', { cls: 'pill', style: 'background:' + a[2] + '22;color:' + a[2] }, [el('b', { txt: a[1] }), el('span', { txt: a[3] + '/' + a[4] })]); pills[a[0]] = [pb, a[2]];
-            pb.onclick = function () { filtro = filtro === a[0] ? '' : a[0]; kfil = ''; marca(); AV.forEach(function (x) { var p = pills[x[0]]; p[0].classList.toggle('on', filtro === x[0]); p[0].style.background = filtro === x[0] ? x[2] : x[2] + '22'; p[0].style.color = filtro === x[0] ? '#fff' : x[2]; }); pintar(); }; avl.appendChild(pb);
-          });
-          avl.appendChild(el('div', { cls: 'pill fim' }, [el('b', { txt: '= Média' }), el('span', { txt: nums.length + '/' + N })]));
-          lista.appendChild(avl); lista.appendChild(dica); lista.appendChild(rowsBox);
-          function pintar() {
-            rowsBox.textContent = '';
-            var vis = L.filter(function (l) {
-              if (kfil === 'apr') return l.sit === 'APROVADO'; if (kfil === 'rec') return String(l.sit).indexOf('RECUPERA') === 0; if (kfil === 'pend') return !!l.pend;
-              if (!filtro) return true; if (filtro === 'rp1') return conv.indexOf(l) >= 0 && !tem(l.rp1); return !tem(l[filtro]);
-            });
-            if (kfil) { dica.textContent = 'Mostrando ' + vis.length + ' em “' + { apr: 'Aprovados', rec: 'Recuperação', pend: 'A lançar' }[kfil] + '”. Toque no cartão de novo para ver todos · toque em um nome para abrir a ficha.'; }
-            else dica.textContent = filtro ? 'Mostrando ' + vis.length + ' sem ' + (filtro === 'rp1' ? 'RP-1 (entre os convocados)' : filtro === 'av1' ? 'AV-1' : 'AV-2') + '. Toque de novo no botão para ver todos.' : 'Toque em AV-1, RP-1 ou AV-2 para ver quem ainda não tem a nota.';
-            vis.forEach(function (l) {
-              var c = chipSit(l), row = el('button', { cls: 'lin' }, [el('span', { cls: 'av', style: 'background:' + cor + '22;color:' + cor, txt: iniciais(l.nome) }), el('span', { cls: 'nm' }, [el('b', { txt: l.nome }), el('small', { cls: c, txt: l.pend ? l.pend : (l.media === '' ? 'EM ANDAMENTO' : l.sit) })]), el('span', { cls: 'md ' + c, txt: fmt(l.media) })]);
-              row.onclick = function () {
-                var all = rowsBox.querySelectorAll('.lin'); for (var i = 0; i < all.length; i++) all[i].classList.remove('sel'); row.classList.add('sel');
-                if (estreito() && !split.classList.contains('ver')) pushCamada(function () { split.classList.remove('ver'); });
-                split.classList.add('ver'); renderFicha(dir, l.mat, voltaCamada, { nome: l.nome, turma: sT.value }); window.scrollTo(0, 0);
-              };
-              rowsBox.appendChild(row);
-            });
-          }
-          pintar();
-          lista.appendChild(botaoCor('📄 Boletim da turma · PDF / JPG', cor, function () { saidaDoc(boletimDoc(b, sT.value, sC.value, n), 'Boletim_' + sT.value + '_' + sC.value + '_' + n + 'periodo_' + anoAtual()); }));
-        }).catch(function (e) { lista.textContent = ''; lista.appendChild(erroBox(e)); });
-      }
-      cT();
-    }).catch(function (e) { fil.textContent = ''; fil.appendChild(erroBox(e)); });
-  }
-  // Ficha do aluno na tela: notas por periodo + media da turma + frequencia + PDF / JPG / QR
-  function renderFicha(box, mat, volta, ref) {
-    box.textContent = ''; box.appendChild(el('div', { cls: 'muted', txt: 'Carregando a ficha…' }));
-    api('diarioaluno', { mat: mat }).catch(function (e) {
-      if (e && e.message === 'ACAO_INVALIDA' && ref && ref.turma) return fichaViaBoletim(mat, ref.turma, ref.nome);
-      throw e;
-    }).then(function (d) {
-      box.textContent = ''; if (!d.ok) { box.appendChild(el('div', { txt: d.msg })); return; }
-      if (volta) { var vb = el('button', { cls: 'sec so-estreito', txt: '← Turma' }); vb.onclick = volta; box.appendChild(vb); }
-      var ms = d.linhas.map(function (l) { return num(l.media); }).filter(function (x) { return x !== null; }), mg = ms.length ? ms.reduce(function (x, y) { return x + y; }, 0) / ms.length : null;
-      box.appendChild(el('div', { cls: 'fh' }, [el('span', { cls: 'av g', txt: iniciais(d.nome) }), el('div', {}, [el('b', { cls: 'fn', txt: d.nome }), el('div', { cls: 'muted', txt: 'Matrícula ' + d.mat + ' · ' + d.turma })]), el('div', { cls: 'mg' }, [el('b', { txt: fmt(mg) }), el('span', { txt: 'média geral' })])]));
-      var acoes = el('div', { cls: 'acoes' }), nome = 'Ficha_' + d.nome + '_' + anoAtual();
-      acoes.appendChild(botaoCor('📄 PDF', '#C62828', function () { saidaDoc(fichaDoc(d, true), nome); }));
-      acoes.appendChild(botaoCor('🖼 JPG', '#2E7D32', function () { saidaDoc(fichaDoc(d, true), nome); }));
-      acoes.appendChild(botaoCor('▣ QR', '#1E88E5', function () { qrJanela(d); }));
-      box.appendChild(acoes); blocoFreq(box, d.faltas);
-      if (!d.linhas.length) { box.appendChild(el('div', { cls: 'vazio', txt: 'Sem notas publicadas para este aluno.' })); return; }
-      var bims = {}; d.linhas.forEach(function (l) { (bims[l.bim] = bims[l.bim] || []).push(l); });
-      Object.keys(bims).sort().forEach(function (b) {
-        var cor = PERIODOS[Math.max(0, Math.min(3, Number(b) - 1))][0];
-        box.appendChild(el('div', { cls: 'bh', style: 'color:' + cor }, [el('i', { style: 'background:' + cor }), document.createTextNode(b + 'º Período')]));
-        bims[b].forEach(function (l) {
-          var st = l.media === '' ? 'EM ANDAMENTO' : l.sit, c = sitCls(st);
-          box.appendChild(el('div', { cls: 'comp' }, [
-            el('div', { cls: 'ct' }, [el('b', { txt: l.comp }), el('span', { cls: 'tag ' + c, txt: l.pend ? l.pend : st })]),
-            el('div', { cls: 'nt' }, [el('span', { txt: 'AV-1 ' + fmt(l.av1) }), el('span', { txt: 'RP-1 ' + fmt(l.rp1) }), el('span', { txt: 'AV-2 ' + fmt(l.av2) }), el('span', { cls: 'm ' + c, txt: 'Média ' + fmt(l.media) }), el('span', { cls: 'tm', txt: 'Turma ' + fmt(l.turmaMedia) })])]));
-        });
-      });
-      box.appendChild(el('div', { cls: 'muted', style: 'margin-top:8px', txt: 'A média da turma aparece só para o professor. Dados atualizados em ' + (d.atualizado || '—') + '.' }));
-    }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
-  }
-  function blocoFreq(box, fl) {
-    if (!fl) return; var sf = sitFreq(fl);
-    var c = el('div', { cls: 'comp' }, [el('div', { cls: 'ct' }, [el('b', { txt: 'Frequência' }), el('span', { cls: 'tag ' + sf.c, txt: sf.t })]),
-      el('div', { cls: 'nt' }, [el('span', { txt: 'F ' + fl.F }), el('span', { txt: 'FJ ' + fl.FJ }), el('span', { txt: 'AT ' + fl.AT }), el('span', { txt: 'ATR ' + fl.ATR }), el('span', { cls: 'm', txt: 'Faltas (F+FJ) ' + fl.faltas + (fl.pct !== null && fl.pct !== undefined ? ' · ' + pctTxt(fl.pct) : '') })])]);
-    if (fl.lista && fl.lista.length) c.appendChild(el('div', { cls: 'muted', style: 'margin-top:6px;font-size:11px', txt: 'Últimos registros: ' + fl.lista.slice(-4).reverse().map(function (x) { return x.data.slice(0, 5) + ' ' + x.tipo + (x.obs ? ' (' + x.obs + ')' : ''); }).join(' · ') }));
-    box.appendChild(c);
-  }
-  // ---- Relatorio de faltas (turma) ----
-  var MESES = ['Todo o ano', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-  function telaFaltas() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Relatório de faltas'));
-    var pane = el('div', { cls: 'pane' }), out = el('div'); $app.appendChild(pane); pane.appendChild(el('div', { cls: 'sec-t', txt: 'Faltas, justificativas, atestados e atrasos' })); pane.appendChild(out); out.textContent = 'Carregando…';
-    api('filtros').then(function (d) {
-      var sT = el('select'), sM = el('select'), box = el('div', { cls: 'filtros' }), res = el('div');
-      uniq(d.filtros.map(function (f) { return f.turma; })).forEach(function (t) { sT.appendChild(el('option', { value: t, txt: t })); });
-      MESES.forEach(function (m, i) { sM.appendChild(el('option', { value: i ? String(i) : '', txt: m })); });
-      box.appendChild(el('div', {}, [el('label', { txt: 'Turma' }), sT])); box.appendChild(el('div', {}, [el('label', { txt: 'Mês' }), sM]));
-      out.textContent = ''; out.appendChild(box); out.appendChild(res);
-      function carregar() {
-        res.textContent = 'Carregando…';
-        api('faltasturma', { turma: sT.value, mes: sM.value }).then(function (f) {
-          res.textContent = ''; var t = f.total;
-          res.appendChild(el('div', { cls: 'kpis6' }, [['Faltas (F)', t.F], ['Justificadas (FJ)', t.FJ], ['Atestados (AT)', t.AT], ['Atrasos (ATR)', t.ATR]].map(function (k) { return el('div', { cls: 'kp' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
-          if (!f.aulas) res.appendChild(el('div', { cls: 'muted', style: 'margin-bottom:8px', txt: 'Para ver o percentual e os alertas (15% e 25%), preencha AULAS_ANO na aba Config da planilha.' }));
-          if (!f.itens.length) res.appendChild(el('div', { cls: 'vazio', txt: 'Nenhum estudante nesta turma.' }));
-          f.itens.forEach(function (i) {
-            var x = i.f, c = x.pct === null ? '' : (x.pct >= 25 ? 'rec' : (x.pct >= 15 ? 'amb' : 'ok'));
-            var row = el('button', { cls: 'lin' }, [el('span', { cls: 'av g', txt: iniciais(i.nome) }), el('span', { cls: 'nm' }, [el('b', { txt: i.nome }), el('small', { txt: 'F ' + x.F + ' · FJ ' + x.FJ + ' · AT ' + x.AT + ' · ATR ' + x.ATR + (x.pct !== null ? ' · ' + pctTxt(x.pct) : '') })]), el('span', { cls: 'md ' + c, txt: String(x.faltas) })]);
-            row.onclick = function () { var sh = janela('Ficha do aluno'), inner = el('div'); sh.appendChild(inner); renderFicha(inner, i.mat, null, { nome: i.nome, turma: sT.value }); }; res.appendChild(row);
-          });
-          if (f.itens.length) res.appendChild(botaoCor('📄 Relatório de faltas · PDF / JPG', '#0288D1', function () {
-            pdfBoletim('Relatório de Faltas', f.turma + ' · ' + (sM.value ? MESES[Number(sM.value)] + ' de ' + anoAtual() : 'ano letivo ' + anoAtual()) + ' · Prof. ' + S.nome, ['Estudante', 'F', 'FJ', 'AT', 'ATR', 'Faltas', '%', 'Situação'],
-              f.itens.map(function (i) { var x = i.f, sf = sitFreq(x); return [i.nome, String(x.F), String(x.FJ), String(x.AT), String(x.ATR), { t: String(x.faltas), cls: x.pct === null ? '' : sf.c }, x.pct === null ? '—' : pctTxt(x.pct), { t: x.pct === null ? '—' : sf.t, cls: x.pct === null ? '' : sf.c }]; }),
-              [['Faltas (F)', t.F], ['Justificadas (FJ)', t.FJ], ['Atestados (AT)', t.AT], ['Atrasos (ATR)', t.ATR]], 'F = falta · FJ = falta justificada · AT = atestado · ATR = atraso (não é falta). Faltas computadas = F + FJ.', 'Faltas_' + f.turma + '_' + (sM.value ? 'mes' + sM.value + '_' : '') + anoAtual(), true);
-          }));
-        }).catch(function (e) { res.textContent = ''; res.appendChild(erroBox(e)); });
-      }
-      sT.onchange = carregar; sM.onchange = carregar; carregar();
-    }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
-  }
-  function filtroTurma(destino, aoMudar) {
-    var box = el('div', { cls: 'card', txt: 'Carregando…' }); destino.appendChild(box);
-    api('filtros').then(function (d) {
-      var F = d.filtros, sT = el('select'), sC = el('select'), sB = el('select');
-      function opt(x, v) { x.textContent = ''; v.forEach(function (y) { x.appendChild(el('option', { value: y, txt: y })); }); }
-      function cT() { opt(sC, uniq(F.filter(function (f) { return f.turma === sT.value; }).map(function (f) { return f.comp; }))); cC(); }
-      function cC() { opt(sB, uniq(F.filter(function (f) { return f.turma === sT.value && f.comp === sC.value; }).map(function (f) { return f.bim; }))); aoMudar(sT.value, sC.value, sB.value); }
-      opt(sT, uniq(F.map(function (f) { return f.turma; }))); sT.onchange = cT; sC.onchange = cC; sB.onchange = function () { aoMudar(sT.value, sC.value, sB.value); };
-      box.textContent = ''; [['Turma', sT], ['Componente', sC], ['Bimestre', sB]].forEach(function (x) { box.appendChild(el('label', { txt: x[0] })); box.appendChild(x[1]); }); cT();
-    }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
-  }
-  function telaBoletimAluno() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Ficha do aluno'));
-    var q = el('input', { placeholder: 'Nome do aluno (3 letras ou mais)', autocomplete: 'off' }), lista = el('div'), res = el('div', { cls: 'pane' });
-    $app.appendChild(el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t', txt: 'Buscar aluno' }), q, lista])); $app.appendChild(res); res.style.display = 'none';
-    var tm = null;
-    q.oninput = function () { clearTimeout(tm); tm = setTimeout(function () {
-      if (q.value.trim().length < 3) { lista.textContent = ''; return; }
-      lista.textContent = ''; lista.appendChild(el('div', { cls: 'muted', txt: 'Buscando…' }));
-      api('diarioaluno', { q: q.value }).catch(function (e) { if (e && e.message === 'ACAO_INVALIDA') return buscaViaBoletim(q.value); throw e; }).then(function (d) {
-        lista.textContent = ''; if (!d.itens.length) lista.appendChild(el('div', { cls: 'muted', txt: 'Nenhum aluno encontrado.' }));
-        d.itens.forEach(function (i) { var b = el('button', { cls: 'lin' }, [el('span', { cls: 'av g', txt: iniciais(i.nome) }), el('span', { cls: 'nm' }, [el('b', { txt: i.nome }), el('small', { txt: i.turma })])]); b.onclick = function () { res.style.display = 'block'; renderFicha(res, i.mat, null, i); res.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; lista.appendChild(b); });
-      }).catch(function (e) { lista.textContent = ''; lista.appendChild(erroBox(e)); });
-    }, 350); };
-  }
-  function telaRP1() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('RP-1 · recuperação')); var out = el('div');
-    $app.appendChild(el('div', { cls: 'card muted', txt: 'Lista quem está em recuperação e se a RP-1 já foi lançada.' }));
-    filtroTurma($app, function (t, c, b) {
-      out.textContent = 'Carregando…';
-      api('boletim', { turma: t, comp: c, bim: b }).then(function (d) {
-        out.textContent = ''; var lista = d.linhas.filter(function (l) { return String(l.sit).indexOf('RECUPERA') === 0; });
-        var falta = lista.filter(function (l) { return l.rp1 === '' || l.rp1 === null; }).length;
-        var card = el('div', { cls: 'card' }, [el('h2', { txt: lista.length + ' em recuperação · ' + falta + ' sem RP-1 lançada' })]);
-        if (!lista.length) card.appendChild(el('div', { txt: 'Ninguém em recuperação nesta turma e componente.' })); else {
-          var tb = el('table', {}, [el('tr', {}, [el('th', { cls: 'l', txt: 'Estudante' }), el('th', { txt: 'AV1' }), el('th', { txt: 'AV2' }), el('th', { txt: 'RP1' }), el('th', { txt: 'Média' })])]);
-          lista.forEach(function (l) { tb.appendChild(el('tr', {}, [el('td', { cls: 'l', txt: l.nome }), el('td', { txt: fmt(l.av1) }), el('td', { txt: fmt(l.av2) }), el('td', { cls: l.rp1 === '' ? 'rec' : 'ok', txt: l.rp1 === '' ? 'FALTA' : fmt(l.rp1) }), el('td', { txt: fmt(l.media) })])); });
-          card.appendChild(tb); var bp = el('button', { style: 'width:100%;margin-top:12px', txt: '📄 Baixar lista de RP-1 em PDF' });
-          bp.onclick = function () { pdfBoletim('RP-1 · lista de recuperação', t + ' · ' + c + ' · ' + b + 'º bimestre · Prof. ' + S.nome, ['Estudante', 'AV1', 'AV2', 'RP1', 'Média'], lista.map(function (l) { return [l.nome, fmt(l.av1), fmt(l.av2), { t: l.rp1 === '' ? 'FALTA' : fmt(l.rp1), cls: l.rp1 === '' ? 'rec' : 'ok' }, fmt(l.media)]; }), [['Em recuperação', lista.length], ['Sem RP-1 lançada', falta]], '', 'RP1 ' + t + ' ' + c); };
-          card.appendChild(bp);
-        }
-        out.appendChild(card);
-      }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
-    }); $app.appendChild(out);
-  }
-  function telaRastreio() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Rastreio AV-1 · RP-1 · AV-2')); var out = el('div');
-    filtroTurma($app, function (t, c, b) {
-      out.textContent = 'Carregando…';
-      api('boletim', { turma: t, comp: c, bim: b }).then(function (d) {
-        out.textContent = ''; var has = function (v) { return v !== '' && v !== null && v !== undefined; };
-        var n = d.linhas.length, sem = { av1: 0, rp1: 0, av2: 0 }; d.linhas.forEach(function (l) { ['av1', 'rp1', 'av2'].forEach(function (k) { if (!has(l[k]) && (k !== 'rp1' || String(l.sit).indexOf('RECUPERA') === 0)) sem[k]++; }); });
-        out.appendChild(el('div', { cls: 'kpis' }, [['Estudantes', n], ['Sem AV-1', sem.av1], ['Sem AV-2', sem.av2], ['Sem RP-1', sem.rp1]].map(function (k) { return el('div', { cls: 'kpi' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
-        var tb = el('table', {}, [el('tr', {}, [el('th', { cls: 'l', txt: 'Estudante' }), el('th', { txt: 'AV-1' }), el('th', { txt: 'RP-1' }), el('th', { txt: 'AV-2' })])]);
-        d.linhas.forEach(function (l) { tb.appendChild(el('tr', {}, [el('td', { cls: 'l', txt: l.nome })].concat(['av1', 'rp1', 'av2'].map(function (k) { return el('td', { cls: has(l[k]) ? 'ok' : (k === 'rp1' && String(l.sit).indexOf('RECUPERA') !== 0 ? 'muted' : 'rec'), txt: has(l[k]) ? fmt(l[k]) : (k === 'rp1' && String(l.sit).indexOf('RECUPERA') !== 0 ? 'n/a' : 'falta') }); })))); });
-        out.appendChild(el('div', { cls: 'card' }, [tb, el('div', { cls: 'muted', style: 'margin-top:8px', txt: 'RP-1 só é exigida de quem está em recuperação (n/a = não precisa).' })]));
-      }).catch(function (e) { out.textContent = ''; out.appendChild(erroBox(e)); });
-    }); $app.appendChild(out);
-  }
-  // ---------- aluno: QR rotativo ----------
-  function desenharQR(texto, alvo) {
-    var q = qrcode(0, 'M'); q.addData(texto); q.make(); alvo.src = q.createDataURL(8, 2);
-  }
-  function telaQR() {
-    var img = el('img', { alt: 'QR de presença' }), barra = el('i'), info = el('div', { cls: 'muted', txt: 'Gerando…' }), msg = el('div', { cls: 'msg' });
-    $app.textContent = ''; $app.appendChild(topo('Mostre este QR ao professor'));
-    $app.appendChild(el('div', { cls: 'card qrbox' }, [img, el('div', { cls: 'bar' }, [barra]), info, msg,
-      el('div', { cls: 'muted', style: 'margin-top:8px', txt: 'O código muda a cada poucos segundos. Não envie print para colegas: ele não vale depois de ~2 minutos.' })]));
-    var fim = 0;
-    function novo() {
-      api('qr').then(function (r) { desenharQR(r.code, img); fim = Date.now() + r.valeMs; msg.textContent = ''; info.textContent = 'Matrícula ' + r.matricula; })
-        .catch(function (e) { msg.textContent = offline(e) ? 'Sem internet: o QR precisa de conexão.' : 'Não foi possível gerar o QR.'; });
-    }
-    novo(); timers.push(setInterval(novo, 35000));
-    timers.push(setInterval(function () { var p = Math.max(0, (fim - Date.now()) / 45000); barra.style.width = Math.min(100, p * 100) + '%'; }, 500));
-    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {}
-  }
-
-  // ---------- cardápio ----------
-  function telaCardapio() {
-    $app.textContent = ''; $app.appendChild(topo('Cardápio da cantina')); var box = el('div', { cls: 'card', txt: 'Carregando…' }); $app.appendChild(box);
-    api('cardapio').then(function (d) {
-      box.textContent = ''; box.appendChild(el('h2', { txt: 'Próximos dias' }));
-      if (!d.itens.length) box.appendChild(el('div', { cls: 'muted', txt: 'Cardápio ainda não publicado.' }));
-      d.itens.forEach(function (i) { box.appendChild(el('div', { cls: 'pres' }, [el('div', {}, [el('b', { txt: i.data + ' · ' + i.refeicao }), el('div', { txt: i.prato }), i.obs ? el('div', { cls: 'muted', txt: i.obs }) : null])])); });
-    }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
-  }
-
-  // ---------- portaria: achar o aluno pelo nome (esqueceu / perdeu o celular) ----------
-  function buscaNome(acaoFn, extra, res, aoOk) {
-    var q = el('input', { placeholder: 'Digite o nome (3 letras ou mais)', autocomplete: 'off' }), b = el('button', { cls: 'sec', style: 'margin-top:8px;width:100%', txt: 'Buscar aluno pelo nome' }), lista = el('div');
-    function busca() {
-      if (q.value.trim().length < 3) { lista.textContent = ''; lista.appendChild(el('div', { cls: 'muted', txt: 'Digite pelo menos 3 letras.' })); return; }
-      lista.textContent = 'Buscando…';
-      api('buscaaluno', { q: q.value }).then(function (d) {
-        lista.textContent = ''; if (!d.itens.length) { lista.appendChild(el('div', { cls: 'muted', txt: 'Nenhum aluno encontrado.' })); return; }
-        d.itens.forEach(function (x) {
-          var bt = el('button', { style: 'width:100%;margin-top:6px;text-align:left;padding:12px', txt: x.nome + ' · ' + x.turma }); bt.onclick = function () { lista.textContent = ''; q.value = ''; enviarComFila(acaoFn(), Object.assign({ manual: x.mat }, extra()), res, aoOk); }; lista.appendChild(bt);
-        });
-      }).catch(function (e) { lista.textContent = ''; lista.appendChild(erroBox(e)); });
-    }
-    b.onclick = busca; q.onkeydown = function (e) { if (e.key === 'Enter') busca(); };
-    return el('div', { style: 'margin-top:14px' }, [el('label', { txt: 'Sem celular: buscar pelo nome' }), q, b, lista]);
-  }
-
-  // ---------- gestão (Trio Gestor e Administrativo): PINs, cardápio e pesquisas ----------
-  function btnVoltar() { var b = el('button', { cls: 'sec', style: 'margin-bottom:10px', txt: '← Gestão' }); b.onclick = telaGestao; return b; }
-  function telaGestao() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo((S.papel === 'DIRECAO' ? 'Trio Gestor' : 'Administrativo') + ' · gestão'));
-    var c = el('div', { cls: 'card' }, [el('h2', { txt: 'O que você quer fazer?' })]);
-    [['🔑  PINs: renovar senha de aluno ou da equipe', telaPins], ['🍽  Cardápio: publicar ou corrigir', telaCardapioAdm], ['📋  Pesquisas sobre o cardápio', function () { telaPesquisas(telaGestao); }], ['👥  Líderes e vice-líderes das turmas', function () { subDe(telaLideres, telaGestao, '← Gestão'); }]].concat(S.papel === 'DIRECAO' ? [['📟  Estação (QR do tablet)', function () { telaEstacao('D'); }]] : []).forEach(function (x) {
-      var b = el('button', { style: 'width:100%;margin-top:10px;text-align:left;padding:15px', txt: x[0] }); b.onclick = x[1]; c.appendChild(b);
-    });
-    $app.appendChild(c);
-  }
-  function telaPins() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('PINs'));
-    var q = el('input', { placeholder: 'Nome, matrícula ou código (2 letras ou mais)', autocomplete: 'off' }), b = el('button', { txt: 'Buscar', style: 'margin-top:8px;width:100%' }), lista = el('div'), aviso = el('div', { cls: 'msg' }), resumo = el('div', { cls: 'muted', style: 'margin-top:10px' });
-    function mostraPin(r) {
-      lista.textContent = ''; aviso.textContent = '';
-      var ok = el('button', { cls: 'sec', style: 'margin-top:10px', txt: 'Entendi, buscar outra pessoa' }); ok.onclick = function () { lista.textContent = ''; q.value = ''; };
-      lista.appendChild(el('div', { cls: 'res ok' }, [el('span', { txt: 'Novo PIN de ' + r.nome + ' (' + r.id + ')' }), el('div', { style: 'font-size:36px;font-weight:800;letter-spacing:5px;margin:8px 0', txt: r.pin }),
-        el('small', { txt: 'Entregue em mãos. Este PIN não fica salvo e não aparece de novo. A pessoa deve trocá-lo no primeiro acesso ("Trocar PIN").' })])); lista.appendChild(ok);
-    }
-    function linha(x) {
-      var rb = el('button', { cls: 'sec', txt: 'Renovar PIN' }), acoes = [rb];
-      rb.onclick = function () {
-        if (!confirm('Renovar o PIN de ' + x.nome + '? O PIN atual deixa de valer.')) return; rb.disabled = true; aviso.textContent = '';
-        api('pinsrenovar', { perfil: x.perfil, id: x.id }).then(function (r) { if (!r.ok) { rb.disabled = false; aviso.textContent = r.msg; return; } mostraPin(r); })
-          .catch(function (e) { rb.disabled = false; aviso.textContent = offline(e) ? 'Sem internet.' : 'Não foi possível renovar.'; });
-      };
-      if (x.perfil === 'aluno') {
-        var bb = el('button', { cls: 'sec', style: 'margin-left:6px', txt: x.status === 'BLOQUEADO' ? 'Desbloquear' : 'Bloquear' });
-        bb.onclick = function () { api('pinsbloq', { id: x.id, bloquear: x.status !== 'BLOQUEADO' }).then(function (r) { if (r.ok) { x.status = r.status; bb.textContent = r.status === 'BLOQUEADO' ? 'Desbloquear' : 'Bloquear'; aviso.style.color = '#1B7F3B'; aviso.textContent = x.nome + ': ' + (r.status === 'BLOQUEADO' ? 'bloqueado.' : 'desbloqueado.'); } else { aviso.style.color = ''; aviso.textContent = r.msg; } }); };
-        acoes.push(bb);
-      }
-      lista.appendChild(el('div', { cls: 'pres', style: 'flex-direction:column;gap:8px' }, [el('div', {}, [el('b', { txt: x.nome }), el('div', { cls: 'muted', txt: x.id + ' · ' + x.sub + (x.status === 'BLOQUEADO' ? ' · BLOQUEADO' : '') })]), el('div', {}, acoes)]));
-    }
-    function busca() {
-      aviso.style.color = ''; aviso.textContent = ''; lista.textContent = 'Buscando…';
-      api('pinsbusca', { q: q.value }).then(function (d) { lista.textContent = ''; if (!d.itens.length) { aviso.textContent = 'Ninguém encontrado.'; return; } d.itens.forEach(linha); }).catch(function (e) { lista.textContent = ''; lista.appendChild(erroBox(e)); });
-    }
-    b.onclick = busca; q.onkeydown = function (e) { if (e.key === 'Enter') busca(); };
-    $app.appendChild(el('div', { cls: 'card' }, [btnVoltar(), el('h2', { txt: 'Renovar PIN' }), el('div', { cls: 'muted', txt: 'Use quando alguém esqueceu o PIN. O novo PIN aparece uma vez, na sua tela.' }), q, b, aviso, lista, resumo]));
-    api('pinsresumo').then(function (d) { resumo.textContent = 'Acessos da equipe: ' + d.equipe.map(function (e) { return e.nome + ' ' + e.usados + '/' + e.max; }).join(' · '); }).catch(function () {});
-  }
-  function telaCardapioAdm() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Cardápio'));
-    var hoje = new Date(), iso = hoje.getFullYear() + '-' + ('0' + (hoje.getMonth() + 1)).slice(-2) + '-' + ('0' + hoje.getDate()).slice(-2);
-    var dt = el('input', { type: 'date', min: iso, value: iso }), ref = el('select'), prato = el('input', { maxlength: '120', placeholder: 'Ex.: Arroz, feijão e frango assado' }), obs = el('input', { maxlength: '200', placeholder: 'Observação (opcional)' });
-    var msg = el('div', { cls: 'msg' }), lista = el('div'), ok = el('button', { style: 'margin-top:10px;width:100%', txt: 'Publicar no cardápio' });
-    function carrega() {
-      api('cardadm').then(function (d) {
-        if (!ref.options.length) d.refeicoes.forEach(function (x) { ref.appendChild(el('option', { value: x, txt: x })); });
-        lista.textContent = ''; if (!d.itens.length) lista.appendChild(el('div', { cls: 'muted', txt: 'Nada publicado de hoje em diante.' }));
-        d.itens.forEach(function (i) {
-          var ex = el('button', { cls: 'sec', txt: 'Excluir' });
-          ex.onclick = function () { if (!confirm('Excluir ' + i.data + ' · ' + i.refeicao + '?')) return; api('cardexcluir', { data: i.data, refeicao: i.refeicao }).then(function (r) { if (r.ok) carrega(); else msg.textContent = r.msg; }); };
-          lista.appendChild(el('div', { cls: 'pres' }, [el('div', {}, [el('b', { txt: i.data.slice(0, 5) + ' · ' + i.refeicao }), el('div', { txt: i.prato }), i.obs ? el('div', { cls: 'muted', txt: i.obs }) : null]), ex]));
-        });
-      }).catch(function (e) { lista.textContent = ''; lista.appendChild(erroBox(e)); });
-    }
-    ok.onclick = function () {
-      msg.style.color = ''; msg.textContent = ''; if (!dt.value) { msg.textContent = 'Escolha a data.'; return; }
-      var p = dt.value.split('-'); ok.disabled = true;
-      api('cardsalvar', { data: p[2] + '/' + p[1] + '/' + p[0], refeicao: ref.value, prato: prato.value, obs: obs.value }).then(function (r) {
-        ok.disabled = false; if (!r.ok) { msg.textContent = r.msg; return; }
-        msg.style.color = '#1B7F3B'; msg.textContent = r.alterado ? 'Cardápio atualizado.' : 'Publicado!'; prato.value = ''; obs.value = ''; carrega();
-      }).catch(function (e) { ok.disabled = false; msg.textContent = offline(e) ? 'Sem internet.' : 'Não foi possível salvar.'; });
-    };
-    $app.appendChild(el('div', { cls: 'card' }, [btnVoltar(), el('h2', { txt: 'Publicar prato' }), el('label', { txt: 'Data' }), dt, el('label', { txt: 'Refeição' }), ref, el('label', { txt: 'Prato' }), prato, el('label', { txt: 'Observação' }), obs, ok, msg]));
-    $app.appendChild(el('div', { cls: 'card' }, [el('h2', { txt: 'Já publicado' }), lista])); carrega();
-  }
-  // ---------- pesquisas do cardápio: resultados (gestão e cantina) e resposta do aluno ----------
-  function barras(itens) {
-    return el('div', {}, itens.map(function (c) {
-      return el('div', { style: 'margin:6px 0' }, [el('div', { style: 'display:flex;justify-content:space-between;font-size:13px' }, [el('span', { txt: c.op }), el('b', { txt: c.n + ' · ' + c.pct + '%' })]),
-        el('div', { cls: 'prog' }, [el('i', { style: 'width:' + c.pct + '%;background:#0B1F4B' })])]);
+  // ---------- layouts ----------
+  function layFicha(d, logoData) {
+    var P = new Pag(d, logoData);
+    P.titulo('FICHA DO ALUNO · notas e evolução', (d.prof ? 'Prof. ' + d.prof + ' · ' : '') + 'Emissão: ' + hoje());
+    P.info([{ l: 'TURMA', v: d.turma, w: 1.1 }, { l: 'ALUNO', v: d.nome, w: 3.2 }, { l: 'CÓD. / MATRÍCULA', v: d.cod, w: 1.5 }, { l: 'SITUAÇÃO', v: d.situacao || 'Ativo', w: 1 }]);
+    P.cards([{ l: 'MÉDIA GERAL (das médias)', v: d.mediaGeral }, { l: 'COMPONENTES APROVADOS', v: d.aprovados }, { l: 'FALTAS · LIMITE 25%', v: d.faltasTxt || '—', z: 15 }, { l: 'ALERTAS', v: d.alertas, c: d.alertasCor === 'rec' ? VERM : (d.alertasCor === 'ok' ? VERDE : NAVY), z: 13 }]);
+    P.secao('NOTAS POR COMPONENTE');
+    var cols = [{ h: 'Per.', w: 0.8 }, { h: 'Componente', w: 3.0, a: 'l' }, { h: 'AV-1', w: 0.9 }, { h: 'RP-1', w: 0.9 }, { h: 'AV-2', w: 0.9 }, { h: 'Média', w: 1 }, { h: 'Nota (0–10)', w: 2.0, bar: 1 }];
+    if (d.comTurma) cols.push({ h: 'Turma', w: 1 }); cols.push({ h: 'Situação', w: 3.3 });
+    P.tabela(cols, d.comps.map(function (c) {
+      var r = [c.per + 'º', c.comp, c.av1, c.rp1, c.av2, { t: f1(c.media), c: c.cls }, c.media]; if (d.comTurma) r.push(f1(c.turma)); r.push({ t: c.sitTxt, c: c.cls }); return r;
     }));
-  }
-  function telaPesquisas(voltar) {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Pesquisas do cardápio'));
-    var topoBox = el('div', { cls: 'card' }), box = el('div', { txt: 'Carregando…' });
-    if (voltar) { var bv = el('button', { cls: 'sec', style: 'margin-bottom:10px', txt: '← Gestão' }); bv.onclick = voltar; topoBox.appendChild(bv); }
-    topoBox.appendChild(el('h2', { txt: 'Resultados' })); topoBox.appendChild(el('div', { cls: 'muted', txt: 'As respostas dos alunos são anônimas (ninguém vê quem respondeu).' })); $app.appendChild(topoBox); $app.appendChild(box);
-    function form(tipos) {
-      var tp = el('select'), ti = el('input', { maxlength: '120' }), op = el('textarea', { rows: '4', placeholder: 'Uma opção por linha (2 a 8)\nEx.:\nEscondidinho de carne\nStrogonoff de frango' }), fim = el('input', { type: 'date' }), ms = el('div', { cls: 'msg' }), go = el('button', { style: 'margin-top:10px;width:100%', txt: 'Publicar pesquisa' });
-      var dicas = { AVALIAR: 'Ex.: Como você avalia o almoço de hoje?', NOVO: 'Ex.: Qual novo prato você quer no cardápio?', RETIRAR: 'Ex.: Qual prato você retiraria do cardápio?' };
-      Object.keys(tipos).forEach(function (k) { tp.appendChild(el('option', { value: k, txt: tipos[k] })); });
-      var opBox = el('div', { style: 'display:none' }, [el('label', { txt: 'Opções' }), op]);
-      function muda() { opBox.style.display = tp.value === 'AVALIAR' ? 'none' : 'block'; ti.setAttribute('placeholder', dicas[tp.value] || ''); } tp.onchange = muda; muda();
-      go.onclick = function () {
-        ms.style.color = ''; ms.textContent = ''; var f = ''; if (fim.value) { var p = fim.value.split('-'); f = p[2] + '/' + p[1] + '/' + p[0]; } go.disabled = true;
-        api('pesqcriar', { tipo: tp.value, titulo: ti.value, opcoes: op.value, fim: f }).then(function (r) { go.disabled = false; if (!r.ok) { ms.textContent = r.msg; return; } telaPesquisas(voltar); })
-          .catch(function (e) { go.disabled = false; ms.textContent = offline(e) ? 'Sem internet.' : 'Não foi possível publicar.'; });
-      };
-      return el('div', { cls: 'card' }, [el('h2', { txt: 'Nova pesquisa' }), el('label', { txt: 'Tipo' }), tp, el('label', { txt: 'Pergunta' }), ti, opBox, el('label', { txt: 'Encerrar em (opcional)' }), fim, go, ms]);
-    }
-    api('pesqlista').then(function (d) {
-      box.textContent = '';
-      if (d.pode) box.appendChild(form(d.tipos));
-      if (!d.itens.length) box.appendChild(el('div', { cls: 'card muted', txt: 'Nenhuma pesquisa ainda.' }));
-      d.itens.forEach(function (p) {
-        var k = [el('b', { txt: p.titulo }), el('div', { cls: 'muted', txt: p.rotulo + ' · ' + (p.aberta ? 'aberta' + (p.fim ? ' até ' + p.fim : '') : 'encerrada') + ' · ' + p.total + ' resposta(s) · ' + p.pctParticipacao + '% dos alunos' })];
-        if (p.media !== null) k.push(el('div', { style: 'font-size:22px;font-weight:800;color:#0B1F4B;margin:6px 0', txt: '★ ' + String(p.media).replace('.', ',') + ' de 5' }));
-        k.push(barras(p.contagem.map(function (c) { return { op: p.tipo === 'AVALIAR' ? c.op + ' ★' : c.op, n: c.n, pct: c.pct }; })));
-        if (d.pode && p.aberta) { var en = el('button', { cls: 'sec', style: 'margin-top:8px', txt: 'Encerrar pesquisa' }); en.onclick = function () { if (confirm('Encerrar esta pesquisa?')) api('pesqencerrar', { id: p.id }).then(function () { telaPesquisas(voltar); }); }; k.push(en); }
-        box.appendChild(el('div', { cls: 'card' }, k));
-      });
-    }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
-  }
-  function telaPesqAluno() {
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo('Sua opinião sobre o cardápio')); var box = el('div', { txt: 'Carregando…' }); $app.appendChild(box);
-    api('pesqlista').then(function (d) {
-      box.textContent = ''; if (!d.itens.length) { box.appendChild(el('div', { cls: 'card muted', txt: 'Nenhuma pesquisa aberta agora. Volte em breve!' })); return; }
-      d.itens.forEach(function (p) {
-        var c = el('div', { cls: 'card' }, [el('b', { txt: p.titulo }), el('div', { cls: 'muted', txt: p.rotulo + (p.fim ? ' · até ' + p.fim : '') + ' · resposta anônima' })]), ms = el('div', { cls: 'msg' });
-        if (p.respondida) { c.appendChild(el('div', { cls: 'res ok', txt: '✔ Você já respondeu. Obrigado!' })); box.appendChild(c); return; }
-        var rot = { '1': '1 · Ruim', '2': '2', '3': '3 · Regular', '4': '4', '5': '5 · Ótimo' };
-        p.opcoes.forEach(function (o) {
-          var b = el('button', { cls: 'sec', style: 'width:100%;margin-top:8px;text-align:left;padding:13px', txt: p.tipo === 'AVALIAR' ? '★ ' + rot[o] : o });
-          b.onclick = function () {
-            c.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
-            api('pesqresp', { id: p.id, resp: o }).then(function (r) { if (r.ok) { c.textContent = ''; c.appendChild(el('b', { txt: p.titulo })); c.appendChild(el('div', { cls: 'res ok', txt: '✔ Resposta registrada. Obrigado!' })); } else { ms.textContent = r.msg; } })
-              .catch(function (e) { c.querySelectorAll('button').forEach(function (x) { x.disabled = false; }); ms.textContent = offline(e) ? 'Sem internet. Tente de novo.' : 'Não foi possível enviar.'; });
-          }; c.appendChild(b);
-        });
-        c.appendChild(ms); box.appendChild(c);
-      });
-    }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
-  }
-
-  // ---------- professor: boletim ----------
-  function telaBoletim() {
-    $app.textContent = ''; $app.appendChild(topo('Boletim da turma')); var box = el('div', { cls: 'card', txt: 'Carregando…' }); $app.appendChild(box);
-    api('filtros').then(function (d) {
-      var F = d.filtros, sT = el('select'), sC = el('select'), sB = el('select'), res = el('div');
-      function opt(s, v) { s.textContent = ''; v.forEach(function (x) { s.appendChild(el('option', { value: x, txt: x })); }); }
-      function cT() { opt(sC, uniq(F.filter(function (f) { return f.turma === sT.value; }).map(function (f) { return f.comp; }))); cC(); }
-      function cC() { opt(sB, uniq(F.filter(function (f) { return f.turma === sT.value && f.comp === sC.value; }).map(function (f) { return f.bim; }))); car(); }
-      function car() {
-        res.textContent = 'Carregando…';
-        api('boletim', { turma: sT.value, comp: sC.value, bim: sB.value }).then(function (b) {
-          res.textContent = ''; var r = b.resumo;
-          res.appendChild(el('div', { cls: 'kpis' }, [['Estudantes', r.n], ['Aprovados', r.apr], ['Recuperação', r.rec], ['A lançar', r.pend]].map(function (k) { return el('div', { cls: 'kpi' }, [el('b', { txt: k[1] }), el('span', { txt: k[0] })]); })));
-          var t = el('table', {}, [el('tr', {}, [el('th', { cls: 'l', txt: 'Estudante' }), el('th', { txt: 'AV1' }), el('th', { txt: 'RP1' }), el('th', { txt: 'AV2' }), el('th', { txt: 'Média' }), el('th', { txt: 'Situação' })])]);
-          b.linhas.forEach(function (l) { var s = l.media === '' ? 'EM ANDAMENTO' : l.sit; t.appendChild(el('tr', {}, [el('td', { cls: 'l', txt: l.nome }), el('td', { txt: fmt(l.av1) }), el('td', { txt: fmt(l.rp1) }), el('td', { txt: fmt(l.av2) }), el('td', { cls: sitCls(s), txt: fmt(l.media) }), el('td', {}, [el('span', { cls: 'chip ' + sitCls(s), txt: l.pend ? l.pend : s })])])); });
-          res.appendChild(t);
-          var bp = el('button', { style: 'width:100%;margin-top:12px', txt: '📄 Baixar boletim da turma em PDF' });
-          bp.onclick = function () {
-            var nums = b.linhas.filter(function (l) { return l.media !== '' && !isNaN(Number(l.media)); }).map(function (l) { return Number(l.media); });
-            var med = nums.length ? nums.reduce(function (x, y) { return x + y; }, 0) / nums.length : null, mdn = mediana(nums);
-            var ls = b.linhas.map(function (l) { var st = l.media === '' ? 'EM ANDAMENTO' : l.sit; return [l.nome, fmt(l.av1), fmt(l.rp1), fmt(l.av2), { t: fmt(l.media), cls: sitCls(st) }, { t: l.pend ? l.pend : st, cls: sitCls(st) }]; });
-            pdfBoletim('Boletim da turma', sT.value + ' · ' + sC.value + ' · ' + sB.value + 'º bimestre · Prof. ' + S.nome, ['Estudante', 'AV1', 'RP1', 'AV2', 'Média', 'Situação'], ls,
-              [['Estudantes', r.n], ['Aprovados', r.apr], ['Recuperação', r.rec], ['A lançar', r.pend], ['Média da turma', fmt(med)], ['Mediana', fmt(mdn)]], 'Visão do professor: contém a média da turma.', 'Boletim ' + sT.value + ' ' + sC.value);
-          };
-          res.appendChild(bp);
-        }).catch(function (e) { res.textContent = ''; res.appendChild(erroBox(e)); });
-      }
-      opt(sT, uniq(F.map(function (f) { return f.turma; }))); sT.onchange = cT; sC.onchange = cC; sB.onchange = car; box.textContent = '';
-      box.appendChild(el('h2', { txt: 'Boletim da turma' })); [['Turma', sT], ['Componente', sC], ['Bimestre', sB]].forEach(function (x) { box.appendChild(el('label', { txt: x[0] })); box.appendChild(x[1]); }); box.appendChild(res); cT();
-    }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
-  }
-
-  // ---------- professor: chamada por QR ----------
-  var FILA_KEY = 'filaPresenca';
-  function fila() { try { return JSON.parse(localStorage.getItem(FILA_KEY) || '[]'); } catch (e) { return []; } }
-  function salvaFila(f) { localStorage.setItem(FILA_KEY, JSON.stringify(f)); }
-  function sincronizarFila() {
-    var f = fila(); if (!f.length || !S.tok || !navigator.onLine) return;
-    var item = f[0];
-    api(item.a || 'presenca', item).then(function () { var g = fila(); g.shift(); salvaFila(g); atualizaPend(); sincronizarFila(); })
-      .catch(function (e) { if (!offline(e)) { var g = fila(); g.shift(); salvaFila(g); atualizaPend(); sincronizarFila(); } });
-  }
-  window.addEventListener('online', sincronizarFila);
-  function atualizaPend() { var p = $('pend'); if (p) { var n = fila().length; p.textContent = n ? ('⚠ ' + n + ' leitura(s) aguardando internet') : ''; p.style.display = n ? 'block' : 'none'; } }
-  function pararCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
-
-  function decodificar(video, canvas, detector) {
-    if (detector) return detector.detect(video).then(function (r) { return r.length ? r[0].rawValue : null; }).catch(function () { return null; });
-    var w = video.videoWidth, h = video.videoHeight; if (!w) return Promise.resolve(null);
-    canvas.width = w; canvas.height = h; var ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.drawImage(video, 0, 0, w, h);
-    var im = ctx.getImageData(0, 0, w, h), r = window.jsQR(im.data, w, h, { inversionAttempts: 'dontInvert' });
-    return Promise.resolve(r ? r.data : null);
-  }
-  window.__decodificarImagem = function (canvas) { var ctx = canvas.getContext('2d'), im = ctx.getImageData(0, 0, canvas.width, canvas.height), r = window.jsQR(im.data, canvas.width, canvas.height); return r ? r.data : null; };
-
-  function telaChamada() {
-    $app.textContent = ''; $app.appendChild(topo('Chamada por QR')); var box = el('div', { cls: 'card', txt: 'Carregando…' }); $app.appendChild(box);
-    api('filtros').then(function (d) {
-      var F = d.filtros, sT = el('select'), sC = el('select'), sA = el('select'), pend = el('div', { id: 'pend', cls: 'off', style: 'display:none' });
-      function opt(s, v) { s.textContent = ''; v.forEach(function (x) { s.appendChild(el('option', { value: x, txt: x })); }); }
-      function cT() { opt(sC, uniq(F.filter(function (f) { return f.turma === sT.value; }).map(function (f) { return f.comp; }))); }
-      opt(sT, uniq(F.map(function (f) { return f.turma; }))); sT.onchange = cT; cT(); opt(sA, ['1ª aula', '2ª aula', '3ª aula', '4ª aula', '5ª aula', '6ª aula', 'Ensaio', 'Evento']);
-      var video = el('video', { playsinline: '', muted: '', autoplay: '' }), canvas = document.createElement('canvas'), res = el('div'), cont = el('div', { cls: 'muted', txt: 'Presentes lidos nesta sessão: 0' }), lista = el('div');
-      var btnCam = el('button', { txt: '📷 Abrir câmera e ler QR' }), btnLista = el('button', { cls: 'sec', style: 'margin-top:10px;width:100%', txt: 'Ver presentes e faltantes' }), n = 0, vistos = {}, detector = null, loop = null;
-      try { if ('BarcodeDetector' in window) detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { detector = null; }
-      function params() { return { turma: sT.value, comp: sC.value, aula: sA.value }; }
-      function mostra(cls, titulo, sub) { res.textContent = ''; res.appendChild(el('div', { cls: 'res ' + cls }, [el('span', { txt: titulo }), el('small', { txt: sub || '' })])); if (navigator.vibrate) navigator.vibrate(cls === 'ok' ? 80 : [60, 60, 60]); }
-      function enviar(code) {
-        var p = Object.assign(params(), { code: code, ts: Date.now() });
-        api('presenca', p).then(function (r) {
-          if (r.dup) mostra('amb', r.nome + ' · já registrado', 'Presença repetida ignorada (' + r.turma + ')');
-          else { vistos[r.matricula] = 1; n++; cont.textContent = 'Presentes lidos nesta sessão: ' + n; mostra(r.alerta ? 'amb' : 'ok', '✔ ' + r.nome, (r.turma || '') + (r.alerta ? ' · ' + r.alerta : '')); }
-        }).catch(function (e) {
-          if (offline(e)) { var f = fila(); f.push(p); salvaFila(f); atualizaPend(); mostra('amb', 'Sem internet', 'Leitura guardada; envio automático quando voltar.'); }
-          else mostra('rec', 'QR não aceito', String(e.message).replace('Error:', '') === 'QR_INVALIDO' ? 'Código inválido ou vencido. Peça para o aluno atualizar o QR.' : String(e.message));
-        });
-      }
-      function varrer() {
-        if (!stream) return;
-        decodificar(video, canvas, detector).then(function (v) {
-          if (v) { var agora = Date.now(); if (!ultimo[v] || agora - ultimo[v] > 6000) { ultimo[v] = agora; enviar(v); } }
-          loop = setTimeout(varrer, 250);
-        });
-      }
-      btnCam.onclick = function () {
-        if (stream) { pararCam(); btnCam.textContent = '📷 Abrir câmera e ler QR'; video.style.display = 'none'; return; }
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (s) {
-          stream = s; video.srcObject = s; video.style.display = 'block'; video.play(); btnCam.textContent = '■ Parar câmera'; varrer();
-        }).catch(function () { mostra('rec', 'Câmera bloqueada', 'Permita o uso da câmera no navegador.'); });
-      };
-      video.style.display = 'none';
-      btnLista.onclick = function () {
-        lista.textContent = 'Carregando…';
-        api('chamada', params()).then(function (c) {
-          lista.textContent = ''; lista.appendChild(el('h2', { txt: c.presentes + ' presentes · ' + c.faltantes + ' faltantes' }));
-          c.alunos.forEach(function (a) { lista.appendChild(el('div', { cls: 'pres' }, [el('span', { txt: a.nome }), el('span', { cls: a.presente ? 'ok' : 'rec', txt: a.presente ? 'Presente' : 'Falta' })])); });
-        }).catch(function (e) { lista.textContent = ''; lista.appendChild(erroBox(e)); });
-      };
-      box.textContent = ''; box.appendChild(el('h2', { txt: 'Chamada' }));
-      [['Turma', sT], ['Componente', sC], ['Aula', sA]].forEach(function (x) { box.appendChild(el('label', { txt: x[0] })); box.appendChild(x[1]); });
-      box.appendChild(pend); box.appendChild(btnCam); box.appendChild(el('div', { style: 'margin-top:10px' }, [video])); box.appendChild(res); box.appendChild(cont); box.appendChild(btnLista);
-      $app.appendChild(el('div', { cls: 'card' }, [lista])); atualizaPend();
-    }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
-  }
-
-  // ---------- leitor de QR reutilizável (portaria / cantina) ----------
-  function leitor(aoLer, aoErro) {
-    var video = el('video', { playsinline: '', muted: '', autoplay: '' }), canvas = document.createElement('canvas'), btn = el('button', { txt: '📷 Abrir câmera' }), loop = null, detector = null;
-    try { if ('BarcodeDetector' in window) detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { detector = null; }
-    video.style.display = 'none';
-    function varrer() {
-      if (!stream) return;
-      decodificar(video, canvas, detector).then(function (v) {
-        if (v) { var agora = Date.now(); if (!ultimo[v] || agora - ultimo[v] > 8000) { ultimo[v] = agora; aoLer(v); } }
-        loop = setTimeout(varrer, 250);
-      });
-    }
-    btn.onclick = function () {
-      if (stream) { pararCam(); btn.textContent = '📷 Abrir câmera'; video.style.display = 'none'; return; }
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (s) {
-        stream = s; video.srcObject = s; video.style.display = 'block'; video.play(); btn.textContent = '■ Parar câmera'; varrer();
-      }).catch(function () { aoErro('Câmera bloqueada', 'Permita o uso da câmera no navegador.'); });
-    };
-    return [btn, el('div', { style: 'margin-top:10px' }, [video])];
-  }
-  function mostraRes(alvo, cls, titulo, sub) { alvo.textContent = ''; alvo.appendChild(el('div', { cls: 'res ' + cls }, [el('span', { txt: titulo }), el('small', { txt: sub || '' })])); if (navigator.vibrate) navigator.vibrate(cls === 'ok' ? 80 : [60, 60, 60]); }
-  function enviarComFila(acao, p, res, aoOk) {
-    p.a = acao; p.ts = Date.now();
-    api(acao, p).then(aoOk).catch(function (e) {
-      if (offline(e)) { if (acao === 'checkin') p.fila = true; var f = fila(); f.push(p); salvaFila(f); atualizaPend(); mostraRes(res, 'amb', 'Sem internet', 'Leitura guardada; envio automático quando voltar.'); }
-      else { var m = String(e.message).replace('Error:', '').trim(); mostraRes(res, 'rec', 'Não registrado', m === 'QR_INVALIDO' ? 'Código inválido. Aponte para o QR do tablet.' : (m === 'QR_VENCIDO' ? 'Código vencido. Espere o QR do tablet mudar e leia de novo.' : m)); }
+    P.t('Barra = nota do aluno; marca = nota mínima 6,0.' + (d.comTurma ? ' A coluna Turma é a média da turma no componente: apenas informativa, não entra no cálculo da nota.' : ''), M, P.y + 3.6, 6.3, 0, GRY); P.y += 7;
+    // evolucao + frequencia
+    P.livre(34); var y0 = P.y, hw = CW / 2 - 2;
+    P.secao('EVOLUÇÃO POR PERÍODO', M, hw);
+    d.evo.forEach(function (e, i) {
+      var y = P.y; if (i % 2) P.r(M, y, hw, 6, '#F7F9FD'); P.t((i + 1) + 'º per.', M + 2, y + 4.1, 8, 1, INK);
+      if (e.m === null) P.t('sem lançamentos', M + hw / 2 + 4, y + 4.1, 7.5, 0, GRY, 'c');
+      else { P.barra(M + 18, y + 1.3, 40, e.m); P.t(f1(e.m), M + 62, y + 4.2, 8, 1, INK); if (e.v !== null && e.v !== undefined) P.t((e.v > 0 ? '+' : '') + String(e.v.toFixed(1)).replace('.', ',') + (e.v > 0 ? ' (sobe)' : (e.v < 0 ? ' (cai)' : '')), M + hw - 2, y + 4.2, 7.5, 1, e.v < 0 ? VERM : (e.v > 0 ? VERDE : GRY), 'r'); }
+      P.y += 6;
     });
-  }
-  function entradaManual(acaoFn, extra, res, aoOk) {
-    var m = el('input', { inputmode: 'numeric', maxlength: '20', placeholder: 'Matrícula (aluno sem celular)' }), b = el('button', { cls: 'sec', style: 'margin-top:8px;width:100%', txt: 'Registrar pela matrícula' });
-    b.onclick = function () { if (!m.value) return; enviarComFila(acaoFn(), Object.assign({ manual: m.value.trim() }, extra()), res, function (r) { m.value = ''; aoOk(r); }); };
-    return el('div', { style: 'margin-top:14px' }, [el('label', { txt: 'Sem celular ou sem QR' }), m, b]);
-  }
-  // quantidade sem identificação (ex.: "3 alunos da 200 ADM sem celular"): entra nos totais, não em nomes
-  function loteBox(titulo, turmas, acaoFn, extra, res, aoOk) {
-    var t = el('select'), q = el('input', { type: 'number', min: '1', max: '100', value: '1', inputmode: 'numeric' }), b = el('button', { cls: 'sec', style: 'margin-top:8px;width:100%', txt: 'Registrar quantidade' });
-    if (turmas) { t.appendChild(el('option', { value: '', txt: 'Turma…' })); turmas.forEach(function (x) { t.appendChild(el('option', { value: x, txt: x })); }); }
-    b.onclick = function () { var n = parseInt(q.value, 10); if (!(n >= 1)) return; if (turmas && !t.value) { mostraRes(res, 'amb', 'Escolha a turma', ''); return; }
-      enviarComFila(acaoFn(), Object.assign({ lote: { turma: t.value, qtd: n } }, extra()), res, function (r) { q.value = '1'; aoOk(r); }); };
-    var kids = [el('label', { txt: titulo })]; if (turmas) kids.push(t); kids.push(el('label', { txt: 'Quantidade' })); kids.push(q); kids.push(b);
-    return el('div', { style: 'margin-top:14px' }, kids);
-  }
-
-  // ---------- portaria: entrada e saída ----------
-  function telaPortaria() {
-    $app.textContent = ''; $app.appendChild(topo('Portaria · lançamento manual'));
-    var modo = 'entrada', res = el('div'), cont = el('div', { cls: 'muted', txt: 'Lidos nesta sessão: 0' }), n = 0, pend = el('div', { id: 'pend', cls: 'off', style: 'display:none' });
-    var bE = el('button', { txt: '↘ Entrada' }), bS = el('button', { cls: 'sec', style: 'width:100%;margin-top:12px;padding:13px', txt: '↗ Saída' }), seg = el('div', { cls: 'row' }, [bE, bS]);
-    var motivo = el('select'); ['Liberação antecipada', 'Consulta / atendimento', 'Fim do turno', 'Outro motivo'].forEach(function (x) { motivo.appendChild(el('option', { value: x, txt: x })); });
-    var motivoBox = el('div', { style: 'display:none' }, [el('label', { txt: 'Motivo da saída' }), motivo]);
-    function marca() { crBox.style.display = modo === 'entrada' ? 'block' : 'none'; bE.className = modo === 'entrada' ? '' : 'sec'; bS.className = modo === 'saida' ? '' : 'sec'; bE.style.cssText = bS.style.cssText = 'width:100%;margin-top:12px;padding:13px'; motivoBox.style.display = modo === 'saida' ? 'block' : 'none'; res.textContent = ''; }
-    bE.onclick = function () { modo = 'entrada'; marca(); }; bS.onclick = function () { modo = 'saida'; marca(); };
-    var cr = el('select', {}, [el('option', { value: '', txt: 'Padrão (dia útil conta; sáb/dom a confirmar)' }), el('option', { value: 'sim', txt: 'Vai almoçar/comer (conta)' }), el('option', { value: 'nao', txt: 'Não conta refeição' })]);
-    var crBox = el('div', {}, [el('label', { txt: 'Refeição deste aluno' }), cr]);
-    function extra() { if (modo === 'saida') return { motivo: motivo.value }; return cr.value === 'sim' ? { contaRef: true } : (cr.value === 'nao' ? { contaRef: false } : {}); }
-    function ok(r) {
-      var tipo = r.tipo === 'saida' ? 'Saída' : 'Entrada';
-      if (r.lote) { n += r.qtd; cont.textContent = 'Lidos nesta sessão: ' + n; mostraRes(res, 'ok', '✔ ' + r.qtd + ' aluno(s) · ' + r.turma, tipo + ' sem identificação · ' + r.hora); }
-      else if (r.dup) mostraRes(res, 'amb', r.nome + ' · ' + tipo.toLowerCase() + ' já registrada', 'Às ' + r.hora + ' (' + r.turma + ')');
-      else { n++; cont.textContent = 'Lidos nesta sessão: ' + n; mostraRes(res, 'ok', (r.tipo === 'saida' ? '↗ ' : '✔ ') + r.nome, (r.turma || '') + ' · ' + r.hora + (r.manual ? ' · manual' : '')); }
+    var yFim = P.y; P.y = y0; var fx = M + CW / 2 + 2;
+    P.secao('FREQUÊNCIA', fx, hw); var fy = P.y;
+    (d.freq && d.freq.linhas ? d.freq.linhas : ['Sem registros de frequência no período.']).forEach(function (l, i) { P.t(l, fx + 2, fy + 4.2 + i * 5.2, 7.5, i === 0 ? 1 : 0, INK); });
+    if (d.freq && d.freq.pct !== null && d.freq.pct !== undefined) {
+      var bw = hw - 8, by = fy + 4.2 + (d.freq.linhas.length) * 5.2 + 1; P.r(fx + 4, by, bw, 3.4, '#E4E9F5'); var p = Math.min(30, d.freq.pct);
+      P.r(fx + 4, by, bw * p / 30, 3.4, d.freq.pct >= 25 ? VERM : (d.freq.pct >= 15 ? AMBAR : VERDE)); P.r(fx + 4 + bw * 15 / 30 - 0.15, by - 0.6, 0.3, 4.6, '#222222'); P.r(fx + 4 + bw * 25 / 30 - 0.15, by - 0.6, 0.3, 4.6, '#222222');
+      P.t('15%', fx + 4 + bw * 15 / 30, by + 7, 5.8, 0, GRY, 'c'); P.t('25%', fx + 4 + bw * 25 / 30, by + 7, 5.8, 0, GRY, 'c');
     }
-    var box = el('div', { cls: 'card' }, [el('div', { cls: 'muted', txt: 'Para aluno sem celular, sem bateria ou que esqueceu. O aluno com celular lê o QR do tablet (aba Estação).' }), seg, motivoBox, crBox, pend].concat([res, cont, buscaNome(function () { return modo; }, extra, res, ok), entradaManual(function () { return modo; }, extra, res, ok)]));
-    var loteHolder = el('div'); box.appendChild(loteHolder); $app.appendChild(box); marca(); atualizaPend();
-    api('hoje').then(function (d) { loteHolder.appendChild(loteBox('Sem identificação (informe turma e quantidade)', d.turmas || [], function () { return modo; }, extra, res, ok)); }).catch(function () {});
+    P.y = Math.max(yFim, y0 + 6.2 + 5.2 * 4 + 6) + 3;
+    // orientacoes
+    P.livre(20); P.secao('ORIENTAÇÕES');
+    d.orient.forEach(function (o, i) { P.r(M, P.y, CW, 6, i % 2 ? '#F7F9FD' : '#FFFFFF'); P.t(cabe(o, 7.8, false, CW - 4), M + 2, P.y + 4.1, 7.8, 0, INK); P.y += 6; });
+    P.y += 3;
+    // graficos + QR
+    var gh = 62; P.livre(gh + 8); P.secao('GRÁFICOS · média por componente e por período (verde >= 7,0 · âmbar 6,0 a 6,9 · vermelho < 6,0)');
+    var gy = P.y + 1.5, w1 = 86, w2 = 58, qx = M + w1 + w2 + 6;
+    P.vbars(M, gy, w1, gh, 'Média por componente', d.comps.map(function (c) { return { r: c.comp, a: c.media, b: c.turma }; }), d.comTurma);
+    P.vbars(M + w1 + 3, gy, w2, gh, 'Média por período', d.evo.map(function (e, i) { return { r: (i + 1) + 'º per.', a: e.m }; }), false);
+    var qw = CW - (qx - M); var q = Math.min(qw - 2, 32); P.r(qx + (qw - q) / 2 - 1.5, gy, q + 3, q + 3, '#FFFFFF', { s: LINE });
+    P.ops.push({ k: 'qr', m: matrizQR(d.qr.url), x: qx + (qw - q) / 2, y: gy + 1.5, w: q });
+    quebra('Aponte a câmera do celular para abrir a ficha digital.', 6, false, qw).forEach(function (l, i) { P.t(l, qx + qw / 2, gy + q + 8 + i * 2.8, 6, 0, GRY, 'c'); });
+    P.y = gy + gh + 2; P.rodapes(); return P.pages;
   }
+  function layBoletim(d, logoData) {
+    var P = new Pag(d, logoData), c = d.cards;
+    P.titulo('BOLETIM DA TURMA · relatório de notas e indicadores', 'Apoio ao acompanhamento do lançamento de notas');
+    P.info([{ l: 'TURMA', v: d.turma, w: 1 }, { l: 'COMPONENTE', v: d.comp, w: 2 }, { l: 'PROFESSOR', v: d.prof, w: 2 }, { l: 'PERÍODO', v: d.periodo, w: 1 }, { l: 'EMISSÃO', v: hoje(), w: 1 }]);
+    P.cards([{ l: 'ESTUDANTES', v: String(c.n), s: 'média da turma ' + f1(c.medTurma) + ' · mediana ' + f1(c.mdn) }, { l: 'APROVADOS', v: String(c.apr), c: VERDE, s: c.pct + ' da turma' }, { l: 'EM RECUPERAÇÃO', v: String(c.rec), c: VERM, s: 'RP-1: ' + c.conv + ' convocados · ' + c.recup + ' recuperados' }, { l: 'A LANÇAR', v: String(c.pend), c: AMBAR, s: 'AV-2: ' + c.pAv2 + ' · RP-1: ' + c.pRp1 + ' · AV-1: ' + c.pAv1 }]);
+    P.t('LISTA NOMINAL', M, P.y + 2, 7.5, 1, INK); P.y += 4;
+    var cols = [{ h: '#', w: 0.6 }, { h: 'Estudante', w: 3.6, a: 'l' }, { h: 'AV-1', w: 0.9 }, { h: 'RP-1', w: 0.9 }, { h: 'AV-2', w: 0.9 }, { h: 'Média', w: 1 }, { h: 'Nota (0–10)', w: 2.1, bar: 1 }, { h: 'Situação', w: 2.2 }, { h: 'Lançamento', w: 2 }];
+    P.tabela(cols, d.rows.map(function (r, i) { return [String(i + 1), r.nome, r.av1, r.rp1, r.av2, { t: f1(r.media), c: r.cls, b: 1 }, r.media, { t: r.sitTxt, c: r.cls }, { t: r.lanc, c: r.lancCls }]; }));
+    P.livre(14); var y = P.y + 1; P.r(M, y, CW, 0.5, NAVY); P.r(M, y + 0.5, CW, 7, BG);
+    var tot = cols.reduce(function (s, k) { return s + k.w; }, 0), cx = M, pos = [];
+    cols.forEach(function (k) { pos.push([cx, CW * k.w / tot]); cx += CW * k.w / tot; });
+    P.t('MÉDIA DA TURMA', M + 2, y + 5, 7.5, 1, NAVY);
+    [['av1', 2], ['rp1', 3], ['av2', 4]].forEach(function (a) { P.t(f1(d.medias[a[0]]), pos[a[1]][0] + pos[a[1]][1] / 2, y + 5, 8.2, 1, INK, 'c'); });
+    P.t(f1(d.medias.media), pos[5][0] + pos[5][1] / 2, y + 5, 8.2, 1, VERDE, 'c'); P.barra(pos[6][0] + 2, y + 2.4, pos[6][1] - 4, d.medias.media);
+    P.t(c.pct + ' aprovados', pos[7][0] + pos[7][1] / 2, y + 5, 7.5, 1, INK, 'c');
+    P.y = y + 10;
+    quebra('Média = melhor entre AV-1 e RP-1, combinada com a AV-2 (média simples; sem AV-2, vale a 1ª avaliação), arredondada a 1 casa. APROVADO >= 6,0 · RECUPERAÇÃO < 6,0. "Lançamento" mostra o que ainda falta lançar.', 6.3, false, CW).forEach(function (l, i) { P.t(l, M, P.y + 2 + i * 2.8, 6.3, 0, GRY); });
+    P.y += 9; P.rodapes(); return P.pages;
+  }
+  function layGenerico(d, logoData) {
+    var P = new Pag(d, logoData); P.titulo(d.titulo, ''); quebra(d.sub || '', 8.5, false, CW).slice(0, 2).forEach(function (t, i) { P.t(t, M, P.y - 3.2 + i * 4, 8.5, 0, GRY); }); P.y += 2;
+    if (d.kpis && d.kpis.length) P.cards(d.kpis.slice(0, 6).map(function (k) { return { l: String(k[0]).toUpperCase(), v: String(k[1]), z: 15 }; }));
+    var tot = (d.w || d.cols.map(function () { return 1; }));
+    P.tabela(d.cols.map(function (h, i) { return { h: h, w: tot[i], a: i === 0 ? 'l' : 'c' }; }), d.rows);
+    P.y += 2; P.rodapes(); return P.pages;
+  }
+  function layout(d, logoData) { return d.tipo === 'ficha' ? layFicha(d, logoData) : (d.tipo === 'boletim' ? layBoletim(d, logoData) : layGenerico(d, logoData)); }
 
-  // ---------- cantina: refeição servida ----------
-  function telaRefeicao() {
-    $app.textContent = ''; $app.appendChild(topo('Cantina · refeição servida'));
-    var sel = el('select'); ['Café da manhã', 'Almoço', 'Lanche da tarde'].forEach(function (x) { sel.appendChild(el('option', { value: x, txt: x })); });
-    var res = el('div'), cont = el('div', { cls: 'muted', txt: 'Servidos nesta sessão: 0' }), n = 0, pend = el('div', { id: 'pend', cls: 'off', style: 'display:none' });
-    function ok(r) {
-      if (r.lote) { n += r.qtd; cont.textContent = 'Servidos nesta sessão: ' + n; mostraRes(res, 'ok', '✔ ' + r.qtd + ' sem leitura', r.refeicao); }
-      else if (r.dup) mostraRes(res, 'amb', r.nome + ' · já foi servido', sel.value + ' (' + r.turma + ')');
-      else { n++; cont.textContent = 'Servidos nesta sessão: ' + n; mostraRes(res, r.aviso ? 'amb' : 'ok', '✔ ' + r.nome, (r.turma || '') + (r.aviso ? ' · ' + r.aviso : '')); }
-    }
-    function extra() { return { refeicao: sel.value }; }
-    $app.appendChild(el('div', { cls: 'card' }, [el('h2', { txt: 'Refeição (direção)' }), el('label', { txt: 'Refeição em andamento' }), sel, pend].concat([res, cont,
-      entradaManual(function () { return 'refeicao'; }, extra, res, ok), loteBox('Servidos sem leitura do QR (só quantidade)', null, function () { return 'refeicao'; }, extra, res, ok)])));
-    atualizaPend();
+  // ---------- renderizadores ----------
+  function rgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+  function renderPdf(pages) {
+    var pdf = new (J())({ unit: 'mm', format: 'a4', compress: true });
+    pages.forEach(function (ops, pi) {
+      if (pi) pdf.addPage();
+      ops.forEach(function (o) {
+        if (o.k === 'rect') {
+          var f = rgb(o.f); pdf.setFillColor(f[0], f[1], f[2]);
+          if (o.s) { var s = rgb(o.s); pdf.setDrawColor(s[0], s[1], s[2]); pdf.setLineWidth(0.2); pdf.rect(o.x, o.y, o.w, o.h, 'FD'); } else pdf.rect(o.x, o.y, o.w, o.h, 'F');
+        } else if (o.k === 'tri') { var g = rgb(o.f); pdf.setFillColor(g[0], g[1], g[2]); pdf.triangle(o.p[0][0], o.p[0][1], o.p[1][0], o.p[1][1], o.p[2][0], o.p[2][1], 'F'); }
+        else if (o.k === 'txt') { var c = rgb(o.c); pdf.setTextColor(c[0], c[1], c[2]); pdf.setFont('helvetica', o.b ? 'bold' : 'normal'); pdf.setFontSize(o.z); pdf.text(String(o.s), o.x, o.y, { align: o.a === 'c' ? 'center' : (o.a === 'r' ? 'right' : 'left') }); }
+        else if (o.k === 'img') { try { pdf.addImage(o.d, 'PNG', o.x, o.y, o.w, o.h); } catch (e) { } }
+        else if (o.k === 'qr') { pdf.setFillColor(0, 0, 0); var n = o.m.length, u = o.w / (n + 4); for (var r = 0; r < n; r++) for (var c2 = 0; c2 < n; c2++) if (o.m[r][c2]) pdf.rect(o.x + (c2 + 2) * u, o.y + (r + 2) * u, u + 0.02, u + 0.02, 'F'); }
+      });
+    });
+    return pdf.output('blob');
   }
-
-
-  // ---------- estação: QR fixo que muda a cada 30 s (tablet da portaria / cantina) ----------
-  function hmacHex(msg, key) {
-    var enc = new TextEncoder();
-    return crypto.subtle.importKey('raw', enc.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']).then(function (k) { return crypto.subtle.sign('HMAC', k, enc.encode(msg)); })
-      .then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+  function renderJpg(pages) {
+    var K = 1240 / PW, pt = K * 25.4 / 72, cv = document.createElement('canvas'); cv.width = 1240; cv.height = Math.round(PH * K * pages.length);
+    var x = cv.getContext('2d'); x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, cv.width, cv.height); var pend = [];
+    pages.forEach(function (ops, pi) {
+      var oy = pi * PH; if (pi) { x.fillStyle = '#C9D0E3'; x.fillRect(0, oy * K - 3, cv.width, 6); }
+      ops.forEach(function (o) {
+        if (o.k === 'rect') { x.fillStyle = o.f; x.fillRect(o.x * K, (o.y + oy) * K, o.w * K, o.h * K); if (o.s) { x.strokeStyle = o.s; x.lineWidth = 1.5; x.strokeRect(o.x * K, (o.y + oy) * K, o.w * K, o.h * K); } }
+        else if (o.k === 'tri') { x.fillStyle = o.f; x.beginPath(); x.moveTo(o.p[0][0] * K, (o.p[0][1] + oy) * K); x.lineTo(o.p[1][0] * K, (o.p[1][1] + oy) * K); x.lineTo(o.p[2][0] * K, (o.p[2][1] + oy) * K); x.closePath(); x.fill(); }
+        else if (o.k === 'txt') { x.fillStyle = o.c; x.font = (o.b ? 'bold ' : '') + (o.z * pt) + 'px Helvetica, Arial, sans-serif'; x.textAlign = o.a === 'c' ? 'center' : (o.a === 'r' ? 'right' : 'left'); x.textBaseline = 'alphabetic'; x.fillText(String(o.s), o.x * K, (o.y + oy) * K); }
+        else if (o.k === 'img') { pend.push(new Promise(function (ok) { var im = new Image(); im.onload = function () { x.drawImage(im, o.x * K, (o.y + oy) * K, o.w * K, o.h * K); ok(); }; im.onerror = ok; im.src = o.d; })); }
+        else if (o.k === 'qr') { var n = o.m.length, u = o.w * K / (n + 4); x.fillStyle = '#000000'; for (var r2 = 0; r2 < n; r2++) for (var c2 = 0; c2 < n; c2++) if (o.m[r2][c2]) x.fillRect(o.x * K + (c2 + 2) * u, (o.y + oy) * K + (r2 + 2) * u, u + 0.5, u + 0.5); }
+      });
+    });
+    return Promise.all(pend).then(function () { return new Promise(function (ok) { cv.toBlob(ok, 'image/jpeg', 0.92); }); });
   }
-  function telaEstacao(grupo) {
-    var MODOS = { P: [['E', '↘ ENTRADA'], ['S', '↗ SAÍDA']], C: [['R0', '☕ Café'], ['R1', '🍽 Almoço'], ['R2', '🥪 Lanche']], D: [['E', '↘ Entrada'], ['S', '↗ Saída'], ['R0', '☕ Café'], ['R1', '🍽 Almoço'], ['R2', '🥪 Lanche']] }[grupo];
-    var modo = MODOS[0][0], chave = '', off = 0, slotMs = 30000, ult = '', ocupado = false;
-    var img = el('img', { alt: 'QR da estação', style: 'display:none' }), barra = el('i'), titulo = el('div', { cls: 'estt', txt: '' }), msg = el('div', { cls: 'muted', txt: 'Conectando…' });
-    var seg = el('div', { cls: 'row' }, MODOS.map(function (m) { var b = el('button', { txt: m[1], cls: m[0] === modo ? '' : 'sec' }); b.onclick = function () { modo = m[0]; ult = ''; seg.querySelectorAll('button').forEach(function (x) { x.className = 'sec'; }); b.className = ''; tick(); }; return b; }));
-    limpaTimers(); $app.textContent = ''; $app.appendChild(topo(grupo === 'C' ? 'Cantina · QR da refeição' : 'Estação · QR do tablet'));
-    var fs = el('button', { cls: 'sec', style: 'margin-top:8px', txt: '⛶ Tela cheia' }); fs.onclick = function () { try { document.documentElement.requestFullscreen(); } catch (e) {} };
-    $app.appendChild(el('div', { cls: 'card qrbox' }, [seg, titulo, img, el('div', { cls: 'bar' }, [barra]), msg, el('div', { cls: 'muted', style: 'margin-top:8px', txt: 'Deixe esta tela aberta e voltada para os alunos. O código muda sozinho a cada 30 segundos. Aluno: abra o app, toque em "Registrar" e aponte a câmera. Pode usar 2 tablets (entre com o login da portaria nos dois).' }), fs]));
-    function carrega() {
-      api('estacao').then(function (r) { chave = r.chave; slotMs = r.slotMs || 30000; off = r.agora - Date.now(); msg.textContent = 'Pronto.'; tick(); })
-        .catch(function (e) { msg.textContent = offline(e) ? 'Sem internet para iniciar a estação. Tentando de novo…' : String(e.message); });
-    }
-    function tick() {
-      if (!chave || ocupado) return;
-      var agora = Date.now() + off, slot = Math.floor(agora / slotMs), chv = modo + '.' + slot;
-      barra.style.width = (100 - (agora % slotMs) * 100 / slotMs) + '%';
-      var m = MODOS.filter(function (x) { return x[0] === modo; })[0]; titulo.textContent = m[1];
-      if (chv === ult) return; ocupado = true;
-      hmacHex(chv, chave).then(function (h) { ult = chv; desenharQR(chv + '.' + h.slice(0, 16), img); img.style.display = 'inline-block'; ocupado = false; })
-        .catch(function () { ocupado = false; msg.textContent = 'Este navegador não calcula o código (use Chrome com https).'; });
-    }
-    carrega(); timers.push(setInterval(tick, 500)); timers.push(setInterval(carrega, 1800000));
-    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {}
-  }
-
-  // ---------- aluno: lê o QR da estação ----------
-  function telaRegistrar() {
-    $app.textContent = ''; $app.appendChild(topo('Registrar presença ou refeição'));
-    var res = el('div'), pend = el('div', { id: 'pend', cls: 'off', style: 'display:none' });
-    function ok(r) {
-      if (r.refeicao) { if (r.dup) mostraRes(res, 'amb', 'Refeição já registrada', r.refeicao); else mostraRes(res, r.aviso ? 'amb' : 'ok', '✔ ' + r.refeicao + ' registrado', r.aviso || r.hora || ''); return; }
-      var t = r.tipo === 'saida' ? 'Saída' : 'Entrada';
-      if (r.dup) mostraRes(res, 'amb', t + ' já registrada', 'Às ' + (r.hora || ''));
-      else mostraRes(res, 'ok', '✔ ' + t + ' registrada', (r.hora || '') + (r.fds ? ' · fim de semana: a portaria confirma sua refeição' : ''));
-    }
-    var nodes = leitor(function (v) { enviarComFila('checkin', { code: v }, res, ok); }, function (t, s2) { mostraRes(res, 'rec', t, s2); });
-    $app.appendChild(el('div', { cls: 'card' }, [el('h2', { txt: 'Aponte para o QR do tablet' }), el('div', { cls: 'muted', txt: 'Portaria: entrada ou saída. Cantina: refeição. Sem internet? A leitura fica guardada e é enviada quando voltar.' }), pend].concat(nodes).concat([res])));
-    atualizaPend();
-  }
-
-  // ---------- portaria: fim de semana ----------
-  function telaFds() {
-    $app.textContent = ''; $app.appendChild(topo('Sábado e domingo · confirmar refeição'));
-    var box = el('div', { cls: 'card', txt: 'Carregando…' }); $app.appendChild(box);
-    function carrega() {
-      api('fds').then(function (d) {
-        box.textContent = ''; box.appendChild(el('h2', { txt: 'Quem vai comer hoje?' }));
-        box.appendChild(el('div', { cls: 'muted', txt: d.fds ? 'Confirme com cada aluno. "Não" = não conta na previsão de refeições.' : 'Hoje não é sábado nem domingo: a confirmação só vale no fim de semana.' }));
-        if (!d.itens.length) box.appendChild(el('div', { cls: 'muted', style: 'margin-top:10px', txt: 'Nenhum aluno registrado hoje.' }));
-        d.itens.forEach(function (x) {
-          var st = el('span', { cls: x.ok === 'SIM' ? 'ok' : (x.ok === 'NAO' ? 'rec' : 'amb'), txt: x.ok === 'SIM' ? 'Vai comer' : (x.ok === 'NAO' ? 'Não vai' : 'Pendente') });
-          var bs = el('button', { style: 'padding:8px 14px', txt: 'Sim' }), bn = el('button', { cls: 'sec', style: 'padding:8px 14px;margin-left:6px', txt: 'Não' });
-          function envia(v) { bs.disabled = bn.disabled = true; api('confirmaref', { mat: x.mat, ok: v }).then(function () { carrega(); }).catch(function (e) { bs.disabled = bn.disabled = false; st.textContent = offline(e) ? 'Sem internet' : String(e.message); }); }
-          bs.onclick = function () { envia('SIM'); }; bn.onclick = function () { envia('NAO'); };
-          box.appendChild(el('div', { cls: 'pres' }, [el('div', {}, [el('b', { txt: x.nome }), el('div', { cls: 'muted', txt: x.turma + ' · ' + x.hora }), st]), el('div', {}, [bs, bn])]));
-        });
-        var b = el('button', { cls: 'sec', style: 'margin-top:12px', txt: '↻ Atualizar' }); b.onclick = carrega; box.appendChild(b);
-      }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
-    }
-    carrega();
-  }
-
-  // ---------- cantina: lista da turma (só primeiro nome) ----------
-  function telaListaCantina() {
-    $app.textContent = ''; $app.appendChild(topo('Cantina · lista da turma'));
-    var tSel = el('select'), rSel = el('select'), lista = el('div'), res = el('div'), turmasL = [];
-    ['Café da manhã', 'Almoço', 'Lanche da tarde'].forEach(function (x) { rSel.appendChild(el('option', { value: x, txt: x })); }); rSel.value = 'Almoço';
-    var card = el('div', { cls: 'card' }, [el('h2', { txt: 'Turma liberada ou lanche avulso' }), el('div', { cls: 'muted', txt: 'Use quando poucos alunos ficaram na escola. Só aparece número e primeiro nome. Cinza = já saiu ou não está na escola.' }),
-      el('label', { txt: 'Turma' }), tSel, el('label', { txt: 'Refeição' }), rSel, res, lista]);
-    $app.appendChild(card);
-    function carrega() {
-      if (!tSel.value) return; lista.textContent = 'Carregando…';
-      api('cantturma', { turma: tSel.value, refeicao: rSel.value }).then(function (d) {
-        lista.textContent = ''; if (!d.itens.length) lista.appendChild(el('div', { cls: 'muted', txt: 'Nenhum aluno nesta turma.' }));
-        d.itens.forEach(function (i) {
-          var b = el('button', { style: 'width:100%;margin-top:6px;text-align:left;padding:13px' + (i.estado === 'cinza' ? ';opacity:.45' : ''), cls: i.estado === 'servido' ? 'sec' : '', txt: i.n + ' · ' + i.nome + (i.estado === 'servido' ? '  ✔ servido' : '') });
-          if (i.estado !== 'ativo') b.disabled = true;
-          b.onclick = function () { b.disabled = true; api('cantregistra', { k: i.k, refeicao: rSel.value }).then(function (r) { if (r.dup) mostraRes(res, 'amb', i.nome + ' · já servido', rSel.value); else mostraRes(res, 'ok', '✔ ' + i.nome, rSel.value); carrega(); }).catch(function (e) { b.disabled = false; mostraRes(res, 'rec', 'Não registrado', offline(e) ? 'Sem internet.' : String(e.message)); }); };
-          lista.appendChild(b);
-        });
-        var rb = el('button', { cls: 'sec', style: 'margin-top:10px', txt: '↻ Atualizar' }); rb.onclick = carrega; lista.appendChild(rb);
-      }).catch(function (e) { lista.textContent = ''; lista.appendChild(erroBox(e)); });
-    }
-    tSel.onchange = carrega; rSel.onchange = carrega;
-    api('hoje').then(function (d) {
-      turmasL = d.turmas || []; tSel.appendChild(el('option', { value: '', txt: 'Escolha a turma…' })); turmasL.forEach(function (x) { tSel.appendChild(el('option', { value: x, txt: x })); });
-      card.appendChild(loteBox('Só a quantidade (sem lista)', turmasL, function () { return 'refeicao'; }, function () { return { refeicao: rSel.value }; }, res, function (r) { mostraRes(res, 'ok', '✔ ' + r.qtd + ' servido(s)', rSel.value); }));
-    }).catch(function (e) { lista.appendChild(erroBox(e)); });
-  }
-
-  // ---------- painel do dia (portaria, cantina e direção): gráficos ----------
-  function kpi(v, l) { return el('div', { cls: 'kpi' }, [el('b', { txt: v }), el('span', { txt: l })]); }
-  function barH(rot, v, tot, txt, cor) { var p = tot ? Math.min(100, v * 100 / tot) : 0; return el('div', { cls: 'hb' }, [el('div', { cls: 'hbt' }, [el('span', { txt: rot }), el('b', { txt: txt })]), el('div', { cls: 'prog' }, [el('i', { style: 'width:' + p + '%;background:' + (cor || 'var(--navy)') })])]); }
-  function barsV(itens, cor) {
-    var max = Math.max.apply(null, itens.map(function (x) { return x.n; }).concat([1])), box = el('div', { cls: 'vb' });
-    itens.forEach(function (x) { box.appendChild(el('div', { cls: 'vbc' }, [el('small', { txt: x.n ? x.n : '' }), el('i', { style: 'height:' + Math.max(2, x.n * 100 / max) + '%;background:' + (cor || 'var(--navy)') }), el('small', { txt: x.faixa.slice(0, 5) })])); });
-    return el('div', { cls: 'vbw' }, [box]);
-  }
-  function telaHoje() {
-    $app.textContent = ''; $app.appendChild(topo('Painel de hoje'));
-    var box = el('div', { cls: 'card', txt: 'Carregando…' }); $app.appendChild(box);
-    function carrega() {
-      api('hoje').then(function (d) {
-        box.textContent = '';
-        if (d.simulado) box.appendChild(el('div', { cls: 'off', txt: 'Dados de demonstração (simulados) · nenhum aluno real' }));
-        box.appendChild(el('h2', { txt: d.data + ' · atualizado às ' + d.agora }));
-        box.appendChild(el('div', { cls: 'kpis' }, [kpi(d.naEscola, 'Na escola agora'), kpi(d.presentes, 'Presentes (' + d.pctPresenca + '%)'), kpi(d.sairam, 'Já saíram'), kpi(d.ausentes, 'Ausentes')]));
-        box.appendChild(el('div', { cls: 'muted', txt: d.media5 === null ? 'Sem dias anteriores para comparar.' : 'Média de presentes nos últimos ' + d.diasBase + ' dias: ' + d.media5 + '.' }));
-        box.appendChild(el('h2', { style: 'margin-top:16px', txt: 'Refeições: servidos ÷ esperados' }));
-        d.refeicoes.forEach(function (r) {
-          var cls = r.status === 'encerrada' ? 'ok' : (r.status === 'em andamento' ? 'amb' : '');
-          var linha = r.status === 'prevista' ? ('Esperados: ' + r.esperados + (r.previsao !== null ? ' · previsão de servidos: ~' + r.previsao : '')) : ('Esperados ' + r.esperados + ' · servidos ' + r.servidos);
-          var c = el('div', { cls: 'meal' }, [el('div', { cls: 'hbt' }, [el('b', { txt: r.nome + ' · ' + r.hora }), el('span', { cls: 'chip ' + (cls || 'amb'), txt: r.status })]),
-            el('div', { cls: 'big', txt: r.status === 'prevista' ? (r.previsao !== null ? '~' + r.previsao : '—') : r.servidos + (r.pct !== null ? ' · ' + r.pct + '%' : '') }),
-            el('div', { cls: 'prog' }, [el('i', { style: 'width:' + Math.min(100, r.pct || 0) + '%;background:' + (r.pct >= 90 ? 'var(--grn)' : 'var(--yel)') })]),
-            el('div', { cls: 'muted', txt: linha + (r.adesaoMedia !== null ? ' · adesão média: ' + r.adesaoMedia + '%' : '') })]);
-          box.appendChild(c);
-        });
-        box.appendChild(el('div', { cls: 'muted', txt: 'Esperados = quem já tinha chegado e ainda não tinha saído até o horário da refeição (liberações antecipadas descontadas). Cada aluno conta uma vez por refeição.' }));
-        if (d.chegadas.length) { box.appendChild(el('h2', { style: 'margin-top:16px', txt: 'Chegadas por horário (a cada 15 min)' })); box.appendChild(barsV(d.chegadas, 'var(--navy)')); }
-        if (d.saidas.length) { box.appendChild(el('h2', { style: 'margin-top:16px', txt: 'Saídas por horário' })); box.appendChild(barsV(d.saidas, 'var(--red)')); }
-        if (d.encerrado) box.appendChild(el('div', { cls: 'off', txt: 'Expediente encerrado (após ' + d.fim + '): sem lanche e sem registro de saída.' }));
-        if (d.fds) box.appendChild(el('div', { cls: 'off', txt: 'Fim de semana: refeição só conta depois da confirmação da portaria. Pendentes: ' + d.pendFds }));
-        function grupo(tit, arr) {
-          box.appendChild(el('h2', { style: 'margin-top:16px', txt: tit }));
-          arr.forEach(function (x) { box.appendChild(barH(x.k, x.presentes, x.total, x.presentes + '/' + x.total + ' · ' + x.pct + '%', x.pct >= 85 ? 'var(--grn)' : 'var(--navy)')); box.appendChild(el('div', { cls: 'muted', txt: 'Servidos: café ' + x.serv[0] + ' · almoço ' + x.serv[1] + ' · lanche ' + x.serv[2] })); });
-        }
-        if (d.porSerie && d.porSerie.length) grupo('Por série (100 / 200 / 300)', d.porSerie);
-        if (d.porCurso && d.porCurso.length) grupo('Por curso (ADM / INT / MKT)', d.porCurso);
-        box.appendChild(el('h2', { style: 'margin-top:16px', txt: 'Presença por turma' }));
-        d.porTurma.forEach(function (x) { box.appendChild(barH(x.turma, x.presentes, x.total, x.presentes + '/' + x.total + ' · ' + x.pct + '%', x.pct >= 85 ? 'var(--grn)' : 'var(--navy)')); });
-        if (d.ultimos && d.ultimos.length) { box.appendChild(el('h2', { style: 'margin-top:16px', txt: 'Últimas entradas' })); d.ultimos.forEach(function (u) { box.appendChild(el('div', { cls: 'pres' }, [el('span', { txt: u.nome + ' · ' + u.turma }), el('span', { cls: 'muted', txt: u.hora })])); }); }
-        var b = el('button', { cls: 'sec', style: 'margin-top:12px', txt: '↻ Atualizar' }); b.onclick = carrega; box.appendChild(b);
-        var mb = el('div'); box.appendChild(mb);
-        api('mensal').then(function (m) {
-          mb.appendChild(el('h2', { style: 'margin-top:18px', txt: 'Refeições por mês · ' + m.ano }));
-          var t = el('table', { cls: 'tb' }, [el('tr', {}, ['Mês', 'Café', 'Almoço', 'Lanche', 'Total'].map(function (h) { return el('th', { txt: h }); }))]);
-          m.meses.forEach(function (x) { t.appendChild(el('tr', {}, [x.rot.toUpperCase() + (x.fechado ? '' : '*'), x.cafe, x.almoco, x.lanche, x.total].map(function (v) { return el('td', { txt: String(v) }); }))); });
-          var y = m.totalAno; t.appendChild(el('tr', { style: 'font-weight:800' }, ['TOTAL ' + m.ano, y.cafe, y.almoco, y.lanche, y.total].map(function (v) { return el('td', { txt: String(v) }); })));
-          mb.appendChild(t); mb.appendChild(el('div', { cls: 'muted', txt: '* mês em andamento. Meses fechados ficam guardados só com os totais.' + (m.anoAnterior ? ' Ano anterior: ' + m.anoAnterior.total + ' refeições.' : '') }));
-        }).catch(function () {});
-      }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
-    }
-    carrega(); timers.push(setInterval(carrega, 60000));
-  }
-
-  // ---------- início ----------
-  if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); }); }
-  if (S.tok) iniciar(); else telaLogin();
+  function prepara(d) { return carregaLib().then(logo).then(function (l) { return layout(d, l); }); }
+  window.DocGen = {
+    pdf: function (d) { return prepara(d).then(renderPdf); },
+    jpg: function (d) { return prepara(d).then(renderJpg); },
+    paginas: function (d) { return prepara(d).then(function (p) { return p.length; }); },
+    lib: carregaLib, _lay: function (d) { return prepara(d); }
+  };
 })();
