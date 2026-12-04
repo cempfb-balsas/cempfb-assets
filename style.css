@@ -190,3 +190,28 @@ label.fl{display:block;font-size:12.5px;font-weight:700;color:var(--gry);margin:
 /* v17.3: tabela de tamanhos cabe na tela do celular */
 table.evt{table-layout:fixed;font-size:13.5px}.evt th,.evt td{padding:8px 2px}.evt th:first-child,.evt td.m{width:34%}.evt td.m{white-space:normal;line-height:1.15;font-size:12.5px;padding-left:6px}.evt td.m .svgi{display:block;margin-bottom:2px}
 .acoes button svg{display:inline-block;vertical-align:-4px;margin-right:6px}
+
+/* ---- v18: eventos de aluno, aprovacao, lideres ---- */
+.chp.ok{background:#1E7B4F;color:#fff}.chp.a{background:#C98A12;color:#fff}.chp.t{background:#1E88E5;color:#fff}.chp.sm{font-size:11px;padding:3px 9px;margin-bottom:3px}
+.evbn{border:1.5px solid #CFE8D8;background:#F0FAF4;color:#14633E;border-radius:12px;padding:11px 13px;margin:10px 0;font-size:14px;line-height:1.4}
+.evbn.warn{border-color:#F1D96A;background:#FFF8D6;color:#6B5200}.evbn b{display:block;margin-bottom:3px}.evbn .acoes{margin-top:8px}
+.alr{color:#B45309!important;font-weight:700}
+.evimgs{display:flex;gap:10px;margin:10px 0}.evimgs figure{margin:0;flex:1;text-align:center}.evimgs img{width:100%;max-height:230px;object-fit:contain;border:1.5px solid var(--line);border-radius:12px;background:#fff}.evimgs figcaption{font-size:12px;color:var(--gry);margin-top:3px}
+.amigo{background:linear-gradient(135deg,#0B1F4B,#1a3a8a);color:#fff;border-radius:16px;padding:16px;text-align:center;margin:10px 0}.amigo small{display:block;opacity:.8}.amigo b{display:block;font-size:24px;color:#FFD41F;margin:6px 0}
+.f2{display:flex;gap:8px;align-items:center;margin-top:8px}.f2 .fi{margin:0}.f2 .fi:first-of-type{flex:2}.f2 .fi:last-child{flex:1;min-width:84px}.ico.sm{width:34px;height:34px;flex:none}
+.cb.sel{outline:3px solid #FFD41F}
+.ldr h3{margin:0 0 6px;font-size:17px}.ldr-l{display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid var(--line)}.ldr-l .tx{flex:1;min-width:0}.ldr-l .tx small{display:block;color:var(--gry);font-size:12px}.ldr-l .tx b{display:block}
+button.sel1{background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:6px;color:var(--navy)}
+.chips .chp.tm{width:auto}
+/* v18.1 compacto + trabalho escolar + upload */
+.fade-ex{font-size:12px;color:#9AA3B8;margin:5px 2px 0;font-style:italic}
+.acoes.tb{gap:6px;margin:8px 0}.acoes.tb button.cb{flex:1 1 calc(50% - 6px);padding:8px 8px;font-size:12.5px;line-height:1.2;border-radius:10px;font-weight:700;min-height:0}
+.acoes.tb button svg,button.cb.ful svg{width:15px;height:15px;margin-right:4px;vertical-align:-3px}
+button.cb.ful{display:block;width:100%;padding:9px 10px;font-size:13px;border-radius:10px;font-weight:700;color:#fff;border:0;margin-top:8px}
+.evp1{padding:6px 10px;margin:4px 0;border-radius:10px}.evp1 b{font-size:14px;font-weight:700}.evp1 small{font-size:11.5px}
+.evp1 .n{flex:none;width:24px;text-align:right;font-size:12px;font-weight:800;color:#8A94AD;font-variant-numeric:tabular-nums}
+.evp1.fade b{opacity:.5;font-weight:500}.evp1.fade{background:#FAFBFD}
+.evp1.okp{border-color:#BFE3CF;background:#F3FBF6}.evp1.okp b{color:#14633E}
+button.mini{padding:5px 10px;font-size:12px}
+.evc.esm{opacity:.5;cursor:default}.evc.esm small{font-style:italic}
+.upc{display:flex;align-items:center;gap:8px;margin:8px 0}.upc button.cb{flex:1;margin:0;padding:8px;font-size:13px;border-radius:10px;color:#fff;border:0}.upth{width:56px;height:56px;object-fit:cover;border:1.5px solid var(--line);border-radius:10px;background:#fff}
