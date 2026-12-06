@@ -194,7 +194,31 @@
     P.tabela(d.cols.map(function (h, i) { return { h: h, w: tot[i], a: i === 0 ? 'l' : 'c' }; }), d.rows);
     P.y += 2; P.rodapes(); return P.pages;
   }
-  function layout(d, logoData) { return d.tipo === 'ficha' ? layFicha(d, logoData) : (d.tipo === 'boletim' ? layBoletim(d, logoData) : layGenerico(d, logoData)); }
+  // ---------- v18.4: declaracoes / autorizacoes (uma pagina por aluno) ----------
+  var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  function dataExt() { var n = new Date(); return n.getDate() + ' de ' + MESES[n.getMonth()] + ' de ' + n.getFullYear(); }
+  function layDeclaracao(d, logoData) {
+    var P = new Pag(d, logoData), first = true;
+    d.docs.forEach(function (x) {
+      if (!first) P.nova(); first = false;
+      P.t(d.titulo, PW / 2, P.y + 6, 13, 1, NAVY, 'c'); P.y += 11;
+      P.t('Nº ' + x.numero, PW / 2, P.y + 1, 8, 0, GRY, 'c'); P.y += 9;
+      x.paragrafos.forEach(function (par) {
+        quebra(par, 10.5, false, CW - 4).forEach(function (ln) { P.livre(7); P.t(ln, M + 2, P.y + 4, 10.5, 0, INK); P.y += 5.6; }); P.y += 3;
+      });
+      P.livre(30); P.y += 4; P.t('Balsas/MA, ' + dataExt() + '.', M + 2, P.y + 4, 10, 0, INK); P.y += 14;
+      if (d.bloco) {
+        P.livre(60); P.secao('RESPONSÁVEL', M, CW);
+        ['Nome completo:', 'CPF / RG:', 'Telefone de contato:'].forEach(function (l) { P.t(l, M + 2, P.y + 7, 9, 1, GRY); P.r(M + 38, P.y + 7.6, CW - 40, 0.2, '#9AA6C4'); P.y += 9; });
+        if (d.saude) { ['Restrições de saúde, alergias ou medicamentos:', 'Contato de emergência (nome e telefone):'].forEach(function (l) { P.t(l, M + 2, P.y + 7, 9, 1, GRY); P.y += 9; P.r(M + 2, P.y + 4, CW - 4, 0.2, '#9AA6C4'); P.y += 5; }); }
+        P.y += 8; P.r(M + 30, P.y + 6, CW - 60, 0.3, '#0B1F4B'); P.t('Assinatura do responsável', PW / 2, P.y + 11, 8.5, 0, GRY, 'c'); P.y += 18;
+      } else {
+        P.livre(40); P.y += 10; P.r(M + 30, P.y + 6, CW - 60, 0.3, '#0B1F4B'); P.t(cabe(d.assina || 'Direção / Professor(a) responsável', 9.5, true, CW - 60), PW / 2, P.y + 11, 9.5, 1, INK, 'c'); P.t('Centro Educa Mais Padre Fábio Bertagnolli', PW / 2, P.y + 16, 8.5, 0, GRY, 'c'); P.y += 22;
+      }
+    });
+    P.rodapes(); return P.pages;
+  }
+  function layout(d, logoData) { if (d.tipo === 'declaracao') return layDeclaracao(d, logoData); return d.tipo === 'ficha' ? layFicha(d, logoData) : (d.tipo === 'boletim' ? layBoletim(d, logoData) : layGenerico(d, logoData)); }
 
   // ---------- renderizadores ----------
   function rgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
