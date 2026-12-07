@@ -6,7 +6,7 @@
             modo: Q.get('modo') === 'prof' ? 'prof' : 'aluno', mat: (Q.get('m') || Q.get('c') || '').replace(/[^0-9A-Za-z._-]/g, '').slice(0, 40), trocado: sessionStorage.getItem('pt') === '1' };
   var $app = document.getElementById('app'), timers = [], stream = null, ultimo = {}, sessaoLida = {};
   function $(i) { return document.getElementById(i); }
-  function el(t, p, k) { var e = document.createElement(t); if (p) for (var a in p) { if (a === 'cls') e.className = p[a]; else if (a === 'txt') e.textContent = p[a]; else e.setAttribute(a, p[a]); } (k || []).forEach(function (c) { if (c) e.appendChild(c); }); return e; }
+  function el(t, p, k) { var e = document.createElement(t); if (p) for (var a in p) { if (a === 'cls') e.className = p[a]; else if (a === 'txt') e.textContent = p[a]; else e.setAttribute(a, p[a]); } if ((t === 'input' || t === 'textarea') && !(p && 'autocomplete' in p) && !(p && p.type === 'password')) e.setAttribute('autocomplete', 'off'); (k || []).forEach(function (c) { if (c) e.appendChild(c); }); return e; }
   function fmt(v) { return (v === '' || v === null || v === undefined || isNaN(Number(v))) ? '—' : Number(v).toFixed(1).replace('.', ','); }
   function sitCls(s) { return s === 'APROVADO' ? 'ok' : (String(s).indexOf('RECUPERA') === 0 ? 'rec' : 'amb'); }
   function uniq(a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }); }
@@ -806,9 +806,7 @@
       function pintaBan() { prev.textContent = ''; prev.appendChild(heroEv({ nome: nome.value || 'Nome do evento' }, bs, tipo.value === 'COMPRA')); cod.value = bannerCodigo(bs); Array.prototype.forEach.call(cw.children, function (b) { b.classList.toggle('on', (b.getAttribute('data-c') || '') === bs.c); }); }
       [['', 'Padrão']].concat(BAN_CORES.map(function (c) { return [c, '']; })).forEach(function (c) { var b = el('button', { cls: 'chp tm sw', txt: c[1], style: c[0] ? 'background:' + c[0] + ';border-color:' + c[0] : '' }); b.setAttribute('data-c', c[0]); b.type = 'button'; b.onclick = function (e) { e.preventDefault(); bs.c = c[0]; pintaBan(); }; cw.appendChild(b); });
       bt.oninput = function () { bs.t = bt.value; pintaBan(); }; bsu.oninput = function () { bs.s = bsu.value; pintaBan(); }; ba.onchange = function () { bs.a = ba.value; pintaBan(); };
-      var ap2 = btnIco('check', 'Aplicar código', 'cb', 'background:#0B1F4B'), cp = btnIco('share', 'Copiar código', 'cb', 'background:#1E88E5'), adv = el('details', { cls: 'banadv' }, [el('summary', { txt: 'Código do banner (avançado)' }), el('div', { cls: 'muted', txt: 'Copie o código de um banner e cole em outro evento. Letras: T título, S subtítulo, C cor, A animação (alterna, balanca ou nenhuma).' }), cod, el('div', { cls: 'acoes tb' }, [ap2, cp])]);
-      ap2.onclick = function () { bs = bannerDeCodigo(cod.value); bt.value = bs.t; bsu.value = bs.s; ba.value = bs.a; pintaBan(); toast('Código aplicado'); }; cp.onclick = function () { copiar(bannerCodigo(bs), 'Código copiado'); };
-      [bt, bsu, el('label', { cls: 'fl', txt: 'Cor da faixa' }), cw, el('label', { cls: 'fl', txt: 'Animação' }), ba, el('div', { cls: 'sec-t', style: 'margin-top:10px', txt: 'Prévia' }), prev, adv].forEach(function (x) { bx.appendChild(x); });
+      [bt, bsu, el('label', { cls: 'fl', txt: 'Cor da faixa' }), cw, el('label', { cls: 'fl', txt: 'Animação' }), ba, el('div', { cls: 'sec-t', style: 'margin-top:10px', txt: 'Prévia' }), prev].forEach(function (x) { bx.appendChild(x); });
       pintaBan(); sh.appendChild(bx);
       banEl = { get: function () { return { t: bs.t, s: bs.s, c: bs.c, a: bs.a }; } };
       tipo.addEventListener('change', pintaBan);
