@@ -213,7 +213,13 @@
         if (d.saude) { ['Restrições de saúde, alergias ou medicamentos:', 'Contato de emergência (nome e telefone):'].forEach(function (l) { P.t(l, M + 2, P.y + 7, 9, 1, GRY); P.y += 9; P.r(M + 2, P.y + 4, CW - 4, 0.2, '#9AA6C4'); P.y += 5; }); }
         P.y += 8; P.r(M + 30, P.y + 6, CW - 60, 0.3, '#0B1F4B'); P.t('Assinatura do responsável', PW / 2, P.y + 11, 8.5, 0, GRY, 'c'); P.y += 18;
       } else {
-        P.livre(40); P.y += 10; P.r(M + 30, P.y + 6, CW - 60, 0.3, '#0B1F4B'); P.t(cabe(d.assina || 'Direção / Professor(a) responsável', 9.5, true, CW - 60), PW / 2, P.y + 11, 9.5, 1, INK, 'c'); P.t('Centro Educa Mais Padre Fábio Bertagnolli', PW / 2, P.y + 16, 8.5, 0, GRY, 'c'); P.y += 22;
+        P.livre(44); P.y += 12; var mw = (CW - 16) / 2, y0 = P.y + 8;
+        [[M, d.assina || '', 'Professor(a) responsável'], [M + mw + 16, d.direcao || '', 'Direção']].forEach(function (c) {
+          P.r(c[0], y0, mw, 0.3, '#0B1F4B');
+          if (c[1]) P.t(cabe(c[1], 9.5, true, mw), c[0] + mw / 2, y0 + 5, 9.5, 1, INK, 'c');
+          P.t(c[2], c[0] + mw / 2, y0 + (c[1] ? 10 : 5), 8.5, 0, GRY, 'c');
+        });
+        P.t('Centro Educa Mais Padre Fábio Bertagnolli', PW / 2, y0 + 17, 8.5, 0, GRY, 'c'); P.y += 28;
       }
     });
     P.rodapes(); return P.pages;
