@@ -131,6 +131,9 @@
 
   // ---------- icones de linha (SVG, estilo moderno) ----------
   var ICO = {
+    boletim: '<path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H19"/><path d="M9 14v-3M12.5 14V8M16 14v-2"/>',
+    aviso: '<path d="M3 11v2a1 1 0 0 0 1 1h3l8 5V5L7 10H4a1 1 0 0 0-1 1z"/><path d="M18.5 8.5a5 5 0 0 1 0 7"/>',
+    pesquisa: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     aluno: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
     faltas: '<rect x="3" y="4" width="18" height="18" rx="2.5"/><path d="M16 2v4M8 2v4M3 10h18M9.5 14l5 5M14.5 14l-5 5"/>',
     rp: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>',
@@ -589,6 +592,8 @@
       if (d.lider) out.appendChild(el('div', { cls: 'evbn ok', txt: 'Você é ' + (d.lider === 'LIDER' ? 'Líder' : 'Vice-líder') + ' da turma ' + d.minhaTurma + '. Propostas de colegas até R$ ' + reais(d.limites.lider).replace('R$ ', '') + ' passam por você.' }));
       var dv = d.eventos.filter(function (x) { return x.devo; }); if (dv.length) out.appendChild(el('div', { cls: 'evbn warn', txt: '⚠ Você tem pagamento pendente em ' + dv.length + ' evento(s).' }));
       var nb = btnIco('mais', d.ehAluno ? 'Propor evento da minha turma' : 'Novo evento', 'prim big'); nb.onclick = function () { formEvento(null, d, telaEventos); }; out.appendChild(nb);
+      var fmE = d.eventos.filter(function (x) { return x.id === 'EVFORMATURA'; })[0];
+      if (d.lider && fmE && fmE.status === 'ABERTO') { var nf = btnIco('mais', 'Propor ação da Formatura (arrecadação)', 'prim big', 'background:#C9A24B;color:#0B1F4B'); nf.onclick = function () { formEvento(null, Object.assign({}, d, { formatura: true }), telaEventos); }; out.appendChild(nf); }
       var ap = d.eventos.filter(function (e) { return e.possoAprovar; });
       if (ap.length) { out.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px;color:#C98A12', txt: 'Aguardando a sua aprovação (' + ap.length + ')' })); ap.forEach(function (e) { out.appendChild(cartao(e)); }); }
       if (!d.eventos.length) out.appendChild(el('div', { cls: 'vazio', txt: d.ehAluno ? 'Nenhum evento liberado para a sua turma ainda.' : 'Nenhum evento ainda. Toque em “Novo evento” para criar (camisa, amigo secreto, passeio…).' }));
@@ -682,7 +687,7 @@
   function selectOf(opts, val, cls) { var s = el('select', { cls: cls || 'fi' }); opts.forEach(function (o) { var op = el('option', { txt: o[1] }); op.value = o[0]; s.appendChild(op); }); s.value = val; return s; }
   // formulario de evento (novo ou editar). ev = evento do eventoget; d = resposta do eventolista
   function formEvento(ev, d, depois) {
-    var aluno = !!d.ehAluno, turmas = d.turmas || [], sh = janela(ev ? 'Editar evento' : (aluno ? 'Propor evento' : 'Novo evento')), msg = el('div', { cls: 'msg' });
+    var aluno = !!d.ehAluno, turmas = d.turmas || [], sh = janela(ev ? 'Editar evento' : (d.formatura ? 'Propor ação da Formatura' : (aluno ? 'Propor evento' : 'Novo evento'))), msg = el('div', { cls: 'msg' });
     sh.classList.add('ev18');
     // seletor em botoes (pilulas) que controla um <select> escondido
     function pilulas(sel, rotulos, alvo) { sel.style.display = 'none'; var w = el('div', { cls: 'pills' }); Array.prototype.forEach.call(sel.options, function (o) { var b = el('button', { cls: 'pill', txt: rotulos && rotulos[o.value] || o.textContent }); b.type = 'button'; b.setAttribute('data-v', o.value); b.onclick = function (e) { e.preventDefault(); sel.value = o.value; pinta(); sel.dispatchEvent(new Event('change')); }; w.appendChild(b); }); function pinta() { Array.prototype.forEach.call(w.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === sel.value); }); } pinta(); sel.addEventListener('change', pinta); sel.parentNode.insertBefore(w, sel.nextSibling); }
@@ -691,7 +696,7 @@
     var regrasEl = aluno ? regrasCard(d) : null; if (regrasEl) sh.appendChild(regrasEl.el);
     var nome = campo('Nome do evento', { placeholder: aluno ? 'Ex.: Formatura 2027, Camisa da turma' : 'Ex.: Camisa PROTAGONISTAS 2027' }, ev ? ev.nome : '');
     sh.appendChild(el('label', { cls: 'fl', txt: 'Tipo de evento' }));
-    var tipos = [['COMPRA', EV_TIPO.COMPRA], ['DOACAO', EV_TIPO.DOACAO], ['AMIGO', EV_TIPO.AMIGO], ['CONFIRMA', EV_TIPO.CONFIRMA]]; if (!aluno) tipos.push(['PASSEIO', EV_TIPO.PASSEIO]); else tipos.splice(1, 0, ['TRABALHO', EV_TIPO.TRABALHO]);
+    var tipos = [['COMPRA', EV_TIPO.COMPRA], ['DOACAO', EV_TIPO.DOACAO], ['AMIGO', EV_TIPO.AMIGO], ['CONFIRMA', EV_TIPO.CONFIRMA]]; if (!aluno) tipos.push(['PASSEIO', EV_TIPO.PASSEIO]); else tipos.splice(1, 0, ['TRABALHO', EV_TIPO.TRABALHO]); if (d.formatura) tipos = [['DOACAO', EV_TIPO.DOACAO]];
     var tipo = selectOf(tipos, ev ? ev.tipo : 'COMPRA'); sh.appendChild(tipo); pilulas(tipo, { COMPRA: 'Compra', DOACAO: 'Doação', AMIGO: 'Amigo secreto', CONFIRMA: 'Confirmação', PASSEIO: 'Passeio', TRABALHO: 'Trabalho escolar' });
     var exTr = el('div', { cls: 'fade-ex', txt: 'Ex.: Aquisição de itens: cartolina / EVA / isopor' }), compBox = el('div'), compSel = null; sh.appendChild(exTr); sh.appendChild(compBox);
     function desenhaTrab() {
@@ -842,7 +847,7 @@
       if (pv === 'CONVIDADOS' && !Object.keys(conv).length) { alerta(msg, 'Escolha ao menos um convidado.'); return; }
       sv.disabled = true;
       var cfg = { tipo: t, publico: pv, turmas: pv === 'TURMAS' ? tl : [], convidados: (pv === 'CONVIDADOS' || (pv === 'DOCENTES' && !aluno && acesso === 'FECHADO')) ? Object.keys(conv).map(function (k) { return { pid: k, nome: conv[k] }; }) : [], abre: brDate(abre.value), entrega: brDate(entrega.value), meta: meta.value, img1: t === 'COMPRA' ? imgV.img1 : '', img2: t === 'COMPRA' ? imgV.img2 : '', acesso: pv === 'DOCENTES' ? acesso : 'ABERTO', incluiTrio: incluiTrio, componente: compSel ? compSel.value : (ev && ev.componente || ''), valorConfirma: vconf && t === 'CONFIRMA' ? vconf.value : '', vsug: vsug && (t === 'AMIGO' || t === 'DOACAO') ? vsug.value : '', banner: banEl ? banEl.get() : null, pixTitular: titular ? titular.value : 'ADULTO', listaAberta: laOn, itens: itens, tams: ts };
-      api('eventosalvar', { id: ev ? ev.id : '', nome: nome.value, prazo: brDate(prazo.value), cfg: cfg, pixChave: chave.value, pixNome: pn.value, pixCidade: pc.value, obs: obs.value }).then(function (r) {
+      api('eventosalvar', { id: ev ? ev.id : '', formatura: !!d.formatura, nome: nome.value, prazo: brDate(prazo.value), cfg: cfg, pixChave: chave.value, pixNome: pn.value, pixCidade: pc.value, obs: obs.value }).then(function (r) {
         if (!r.ok || t !== 'COMPRA') return r; var fila = Promise.resolve();
         ['img1', 'img2'].forEach(function (sl) { if (up[sl]) fila = fila.then(function () { return api('eventoimgsalvar', { id: r.id, slot: sl, mime: up[sl].mime, dados: up[sl].dados }); }); else if (delSlot[sl]) fila = fila.then(function () { return api('eventoimgsalvar', { id: r.id, slot: sl, acao: 'del' }); }); });
         return fila.then(function () { return r; });
@@ -1277,7 +1282,7 @@
   function baixaTrab(id, bt) { bt.disabled = true; api('trabbaixar', { id: id }).then(function (r) { bt.disabled = false; if (!r.ok) { toast(r.msg); return; } baixaB64(r.nome, r.mime, r.dados); }).catch(function (e) { bt.disabled = false; toast(offline(e) ? 'Sem internet.' : erroTxt(e)); }); }
 
   function telaTrabAluno() {
-    var sh = janela('Trabalhos escolares'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+    var sh = janelaCheia('Trabalhos escolares'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
     function carrega() {
       api('trabalunolista').then(function (d) {
         cx.textContent = '';
@@ -1296,7 +1301,8 @@
           env.disabled = true; api('trabenviar', { comp: comp.value, titulo: tit.value.trim(), obs: obs.value.trim(), nome: pronto.nome, dados: pronto.dados }).then(function (r) { env.disabled = false; if (!r.ok) { alerta(mt, r.msg); return; } toast('Trabalho enviado ao professor'); carrega(); }).catch(function (e) { env.disabled = false; alerta(mt, offline(e) ? 'Sem internet. Tente de novo quando a conexão voltar.' : erroTxt(e)); });
         };
         cx.appendChild(el('div', { cls: 'evbn', txt: 'Envie o seu trabalho direto ao professor da disciplina: foto do caderno, PDF, Word, PowerPoint ou Excel (até 5 MB). O professor marca como visto ou devolve com recado.' }));
-        cx.appendChild(el('label', { txt: 'Disciplina' })); cx.appendChild(comp); cx.appendChild(el('label', { txt: 'Título' })); cx.appendChild(tit); cx.appendChild(el('label', { txt: 'Recado' })); cx.appendChild(obs);
+        var pinfo = el('div', { cls: 'tb-prof' }); function mostraProf() { var n = (d.info || {})[comp.value] || []; pinfo.textContent = comp.value ? (n.length ? 'Professor(a): ' + n.join(', ') : 'O professor da disciplina recebe o seu trabalho.') : ''; } comp.onchange = mostraProf; comp.oninput = mostraProf;
+        cx.appendChild(el('label', { txt: 'Disciplina' })); cx.appendChild(comp); cx.appendChild(pinfo); cx.appendChild(el('label', { txt: 'Título' })); cx.appendChild(tit); cx.appendChild(el('label', { txt: 'Recado' })); cx.appendChild(obs);
         cx.appendChild(el('div', { cls: 'acoes' }, [bArq, bFoto])); cx.appendChild(fArq); cx.appendChild(fFoto); cx.appendChild(escolhido); cx.appendChild(mt); cx.appendChild(env);
         cx.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:16px', txt: 'Meus envios' }));
         if (!d.itens.length) cx.appendChild(el('div', { cls: 'muted', txt: 'Você ainda não enviou nenhum trabalho.' }));
@@ -1312,8 +1318,25 @@
     carrega();
   }
 
+  function telaTrabResumo() {
+    var sh = janelaCheia('Resumo mensal dos trabalhos'), cx = el('div', { cls: 'muted', txt: 'Carregando…' }); sh.appendChild(cx);
+    api('trabresumo').then(function (d) {
+      cx.textContent = ''; cx.className = '';
+      cx.appendChild(el('div', { cls: 'rb-k' }, [el('div', {}, [el('b', { txt: String(d.geral.total) }), el('span', { txt: 'Recebidos' })]), el('div', {}, [el('b', { txt: d.geral.pct + '%' }), el('span', { txt: 'Já tratados' })])]));
+      if (!d.meses.length) cx.appendChild(el('div', { cls: 'muted', txt: 'Ainda não há trabalhos recebidos.' }));
+      var max = Math.max.apply(null, d.meses.map(function (m) { return m.total; }).concat([1]));
+      d.meses.forEach(function (m) {
+        var bar = el('div', { cls: 'mz-bar' }, [el('i', { cls: 'v', style: 'width:' + Math.round(m.vistos * 100 / max) + '%' }), el('i', { cls: 'd', style: 'width:' + Math.round(m.devolvidos * 100 / max) + '%' }), el('i', { cls: 'a', style: 'width:' + Math.round(m.aguardando * 100 / max) + '%' })]);
+        var k = el('div', { cls: 'tb-it' }, [el('div', { cls: 'tb-h' }, [el('b', { txt: m.rot }), el('span', { cls: 'chp sm ' + (m.pct >= 80 ? 'ok' : (m.pct >= 50 ? 'a' : 'rec')), txt: m.pct + '% tratados' })]), bar,
+          el('div', { cls: 'muted', txt: m.total + ' recebido(s) · ' + m.vistos + ' visto(s) · ' + m.devolvidos + ' devolvido(s) · ' + m.aguardando + ' aguardando' })]);
+        m.comps.slice(0, 6).forEach(function (c) { k.appendChild(el('div', { cls: 'mz-c' }, [el('span', { txt: c.comp }), el('em', { txt: c.total + ' · ' + c.pct + '%' })])); });
+        cx.appendChild(k);
+      });
+      cx.appendChild(el('div', { cls: 'muted', style: 'margin-top:8px', txt: 'Verde: visto · vermelho: devolvido · amarelo: aguardando o professor.' }));
+    }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+  }
   function telaTrabProf() {
-    var sh = janela('Trabalhos recebidos'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+    var sh = janelaCheia('Trabalhos recebidos'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
     var f = { turma: '', comp: '', status: '' };
     function carrega() {
       api('trabproflista', f).then(function (d) {
@@ -1321,6 +1344,7 @@
         var sT = selectOf([['', 'Todas as turmas']].concat(d.turmas.map(function (t) { return [t, t]; })), f.turma), sC = selectOf([['', 'Todas as disciplinas']].concat(d.comps.map(function (t) { return [t, t]; })), f.comp);
         sT.onchange = function () { f.turma = sT.value; carrega(); }; sC.onchange = function () { f.comp = sC.value; carrega(); };
         cx.appendChild(el('div', { cls: 'rb-k' }, [el('div', {}, [el('b', { txt: String(d.pendentes) }), el('span', { txt: 'Aguardando você' })]), el('div', {}, [el('b', { txt: String(d.total) }), el('span', { txt: 'Recebidos' })])]));
+        var bRs = btnIco('doc', 'Resumo mensal (gráfico)', 'sec', 'width:100%;margin:0 0 8px'); bRs.onclick = telaTrabResumo; cx.appendChild(bRs);
         cx.appendChild(seg([['', 'Todos'], ['ENVIADO', 'Aguardando'], ['VISTO', 'Vistos'], ['DEVOLVIDO', 'Devolvidos']], f.status, function (v) { f.status = v; carrega(); }));
         cx.appendChild(el('div', { cls: 'filtros' }, [el('div', {}, [sT]), el('div', {}, [sC])]));
         if (!d.itens.length) cx.appendChild(el('div', { cls: 'muted', style: 'margin-top:10px', txt: 'Nenhum trabalho por aqui.' }));
@@ -1342,7 +1366,7 @@
 
   // ---- Acompanhamento: tela trancada; abre com a senha (PIN) do professor e fecha sozinha em 15 min
   function telaAcomp() {
-    var sh = janela('Acompanhamento de alunos'), cx = el('div'); sh.appendChild(cx);
+    var sh = janelaCheia('Acompanhamento de alunos'), cx = el('div'); sh.appendChild(cx);
     function trava(msg) {
       cx.textContent = '';
       var pin = el('input', { cls: 'fi', type: 'password', inputmode: 'numeric', placeholder: 'Sua senha (PIN) de professor', autocomplete: 'off', maxlength: 12 }), mt = el('div', { cls: 'msg' }), go = btnIco('check', 'Abrir', 'prim big');
@@ -1398,6 +1422,196 @@
     trava('');
   }
 
+  // ---- v19: autorizações de passeio: o professor guarda o documento assinado, marca "Recebi" e depois "Embarcou"
+  // ---------- v20: leitura de QR pela camera (autorizacao recebida / embarque) ----------
+  function telaAutScan(modo, volta) {
+    var emb = modo === 'embarque', sh = janelaCheia(emb ? 'Embarque por QR' : 'Receber autorização por QR'), stream = null, timer = null, ocupado = false, vistos = {}, n = 0;
+    var video = el('video', { playsinline: '', muted: '', autoplay: '', style: 'width:100%;border-radius:12px;background:#000;max-height:46vh;object-fit:cover' }), cv = document.createElement('canvas');
+    var ban = el('div', { cls: 'evbn', txt: emb ? 'Aponte a câmera para o QR da autorização do aluno. Só embarca quem tem a autorização recebida (maiores de idade embarcam direto).' : 'Aponte a câmera para o QR da autorização assinada que o aluno entregou. O sistema confere e marca “Recebida” sozinho.' });
+    var res = el('div', { cls: 'au-scan-r', txt: 'Abrindo a câmera…' }), cnt = el('div', { cls: 'muted', txt: 'Lidos nesta sessão: 0' }), lista = el('div', { cls: 'au-list' });
+    var bFim = el('button', { cls: 'prim', txt: 'Concluir' }), bMan = el('button', { cls: 'sec', txt: 'Digitar o número' });
+    function para() { try { if (timer) clearInterval(timer); } catch (e) { } timer = null; if (stream) { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { } stream = null; } }
+    function mostra(r, cod) {
+      res.className = 'au-scan-r ' + (r.ok ? (r.ja ? 'a' : 'ok') : 'er'); res.textContent = '';
+      res.appendChild(el('b', { txt: (r.nome || 'QR') + (r.turma ? ' · ' + r.turma : '') })); res.appendChild(el('small', { txt: r.msg || '' }));
+      som(r.ok && !r.ja ? 'sucesso' : (r.ok ? 'unlock' : 'erro')); if (navigator.vibrate) try { navigator.vibrate(r.ok ? 60 : [80, 60, 80]); } catch (e) { }
+      if (r.ok && !r.ja) { n++; cnt.textContent = 'Lidos nesta sessão: ' + n; }
+      lista.insertBefore(el('div', { cls: 'au-row' }, [el('div', { cls: 'au-n' }, [el('b', { txt: r.nome || cod }), el('small', { txt: r.msg || '' })]), el('span', { cls: 'chp sm ' + (r.ok ? (r.ja ? 'a' : 'ok') : 'er'), txt: r.ok ? (r.ja ? 'já' : '✔') : '✖' })]), lista.firstChild);
+    }
+    function envia(cod) {
+      if (vistos[cod] && Date.now() - vistos[cod] < 5000) return; vistos[cod] = Date.now(); ocupado = true;
+      api('autescanear', { codigo: cod, modo: emb ? 'embarque' : 'receber' }).then(function (r) { mostra(r, cod); }).catch(function (e) { mostra({ ok: false, msg: erroTxt(e) }, cod); }).then(function () { setTimeout(function () { ocupado = false; }, 700); });
+    }
+    var det = null; try { if ('BarcodeDetector' in window) det = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { det = null; }
+    function passo() {
+      if (ocupado || !video.videoWidth) return;
+      function viaJs() { var w = Math.min(640, video.videoWidth), h = Math.round(w * video.videoHeight / video.videoWidth); cv.width = w; cv.height = h; var c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(video, 0, 0, w, h); try { var q = window.jsQR && window.jsQR(c.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' }); if (q && q.data) envia(q.data); } catch (e) { } }
+      if (det) { ocupado = true; det.detect(video).then(function (a) { ocupado = false; if (a && a[0] && a[0].rawValue) envia(a[0].rawValue); else viaJs(); }).catch(function () { ocupado = false; det = null; }); } else viaJs();
+    }
+    bMan.onclick = function () { var v = prompt('Número da autorização (ex.: AUT-2026-0001):'); if (v && /^[A-Za-z]{3}-[\w-]+$/.test(v.trim())) envia('CEMPFB-AUT:' + v.trim().toUpperCase()); };
+    bFim.onclick = function () { para(); var f = sh.querySelector('.fechar'); if (f) f.click(); if (volta) volta(); };
+    [ban, video, res, cnt, el('div', { cls: 'au-scan-b' }, [bMan, bFim]), lista].forEach(function (x) { sh.appendChild(x); });
+    som('unlock');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { res.textContent = 'Este navegador não abre a câmera. Use “Digitar o número”.'; return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }).then(function (s) { stream = s; video.srcObject = s; return video.play(); }).then(function () { res.textContent = 'Câmera aberta. Aguardando QR…'; timer = setInterval(passo, 250); }).catch(function () { res.textContent = 'Não consegui abrir a câmera. Permita o acesso na barra do navegador ou use “Digitar o número”.'; });
+    var obs = new MutationObserver(function () { if (!document.body.contains(sh)) { para(); obs.disconnect(); } }); obs.observe(document.body, { childList: true, subtree: true });
+  }
+  // ---------- v20: datas de nascimento (maioridade) ----------
+  function telaNascimentos() {
+    var sh = janela('Datas de nascimento'), mt = el('div', { cls: 'msg' }), ta = el('textarea', { rows: '8', placeholder: 'Uma linha por aluno: matrícula;data\nEx.:\n2025001;15/03/2008\n2025002;02/11/2009' }), go = el('button', { cls: 'prim', txt: 'Salvar datas' }), info = el('div', { cls: 'muted', txt: 'Carregando…' });
+    sh.appendChild(el('div', { cls: 'evbn', txt: 'Só estudantes menores de 18 anos precisam da autorização do responsável. Sem a data cadastrada, o aluno é tratado como menor (mais seguro). Cole aqui as datas quando tiver a lista; a regra passa a valer sozinha.' })); sh.appendChild(info); sh.appendChild(ta); sh.appendChild(go); sh.appendChild(mt);
+    api('nascresumo').then(function (d) { info.textContent = d.com + ' de ' + d.total + ' alunos com data cadastrada · maioridade: ' + d.maioridade + ' anos'; }).catch(function (e) { info.textContent = erroTxt(e); });
+    go.onclick = function () { go.disabled = true; api('nascsalvar', { linhas: ta.value }).then(function (r) { go.disabled = false; if (!r.ok) { alerta(mt, r.msg); return; } mt.className = 'msg okmsg'; mt.textContent = '✔ ' + r.salvos + ' data(s) salva(s)' + (r.ignoradas ? ' · ' + r.ignoradas + ' linha(s) ignorada(s)' : '') + '.'; ta.value = ''; }).catch(function (e) { go.disabled = false; alerta(mt, erroTxt(e)); }); };
+  }
+  // ---------- v20: horario escolar ----------
+  function horHoje(d) { var i = new Date().getDay(); return (i >= 1 && i <= 5 && d.dias[i - 1]) || d.dias[0]; }
+  function horCelula(g) { return g ? (g.c === 'ELETIVA' ? 'ELETIVA' : g.c + (g.p ? '-' + g.p : '')) : '—'; }
+  var HOR_FIXOS = { '09:00': 'LANCHE', '11:50': 'ALMOÇO', '15:00': 'LANCHE' };
+  function telaHorario() {
+    var sh = janelaCheia('Horário escolar'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+    api('horariover').then(function (d) {
+      var prof = !!d.turmas, modo = prof ? 'meus' : 'turma', dia = horHoje(d), turma = prof ? d.turmas[0] : d.turmaHor, box = el('div'), bar = el('div');
+      function nomeComp(c) { return d.comps[c] || c; }
+      function aulasDia(dd, filtro) { return d.slots.map(function (s) { var g = d.grade.filter(function (x) { return x.d === dd && x.s === s && filtro(x); }); return { s: s, g: g }; }); }
+      function linhaAula(s, g, mostraTurma) {
+        return el('div', { cls: 'au-row hr-row' }, [el('span', { cls: 'hr-h', txt: s }), el('div', { cls: 'au-n' }, [el('b', { txt: g ? (nomeComp(g.c) + (mostraTurma ? ' · ' + g.t : '')) : 'Sem aula' }), el('small', { txt: g && g.c !== 'ELETIVA' ? (g.pn || (g.p ? 'Prof. ' + g.p : '')) : '' })])]);
+      }
+      function desenha() {
+        box.textContent = '';
+        var info = el('div', { cls: 'muted', style: 'margin:6px 0', txt: 'Vigência: ' + (d.vigencia.de ? d.vigencia.de.split('-').reverse().join('/') : '—') + (d.vigencia.ate ? ' a ' + d.vigencia.ate.split('-').reverse().join('/') : ' (até nova atualização)') }); box.appendChild(info);
+        if (modo === 'geral') { grade(); return; }
+        var lista = el('div', { cls: 'au-list' });
+        var filtro = modo === 'meus' ? function (x) { return !!d.meus.filter(function (m) { return m.d === x.d && m.s === x.s && m.t === x.t; }).length; } : function (x) { return x.t === turma; };
+        var qtd = 0;
+        aulasDia(dia, filtro).forEach(function (o) {
+          if (HOR_FIXOS[o.s]) return;
+          if (modo === 'meus') { if (!o.g.length) return; o.g.forEach(function (g) { qtd++; lista.appendChild(linhaAula(o.s, g, true)); }); }
+          else { qtd++; lista.appendChild(linhaAula(o.s, o.g[0], false)); }
+        });
+        if (!qtd) lista.appendChild(el('div', { cls: 'muted', style: 'padding:10px', txt: modo === 'meus' ? 'Sem aulas suas neste dia (ou seu nome ainda não foi ligado à grade).' : 'Sem aulas cadastradas para esta turma.' }));
+        box.appendChild(lista);
+      }
+      function grade() {
+        var wrap = el('div', { cls: 'hr-wrap' }), tb = el('table', { cls: 'hr-t' }), th = el('tr', {}, [el('th', { txt: '' })]);
+        d.turmas.forEach(function (t) { th.appendChild(el('th', { txt: t.replace(' ', '\n') })); }); tb.appendChild(th);
+        d.slots.forEach(function (s, i) {
+          if (i === 2) tb.appendChild(el('tr', {}, [el('td', { cls: 'hr-f', colspan: String(d.turmas.length + 1), txt: '09:00 · LANCHE' })]));
+          if (i === 5) tb.appendChild(el('tr', {}, [el('td', { cls: 'hr-f', colspan: String(d.turmas.length + 1), txt: '11:50 · ALMOÇO' })]));
+          if (i === 7) tb.appendChild(el('tr', {}, [el('td', { cls: 'hr-f', colspan: String(d.turmas.length + 1), txt: '15:00 · LANCHE' })]));
+          var tr = el('tr', {}, [el('th', { txt: s })]);
+          d.turmas.forEach(function (t) {
+            var g = d.grade.filter(function (x) { return x.d === dia && x.s === s && x.t === t; })[0], td = el('td', { txt: horCelula(g), title: g && g.pn ? nomeComp(g.c) + ' · ' + g.pn : '' });
+            if (g && d.meus.filter(function (m) { return m.d === g.d && m.s === g.s && m.t === g.t; }).length) td.className = 'meu';
+            if (d.podeEditar) td.onclick = function () { editar(g, t, s); };
+            tr.appendChild(td);
+          }); tb.appendChild(tr);
+        }); wrap.appendChild(tb); box.appendChild(wrap);
+        if (d.podeEditar) box.appendChild(el('div', { cls: 'muted', style: 'margin-top:6px', txt: 'Toque numa célula para alterar a aula.' }));
+      }
+      function editar(g, t, s) {
+        var w = janela('Alterar aula'), mt = el('div', { cls: 'msg' }), ic = el('input', { cls: 'fi', value: g ? g.c : '', placeholder: 'Sigla da disciplina (ex.: MAT)', maxlength: '12', list: 'hr-comps' }), ip = el('input', { cls: 'fi', value: g ? g.p : '', placeholder: 'Sigla do professor (ex.: ALVES)', maxlength: '20', list: 'hr-profs' }), go = el('button', { cls: 'prim', txt: 'Salvar' }), dl = el('datalist', { id: 'hr-comps' }), dp = el('datalist', { id: 'hr-profs' }), vp = {};
+        Object.keys(d.comps).forEach(function (c) { dl.appendChild(el('option', { value: c })); }); d.grade.forEach(function (x) { if (x.p) vp[x.p] = 1; }); Object.keys(vp).sort().forEach(function (p) { dp.appendChild(el('option', { value: p })); });
+        w.appendChild(el('div', { cls: 'evbn', txt: d.diasNome[dia] + ' · ' + s + ' · turma ' + t })); [el('label', { txt: 'Disciplina' }), ic, el('label', { txt: 'Professor(a)' }), ip, dl, dp, go, mt].forEach(function (x) { w.appendChild(x); });
+        function salvar(forcar) { go.disabled = true; api('horariosalvar', { dia: dia, slot: s, turma: t, comp: ic.value, prof: ip.value, forcar: !!forcar }).then(function (r) { go.disabled = false; if (r.conflito) { if (confirm(r.msg)) salvar(true); return; } if (!r.ok) { alerta(mt, r.msg); return; } toast('Horário atualizado'); w.querySelector('.fechar').click(); sh.querySelector('.fechar').click(); telaHorario(); }).catch(function (e) { go.disabled = false; alerta(mt, erroTxt(e)); }); }
+        go.onclick = function () { if (!ic.value.trim()) { alerta(mt, 'Informe a disciplina.', ic); return; } salvar(false); };
+      }
+      function pdfGrade() {
+        DocGen.lib().then(function () {
+          var J = window.jspdf.jsPDF, doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = 297, M = 8, nt = d.turmas.length, cw = (W - 2 * M - 14) / nt, rh = 9.4;
+          d.dias.forEach(function (dd, k) {
+            if (k) doc.addPage();
+            doc.setFillColor(11, 31, 75); doc.rect(M, 6, W - 2 * M, 10, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI · HORÁRIO · ' + d.diasNome[dd].toUpperCase(), M + 3, 12.4);
+            doc.setFillColor(255, 212, 31); doc.rect(M, 16, W - 2 * M, 1, 'F');
+            var y = 20; doc.setFontSize(7.5); doc.setFillColor(11, 31, 75); doc.rect(M, y, W - 2 * M, 6, 'F'); doc.setTextColor(255, 255, 255); d.turmas.forEach(function (t, i) { doc.text(t, M + 14 + i * cw + cw / 2, y + 4, { align: 'center' }); }); y += 6;
+            doc.setTextColor(0, 0, 0); doc.setFont('helvetica', 'normal');
+            d.slots.forEach(function (s, i) {
+              [[2, '09:00  LANCHE'], [5, '11:50  ALMOÇO'], [7, '15:00  LANCHE']].forEach(function (f) { if (i === f[0]) { doc.setFillColor(255, 244, 179); doc.rect(M, y, W - 2 * M, 6, 'F'); doc.setFont('helvetica', 'bold'); doc.text(f[1], W / 2, y + 4, { align: 'center' }); doc.setFont('helvetica', 'normal'); y += 6; } });
+              doc.setFont('helvetica', 'bold'); doc.text(s, M + 7, y + 5.6, { align: 'center' }); doc.setFont('helvetica', 'normal');
+              d.turmas.forEach(function (t, c) {
+                var g = d.grade.filter(function (x) { return x.d === dd && x.s === s && x.t === t; })[0], x0 = M + 14 + c * cw; doc.setDrawColor(190, 198, 220); doc.rect(x0, y, cw, rh);
+                if (g) { var tx = horCelula(g); doc.setFontSize(g.c === 'ELETIVA' ? 6 : 6.2); var l = g.c === 'ELETIVA' ? [g.c] : [g.c, g.p]; l.forEach(function (z, q) { doc.text(String(z || ''), x0 + cw / 2, y + 4 + q * 3.2, { align: 'center' }); }); doc.setFontSize(7.5); }
+              }); y += rh;
+            });
+            doc.setFontSize(7); doc.setTextColor(90, 100, 130); doc.text('Vigência a partir de ' + (d.vigencia.de || '').split('-').reverse().join('/') + ' · gerado pelo Painel Escolar · O que construímos hoje definirá nosso amanhã!', M, 203);
+          });
+          baixar(doc.output('blob'), 'Horario_CEMPFB.pdf'); toast('PDF salvo em Downloads');
+        }).catch(function (e) { toast(erroTxt(e)); });
+      }
+      function ajustes() {
+        var w = janelaCheia('Ajustes do horário'), mt = el('div', { cls: 'msg' }), de = el('input', { cls: 'fi', type: 'date', value: d.vigencia.de }), ate = el('input', { cls: 'fi', type: 'date', value: d.vigencia.ate }), gv = el('button', { cls: 'prim', txt: 'Salvar vigência' });
+        w.appendChild(el('div', { cls: 'evbn', txt: 'Vigência: a grade vale a partir de “De” (e até “Até”, se preencher). Quem edita: Administrativo e Trio Gestor, mais até 4 professores indicados pelo Trio.' })); [el('label', { txt: 'De' }), de, el('label', { txt: 'Até (opcional)' }), ate, gv, mt].forEach(function (x) { w.appendChild(x); });
+        gv.onclick = function () { api('horarioconfig', { vig: { de: de.value, ate: ate.value } }).then(function (r) { if (!r.ok) { alerta(mt, r.msg); return; } d.vigencia = { de: de.value, ate: ate.value }; mt.className = 'msg okmsg'; mt.textContent = '✔ Vigência salva.'; }).catch(function (e) { alerta(mt, erroTxt(e)); }); };
+        if (d.trio) {
+          w.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: 'Professores que podem editar (até 4)' }));
+          var sels = []; for (var i = 0; i < 4; i++) { var so = el('select', { cls: 'fi' }); so.appendChild(el('option', { value: '', txt: '— ninguém —' })); d.profs.forEach(function (p) { so.appendChild(el('option', { value: p.cod, txt: p.nome })); }); so.value = (d.editores[i] || '').toUpperCase(); if (!so.value && d.editores[i]) { var cod = d.profs.filter(function (p) { return p.cod.toLowerCase() === d.editores[i]; })[0]; so.value = cod ? cod.cod : ''; } sels.push(so); w.appendChild(so); }
+          var ge = el('button', { cls: 'prim', txt: 'Salvar indicados' }); ge.onclick = function () { api('horarioconfig', { editores: sels.map(function (x) { return x.value; }).filter(String) }).then(function (r) { if (!r.ok) { alerta(mt, r.msg); return; } mt.className = 'msg okmsg'; mt.textContent = '✔ Indicados salvos.'; }).catch(function (e) { alerta(mt, erroTxt(e)); }); }; w.appendChild(ge);
+        }
+        if (d.semLigar.length) {
+          w.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: 'Siglas ainda não ligadas a um professor' }));
+          w.appendChild(el('div', { cls: 'muted', txt: 'Ligue cada sigla ao professor da tabela para que o nome apareça na grade e os trabalhos cheguem ao professor certo.' }));
+          if (!d.profs) w.appendChild(el('div', { cls: 'muted', txt: 'Apenas o Trio Gestor/Administrativo vê a lista de professores.' }));
+          else d.semLigar.forEach(function (ab) { var so = el('select', { cls: 'fi' }), b = el('button', { cls: 'sec', txt: 'Ligar' }); so.appendChild(el('option', { value: '', txt: ab + ' → escolher…' })); d.profs.forEach(function (p) { so.appendChild(el('option', { value: p.cod, txt: p.nome })); }); b.onclick = function () { if (!so.value) return; api('horarioconfig', { mapa: { abrev: ab, cod: so.value } }).then(function (r) { if (r.ok) { b.textContent = '✔'; b.disabled = true; } else toast(r.msg); }); }; w.appendChild(el('div', { cls: 'au-row' }, [so, b])); });
+        }
+      }
+      function barra() {
+        bar.textContent = '';
+        var opts = prof ? [['meus', 'Minhas aulas'], ['turma', 'Por turma'], ['geral', 'Grade geral']] : [['turma', 'Minha turma']];
+        if (prof || opts.length > 1) bar.appendChild(seg(opts, modo, function (v) { modo = v; barra(); desenha(); }));
+        if (!prof && !d.turmaHor) { box.textContent = ''; box.appendChild(el('div', { cls: 'muted', txt: 'Ainda não há horário cadastrado para a sua turma.' })); }
+        if (prof && modo === 'turma') bar.appendChild(selectTurma());
+        bar.appendChild(seg(d.dias.map(function (x) { return [x, d.diasNome[x].slice(0, 3)]; }), dia, function (v) { dia = v; desenha(); }));
+        var acoes = el('div', { cls: 'au-scan-b', style: 'margin-top:8px' });
+        if (prof) { var bp = el('button', { cls: 'sec', txt: '⬇ PDF da grade inteira' }); bp.onclick = pdfGrade; acoes.appendChild(bp); if (d.podeEditar) { var ba = el('button', { cls: 'sec', txt: 'Ajustes' }); ba.onclick = ajustes; acoes.appendChild(ba); } }
+        bar.appendChild(acoes);
+      }
+      function selectTurma() { var s = selectOf(d.turmas.map(function (t) { return [t, 'Turma ' + t]; }), turma); s.onchange = function () { turma = s.value; desenha(); }; return s; }
+      cx.textContent = ''; cx.appendChild(bar); cx.appendChild(box); barra(); if (prof || d.turmaHor) desenha();
+    }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+  }
+  function telaAutPasseio() {
+    var sh = janelaCheia('Autorizações de passeio'), cx = el('div'); sh.appendChild(cx);
+    function lista() {
+      cx.textContent = ''; cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+      api('autlista').then(function (d) {
+        cx.textContent = '';
+        cx.appendChild(el('div', { cls: 'evbn', txt: 'Você é o guardião do documento: o aluno entrega a autorização assinada pelo responsável, você marca “Recebi” e guarda o papel. Autorização é só para menores de idade; a lista de embarque vale para todos. Para gerar, use Declaração Escolar (modelos de autorização ou “somente lista de embarque”).' }));
+        var rb = el('div', { cls: 'au-scan-b' }), bq1 = el('button', { cls: 'prim', txt: 'Receber por QR (câmera)' }), bq2 = el('button', { cls: 'prim', style: 'background:#0F766E', txt: 'Embarque por QR (câmera)' }); bq1.onclick = function () { telaAutScan('receber', lista); }; bq2.onclick = function () { telaAutScan('embarque', lista); }; rb.appendChild(bq1); rb.appendChild(bq2); cx.appendChild(rb);
+        if (!d.passeios.length) cx.appendChild(el('div', { cls: 'muted', style: 'margin-top:10px', txt: 'Ainda não há autorizações geradas. Em Declaração Escolar, escolha o modelo “Autorização…” para gerar.' }));
+        d.passeios.forEach(function (x) {
+          var ex = x.exigem === undefined ? x.total : x.exigem, pc = ex ? Math.round(x.recebidas * 100 / ex) : 100;
+          var b = el('button', { cls: 'tb-it au-it' }, [el('div', { cls: 'tb-h' }, [el('b', { txt: x.evento }), el('span', { cls: 'chp sm ' + (pc === 100 ? 'ok' : 'a'), txt: x.recebidas + '/' + ex })]), el('div', { cls: 'muted', txt: x.turma + ' · ' + x.data + (x.por ? ' · ' + x.por : '') }), el('div', { cls: 'exh-bar' }, [el('i', { style: 'width:' + pc + '%' })]), el('div', { cls: 'muted', txt: 'Autorizações ' + x.recebidas + '/' + ex + (x.total > ex ? ' · Maiores ' + (x.total - ex) : '') + (x.semNasc ? ' · Sem data de nasc. ' + x.semNasc : '') + ' · Embarcaram ' + x.embarcaram + ' · Total ' + x.total })]);
+          b.onclick = function () { detalhe(x); }; cx.appendChild(b);
+        });
+      }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+    }
+    function detalhe(x) {
+      cx.textContent = ''; cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+      api('autlista', { evento: x.evento, turma: x.turma }).then(function (d) {
+        var it = d.itens, filtro = '', box = el('div'), kp = el('div', { cls: 'rb-k' }), vo = el('button', { cls: 'sec', txt: '← Passeios' }), fb = el('div', { cls: 'okmsg' });
+        vo.onclick = lista;
+        function conta() { var r = it.filter(function (a) { return a.status === 'RECEBIDA'; }).length, ex = it.filter(function (a) { return a.exige; }).length, e = it.filter(function (a) { return a.embarque === 'SIM'; }).length; kp.textContent = ''; [[r + '/' + ex, 'Autorização recebida'], [String(ex - r), 'Faltam entregar'], [String(it.length - ex), 'Maiores (dispensa)'], [e + '/' + it.length, 'Embarcaram']].forEach(function (k) { kp.appendChild(el('div', {}, [el('b', { txt: k[0] }), el('span', { txt: k[1] })])); }); }
+        function pinta() {
+          box.textContent = ''; conta();
+          it.filter(function (a) { return !filtro || (filtro === 'falta' ? a.status === 'PENDENTE' : a.embarque === 'SIM'); }).forEach(function (a) {
+            var bR = a.status === 'DISPENSADA' ? el('span', { cls: 'chp sm', txt: 'Maior' }) : el('button', { cls: 'au-b' + (a.status === 'RECEBIDA' ? ' on' : ''), txt: a.status === 'RECEBIDA' ? '✔ Recebi' : 'Recebi' }), bE = el('button', { cls: 'au-b e' + (a.embarque === 'SIM' ? ' on' : ''), txt: a.embarque === 'SIM' ? '✔ Embarcou' : 'Embarcou' });
+            bR.onclick = function () { var v = a.status !== 'RECEBIDA'; bR.disabled = true; api('autreceber', { numero: a.numero, recebida: v }).then(function (r) { if (!r.ok) { toast(r.msg); bR.disabled = false; return; } a.status = v ? 'RECEBIDA' : 'PENDENTE'; if (!v) a.embarque = ''; pinta(); }).catch(function (e) { bR.disabled = false; toast(offline(e) ? 'Sem internet.' : erroTxt(e)); }); };
+            bE.onclick = function () { var v = a.embarque !== 'SIM'; bE.disabled = true; api('autembarque', { numero: a.numero, embarcou: v }).then(function (r) { if (!r.ok) { toast(r.msg); bE.disabled = false; return; } a.embarque = v ? 'SIM' : ''; pinta(); }).catch(function (e) { bE.disabled = false; toast(offline(e) ? 'Sem internet.' : erroTxt(e)); }); };
+            box.appendChild(el('div', { cls: 'au-row' }, [el('div', { cls: 'au-n' }, [el('b', { txt: a.nome }), el('small', { txt: a.status === 'DISPENSADA' ? 'Dispensa autorização (maior de idade)' : a.status === 'RECEBIDA' ? 'Recebida' + (a.em ? ' em ' + a.em.slice(0, 10) : '') : 'Aguardando o documento assinado' + (a.semNasc ? ' · sem data de nascimento' : '') })]), el('div', { cls: 'au-bs' }, [bR, bE])]));
+          });
+          if (!box.children.length) box.appendChild(el('div', { cls: 'muted', style: 'padding:10px', txt: 'Ninguém neste filtro.' }));
+        }
+        var pdf = el('button', { cls: 'prim', txt: '⬇ Lista de embarque (PDF)' });
+        pdf.onclick = function () {
+          var cab = ['Estudante', 'Autorização', 'Embarque'], linhas = it.map(function (a) { return [a.nome, a.status === 'RECEBIDA' ? 'Recebida' : a.status === 'DISPENSADA' ? 'Dispensada (maior)' : 'Pendente', a.embarque === 'SIM' ? 'Embarcou' : '']; }), r = it.filter(function (a) { return a.status === 'RECEBIDA'; }).length, e = it.filter(function (a) { return a.embarque === 'SIM'; }).length;
+          pdfBoletim('Lista de embarque · ' + x.evento, x.turma + ' · ' + x.data, cab, linhas, [['Alunos', it.length], ['Autorização recebida', r + '/' + it.filter(function (a) { return a.exige; }).length], ['Embarcaram', e]], 'Autorização assinada guardada pelo professor responsável. ', 'Embarque_' + nomeSeguro(x.turma + '_' + x.evento), true);
+        };
+        cx.textContent = ''; cx.appendChild(vo); cx.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:10px', txt: x.evento + ' · ' + x.turma })); cx.appendChild(kp);
+        cx.appendChild(seg([['', 'Todos'], ['falta', 'Faltam entregar'], ['emb', 'Embarcaram']], '', function (v) { filtro = v; pinta(); })); cx.appendChild(el('div', { cls: 'au-list' }, [box]));
+        cx.appendChild(el('div', { cls: 'sticky-exam-footer' }, [pdf])); pinta();
+      }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+    }
+    lista();
+  }
   function telaDeclaracao() {
     var sh = janela('Declaração Escolar'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
     api('turmaalunos', { turma: '' }).then(function (d) {
@@ -1418,6 +1632,8 @@
       };
       [['Modelo', sM], ['Turma', sT]].forEach(function (x) { cx.appendChild(el('label', { txt: x[0] })); cx.appendChild(x[1]); });
       cx.appendChild(el('label', { txt: 'Alunos' })); cx.appendChild(lst);
+      var as2 = [['Direção', ''], ['Coordenação Pedagógica', '']].map(function (x) { return { f: el('input', { cls: 'fi', value: x[0], maxlength: '40', placeholder: 'Função' }), n: el('input', { cls: 'fi', placeholder: 'Nome (deixe em branco para assinar sem nome impresso)', maxlength: '60' }) }; });
+      cx.appendChild(el('label', { txt: 'Assinaturas (a sua já vem preenchida; inclua quem mais assina)' })); as2.forEach(function (a) { cx.appendChild(el('div', { cls: 'as2' }, [a.f, a.n])); });
       [['Evento ou atividade', ev], ['Finalidade', fin], ['Local', loc], ['Data (início)', di], ['Data (fim, se houver mais de um dia)', df], ['Duração', du]].forEach(function (x) { cx.appendChild(el('label', { txt: x[0] })); cx.appendChild(x[1]); });
       cx.appendChild(el('div', { cls: 'muted', style: 'margin-top:8px', txt: 'Nome do professor, turma, código SIAEP e escola entram sozinhos. Cada aluno recebe uma página numerada.' }));
       cx.appendChild(mt); cx.appendChild(go);
@@ -1427,9 +1643,11 @@
         if (!ev.value.trim()) { alerta(mt, 'Informe o evento ou atividade.', ev); return; } if (!di.value) { alerta(mt, 'Informe a data.', di); return; }
         go.disabled = true; alerta(mt, '');
         api('declaracaogerar', { modelo: Number(sM.value), turma: sT.value, mats: sel.length === alunos.length ? [] : sel, evento: ev.value, finalidade: fin.value, local: loc.value, ini: di.value, fim: df.value, duracao: du.value }).then(function (r) {
+          var aviso = (r.dispensados && r.dispensados.length ? r.dispensados.length + ' maior(es) de idade dispensado(s) da autorização. ' : '') + (r.semNasc && r.tipo !== 'DEC' ? r.semNasc + ' aluno(s) sem data de nascimento (tratados como menores). ' : '');
+          if (!r.docs.length) { go.disabled = false; mt.className = 'msg okmsg'; mt.textContent = '✔ Lista de embarque criada para ' + r.total + ' aluno(s). Nada a imprimir. ' + aviso + 'Abra “Autorizações de passeio” para acompanhar.'; return; }
           if (!window.DocGen) throw new Error('Falta o arquivo docs.js no GitHub.');
-          r.tipo = 'declaracao'; r.assina = S.nome; r.ano = anoAtual();
-          return DocGen.pdf(r).then(function (pdf) { go.disabled = false; baixar(pdf, nomeSeguro('Declaracao_' + sT.value + '_' + ev.value) + '.pdf'); mt.className = 'msg okmsg'; mt.textContent = '✔ PDF salvo em Downloads (' + r.docs.length + (r.docs.length === 1 ? ' página' : ' páginas') + ').'; });
+          r.tipo = 'declaracao'; r.assina = S.nome; r.assinaturas = as2.filter(function (a) { return a.f.value.trim() && a.n.value.trim(); }).map(function (a) { return { f: a.f.value.trim(), n: a.n.value.trim() }; }); r.ano = anoAtual();
+          return DocGen.pdf(r).then(function (pdf) { go.disabled = false; baixar(pdf, nomeSeguro('Declaracao_' + sT.value + '_' + ev.value) + '.pdf'); mt.className = 'msg okmsg'; mt.textContent = '✔ PDF salvo em Downloads (' + r.docs.length + (r.docs.length === 1 ? ' página' : ' páginas') + '). ' + aviso; });
         }).catch(function (e) { go.disabled = false; alerta(mt, erroTxt(e)); });
       };
     }).catch(function (e) { cx.textContent = erroTxt(e); });
@@ -1614,6 +1832,7 @@
     ov.onclick = function (e) { if (e.target === ov) fe.onclick(); };
     return sh;
   }
+  function janelaCheia(t) { var sh = janela(t); sh.classList.add('tela'); return sh; }
   function botaoCor(txt, cor, fn) { var b = el('button', { cls: 'cb', style: 'background:' + cor, txt: txt }); b.onclick = fn; return b; }
   // abre a janela de saida: pre-visualizacao + salvar PDF (vai direto para Downloads) + salvar JPG + compartilhar
   function saidaDoc(doc, nomeArq) {
@@ -1735,22 +1954,47 @@
     fer.appendChild(grupoFerr('p6', 'Alunos e trabalhos', '#B45309', [
       mItem('aluno', '#B45309', 'Alunos em acompanhamento', 'Área reservada · pede a sua senha de professor', telaAcomp),
       mItem('doc', '#0F766E', 'Trabalhos recebidos', 'Trabalhos enviados pelos alunos · abrir, visto ou devolver', telaTrabProf)]));
-    fer.appendChild(grupoFerr('p4', 'Documentos', '#1E88E5', [mItem('doc', '#1E88E5', 'Declaração Escolar', 'Participação em atividade · PDF numerado por aluno', telaDeclaracao)]));
+    fer.appendChild(grupoFerr('p4', 'Documentos', '#1E88E5', [mItem('doc', '#1E88E5', 'Declaração Escolar', 'Participação em atividade · PDF numerado por aluno', telaDeclaracao), mItem('chamada', '#0F766E', 'Autorizações e embarque', 'Autorização de menores · lista de embarque · leitura de QR', telaAutPasseio)].concat(gm ? [mItem('aluno', '#475569', 'Datas de nascimento', 'Maioridade: só menores precisam de autorização', telaNascimentos)] : [])));
+    fer.appendChild(grupoFerr('p7', 'Horário da escola', '#0B1F4B', [mItem('chamada', '#0B1F4B', 'Horário escolar', 'Minhas aulas, grade geral, PDF e ajustes', telaHorario)]));
     var conh = [mItem('aluno', '#7C3AED', 'Visitar como aluno', 'Use as telas do aluno (60 min) e volte à sua tela', function () { visitar('aluno'); }), mItem('aluno', '#B45309', 'Visitar como líder', 'Use as telas do líder de turma (60 min)', function () { visitar('lider'); }), mItem('som', '#475569', 'Teste de rede', 'Mede a velocidade de resposta do servidor', telaRede)];
     if (gm) conh.push(mItem('doc', '#475569', 'Espaço usado no Drive', 'Quanto falta de espaço para imagens e entregas', telaDrive));
     fer.appendChild(grupoFerr('p5', 'Conhecer e conferir', '#475569', conh));
     $app.appendChild(fer);
     $app.appendChild(el('div', { cls: 'lema', txt: 'O que construímos hoje definirá nosso amanhã!' }));
   }
+  var FRASES_ALUNO = ['Cada tarefa entregue hoje é um passo para o seu amanhã.', 'Quem constrói um pouco todo dia chega longe.', 'Pergunte, tente, erre, aprenda: é assim que se cresce.', 'Você é protagonista da sua história. Escreva um bom capítulo hoje.', 'Pequenas vitórias fazem grandes formaturas.', 'Constância vence talento quando o talento não se esforça.', 'Hoje é um ótimo dia para entregar o seu melhor.', 'Quem ajuda a turma, cresce junto com ela.', 'Organização é o primeiro passo da conquista.', 'O que construímos hoje definirá nosso amanhã.'];
+  function primeiroNome(n) { var p = String(n || '').trim().split(/\s+/)[0] || ''; return p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : ''; }
   function telaDiarioAluno() {
     limpaTimers(); subLimpa(); $app.textContent = ''; $app.appendChild(topo('Meu diário'));
-    var p = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t', txt: 'Meu diário ' + anoAtual() })]);
-    var msgs = mItem('📢', '#EF6C00', 'Mensagens da escola', 'Avisos e comunicados', function () { subDe(telaAvisos, telaDiarioAluno); });
-    p.appendChild(grupoFerr('a1', 'Estudo', '#7C3AED', [mItem('📚', '#7C3AED', 'Meu boletim', 'Notas, médias e PDF', function () { subDe(telaNotas, telaDiarioAluno); }), msgs, mItem('📋', '#0288D1', 'Pesquisa', 'Responder pesquisas abertas', function () { subDe(telaPesqAluno, telaDiarioAluno); })], true));
-    p.appendChild(grupoFerr('a2', 'Eventos e trabalhos', '#0F766E', [mItem('camisaM', '#0F766E', 'Eventos da turma', 'Camisa, trabalhos, confirmar presença · propor evento', function () { subDe(telaEventos, telaDiarioAluno); }), mItem('doc', '#0288D1', 'Enviar trabalho ao professor', 'Foto, PDF ou Word · veja o visto e os recados', telaTrabAluno)]));
-    p.appendChild(grupoFerr('a3', 'Conferir', '#475569', [mItem('som', '#475569', 'Teste de rede', 'Mede a velocidade de resposta do servidor', telaRede)]));
+    var h = new Date().getHours(), sd = h < 12 ? 'Bom dia' : (h < 18 ? 'Boa tarde' : 'Boa noite'), dia = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
+    var p = el('div', { cls: 'pane ad' });
+    p.appendChild(el('div', { cls: 'hero-a' }, [el('span', { cls: 'hav', txt: iniciais(S.nome).toUpperCase() }), el('div', { cls: 'htx' }, [el('small', { txt: sd + ',' }), el('b', { txt: primeiroNome(S.nome) || 'estudante' }), el('em', { txt: FRASES_ALUNO[dia % FRASES_ALUNO.length] })])]));
+    var hoje = el('div', { cls: 'hoje' }, [el('div', { cls: 'hj-t', txt: 'Para você hoje' }), el('div', { cls: 'hj-l' }, [el('span', { cls: 'muted', txt: 'Verificando…' })])]); p.appendChild(hoje);
+    var badges = {};
+    function tile(ico, cor, tit, desc, fn, chave, largo) {
+      var ic = el('span', { cls: 'tl-i', style: 'background:' + cor + '22;color:' + cor }); if (ICO[ico]) ic.appendChild(icone(ico, 26)); else ic.textContent = ico;
+      var b = el('button', { cls: 'tl' + (largo ? ' w' : ''), style: 'border-left:5px solid ' + cor }, [ic, el('span', { cls: 'tl-x' }, [el('b', { txt: tit }), el('small', { txt: desc })]), el('span', { cls: 'tl-ch', style: 'color:' + cor, txt: '›' })]); b.onclick = fn; if (chave) badges[chave] = b; return b;
+    }
+    function selo(chave, n) { var b = badges[chave]; if (!b || !n) return; b.insertBefore(el('span', { cls: 'bd', txt: String(n) }), b.querySelector('.tl-ch')); }
+    p.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:16px', txt: 'Meu diário ' + anoAtual() }));
+    p.appendChild(el('div', { cls: 'tiles' }, [
+      tile('boletim', '#7C3AED', 'Meu boletim', 'Notas e médias', function () { subDe(telaNotas, telaDiarioAluno); }),
+      tile('aviso', '#EF6C00', 'Mensagens', 'Avisos da escola', function () { subDe(telaAvisos, telaDiarioAluno); }, 'av'),
+      tile('camisaM', '#0F766E', 'Eventos', 'Camisa, rifas, trabalhos', function () { subDe(telaEventos, telaDiarioAluno); }),
+      tile('doc', '#0288D1', 'Meus trabalhos', 'Enviar ao professor', telaTrabAluno, 'tr'),
+      tile('chamada', '#0B1F4B', 'Horário da semana', 'Suas aulas de cada dia', telaHorario),
+      tile('pesquisa', '#BE185D', 'Pesquisa', 'Dê a sua opinião', function () { subDe(telaPesqAluno, telaDiarioAluno); }),
+      tile('som', '#475569', 'Teste de rede', 'Velocidade do app', telaRede)]));
     $app.appendChild(p);
-    api('avisos').then(function (d) { var v = avVisto(), n = d.itens.filter(function (a) { return a.ts > v; }).length; if (n) msgs.querySelector('small').textContent = n + (n === 1 ? ' aviso novo' : ' avisos novos'); }).catch(function () { });
+    Promise.all([api('avisos').catch(function () { return { itens: [] }; }), api('trabalunolista').catch(function () { return { itens: [] }; })]).then(function (rs) {
+      var v = avVisto(), nA = rs[0].itens.filter(function (a) { return a.ts > v; }).length, dev = rs[1].itens.filter(function (t) { return t.status === 'DEVOLVIDO'; }).length, ag = rs[1].itens.filter(function (t) { return t.status === 'ENVIADO'; }).length, l = hoje.querySelector('.hj-l'); l.textContent = '';
+      selo('av', nA); selo('tr', dev);
+      function chip(t, c, fn) { var b = el('button', { cls: 'hj-c ' + c, txt: t }); b.onclick = fn; l.appendChild(b); }
+      if (dev) chip(dev + (dev === 1 ? ' trabalho devolvido para refazer' : ' trabalhos devolvidos para refazer'), 'rec', telaTrabAluno);
+      if (nA) chip(nA + (nA === 1 ? ' aviso novo' : ' avisos novos'), 'a', function () { subDe(telaAvisos, telaDiarioAluno); });
+      if (ag) chip(ag + (ag === 1 ? ' trabalho aguardando o professor' : ' trabalhos aguardando o professor'), 'b', telaTrabAluno);
+      if (!l.children.length) l.appendChild(el('span', { cls: 'hj-ok', txt: '✔ Tudo em dia. Bom estudo!' }));
+    });
   }
   // ---- periodo: turma (esquerda) + ficha do aluno (direita) ----
   function iniciais(n) { var p = String(n).trim().split(/\s+/); return ((p[0] || '')[0] || '') + ((p.length > 1 ? p[p.length - 1][0] : '') || ''); }
