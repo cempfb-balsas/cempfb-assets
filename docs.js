@@ -202,6 +202,7 @@
     d.docs.forEach(function (x) {
       if (!first) P.nova(); first = false;
       P.t(d.titulo, PW / 2, P.y + 6, 13, 1, NAVY, 'c'); P.y += 11;
+      if (/^AUT-/.test(x.numero)) { P.ops.push({ k: 'qr', m: matrizQR('CEMPFB-AUT:' + x.numero), x: PW - M - 27, y: P.y - 2, w: 25 }); P.t('Leitura do professor', PW - M - 14.5, P.y + 24, 6.5, 0, GRY, 'c'); }
       P.t('Nº ' + x.numero, PW / 2, P.y + 1, 8, 0, GRY, 'c'); P.y += 9;
       x.paragrafos.forEach(function (par) {
         quebra(par, 10.5, false, CW - 4).forEach(function (ln) { P.livre(7); P.t(ln, M + 2, P.y + 4, 10.5, 0, INK); P.y += 5.6; }); P.y += 3;
@@ -213,11 +214,12 @@
         if (d.saude) { ['Restrições de saúde, alergias ou medicamentos:', 'Contato de emergência (nome e telefone):'].forEach(function (l) { P.t(l, M + 2, P.y + 7, 9, 1, GRY); P.y += 9; P.r(M + 2, P.y + 4, CW - 4, 0.2, '#9AA6C4'); P.y += 5; }); }
         P.y += 8; P.r(M + 30, P.y + 6, CW - 60, 0.3, '#0B1F4B'); P.t('Assinatura do responsável', PW / 2, P.y + 11, 8.5, 0, GRY, 'c'); P.y += 18;
       } else {
-        P.livre(44); P.y += 12; var mw = (CW - 16) / 2, y0 = P.y + 8;
-        [[M, d.assina || '', 'Professor(a) responsável'], [M + mw + 16, d.direcao || '', 'Direção']].forEach(function (c) {
-          P.r(c[0], y0, mw, 0.3, '#0B1F4B');
-          if (c[1]) P.t(cabe(c[1], 9.5, true, mw), c[0] + mw / 2, y0 + 5, 9.5, 1, INK, 'c');
-          P.t(c[2], c[0] + mw / 2, y0 + (c[1] ? 10 : 5), 8.5, 0, GRY, 'c');
+        P.livre(44); P.y += 12; var ass = [[d.assina || '', 'Professor(a) responsável']]; if (d.assinaturas && d.assinaturas.length) d.assinaturas.slice(0, 3).forEach(function (a) { ass.push([a.n, a.f]); }); else { if (d.coord) ass.push([d.coord, 'Coordenação Pedagógica']); ass.push([d.direcao || '', 'Direção']); }
+        var gap = 10, mw = (CW - gap * (ass.length - 1)) / ass.length, y0 = P.y + 8, sz = ass.length > 2 ? 8.5 : 9.5;
+        ass.forEach(function (c, i) {
+          var x0 = M + i * (mw + gap); P.r(x0, y0, mw, 0.3, '#0B1F4B');
+          if (c[0]) P.t(cabe(c[0], sz, true, mw), x0 + mw / 2, y0 + 5, sz, 1, INK, 'c');
+          P.t(c[1], x0 + mw / 2, y0 + (c[0] ? 10 : 5), 8, 0, GRY, 'c');
         });
         P.t('Centro Educa Mais Padre Fábio Bertagnolli', PW / 2, y0 + 17, 8.5, 0, GRY, 'c'); P.y += 28;
       }
