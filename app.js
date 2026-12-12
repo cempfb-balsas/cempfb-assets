@@ -1463,6 +1463,172 @@
     api('nascresumo').then(function (d) { info.textContent = d.com + ' de ' + d.total + ' alunos com data cadastrada · maioridade: ' + d.maioridade + ' anos'; }).catch(function (e) { info.textContent = erroTxt(e); });
     go.onclick = function () { go.disabled = true; api('nascsalvar', { linhas: ta.value }).then(function (r) { go.disabled = false; if (!r.ok) { alerta(mt, r.msg); return; } mt.className = 'msg okmsg'; mt.textContent = '✔ ' + r.salvos + ' data(s) salva(s)' + (r.ignoradas ? ' · ' + r.ignoradas + ' linha(s) ignorada(s)' : '') + '.'; ta.value = ''; }).catch(function (e) { go.disabled = false; alerta(mt, erroTxt(e)); }); };
   }
+
+  // ---------- v21: visao da turma + calendario ----------
+  function dataBr(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] : iso; }
+  function diaSem(iso) { var p = String(iso).split('-'), d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); return ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][d.getDay()]; }
+  var CAL_COR = { Prova: '#C62828', Trabalho: '#1E88E5', Entrega: '#0F766E', Outro: '#475569' };
+  function calItem(x, aoExcluir) {
+    var ac = el('div', { cls: 'cal-ac' }, [el('span', { cls: 'tpc', style: 'background:' + (CAL_COR[x.tipo] || '#555'), txt: x.tipo })]);
+    if (x.avisoDia) ac.appendChild(el('span', { cls: 'cal-av', txt: '⚠ dia cheio' })); else if (x.cargaSem) ac.appendChild(el('span', { cls: 'cal-av', txt: '⚠ semana cheia' }));
+    if (x.meu && aoExcluir) { var b = el('button', { cls: 'sec', txt: 'Excluir' }); b.onclick = function () { aoExcluir(x); }; ac.appendChild(b); }
+    return el('div', { cls: 'au-row cal-row' }, [el('span', { cls: 'cal-d' }, [el('b', { txt: dataBr(x.data) }), el('small', { txt: diaSem(x.data) })]),
+      el('div', { cls: 'au-n' }, [el('b', { txt: x.titulo }), el('small', { txt: x.comp + (x.prof ? ' · ' + x.prof : '') }), ac])]);
+  }
+  function telaCalAluno() {
+    var sh = janela('Calendário da turma'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+    api('calendariolista').then(function (d) {
+      cx.textContent = ''; cx.appendChild(el('div', { cls: 'muted', style: 'margin-bottom:6px', txt: 'Turma ' + d.turma + ' · provas, trabalhos e entregas combinados com os professores' }));
+      if (!d.itens.length) { cx.appendChild(el('div', { cls: 'muted', style: 'padding:14px', txt: 'Nada marcado para os próximos dias.' })); return; }
+      var lista = el('div', { cls: 'au-list' }); d.itens.forEach(function (x) { lista.appendChild(calItem(x)); }); cx.appendChild(lista);
+    }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+  }
+  function telaTurma() {
+    var sh = janelaCheia('Visão da turma'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+    var aba = 'equipe', turma = '';
+    function carrega() {
+      Promise.all([api('turmaequipe', { turma: turma }), api('calendariolista', { turma: turma })]).then(function (rs) { desenha(rs[0], rs[1]); }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+    }
+    function desenha(d, c) {
+      turma = d.turma; cx.textContent = '';
+      if (!d.turmas.length) { cx.appendChild(el('div', { cls: 'muted', style: 'padding:12px', txt: 'Seu nome ainda não está ligado a nenhuma turma no horário. Peça à gestão para ligar a sua abreviação.' })); return; }
+      var ts = selectOf(d.turmas.map(function (t) { return [t, 'Turma ' + t]; }), d.turma); ts.onchange = function () { turma = ts.value; carrega(); };
+      cx.appendChild(ts); cx.appendChild(seg([['equipe', 'Equipe'], ['cal', 'Calendário']], aba, function (v) { aba = v; desenha(d, c); }));
+      var box = el('div', { style: 'margin-top:10px' }); cx.appendChild(box);
+      if (aba === 'cal') { calProf(box, c); return; }
+      box.appendChild(el('div', { cls: 'tm-centro' }, [el('small', { txt: 'TURMA' }), el('b', { txt: d.turma }), el('em', { txt: d.total.profs + ' professores · ' + d.total.aulas + ' aulas por semana' })]));
+      var tr = el('div', { cls: 'tm-ramos' });
+      d.ramos.forEach(function (r) {
+        var chips = [el('span', { cls: 'tm-c', txt: r.aulas + (r.aulas === 1 ? ' aula' : ' aulas') + '/sem' })];
+        chips.push(el('span', { cls: 'tm-c', txt: r.trab + ' trabalho(s)' + (r.aAvaliar ? ' · ' + r.aAvaliar + ' a avaliar' : '') }));
+        if (r.prox) chips.push(el('span', { cls: 'tm-c a', txt: r.prox + ' no calendário (14 dias)' }));
+        if (!d.acomp.travado && r.acomp) chips.push(el('span', { cls: 'tm-c r', txt: r.acomp + ' em acompanhamento' }));
+        var card = el('div', { cls: 'tm-ramo' }, [el('b', { txt: r.comp }), el('small', { txt: r.prof || 'Professor não ligado ao horário' }), el('div', { cls: 'tm-cs' }, chips)]);
+        var prox = c.itens.filter(function (x) { return x.comp === r.comp; }).slice(0, 3);
+        if (prox.length) card.appendChild(el('div', { cls: 'tm-px' }, prox.map(function (x) { return el('div', { txt: dataBr(x.data) + ' · ' + x.tipo + ': ' + x.titulo }); })));
+        tr.appendChild(card);
+      });
+      box.appendChild(tr);
+      if (d.acomp.travado) box.appendChild(el('div', { cls: 'evbn', style: 'margin-top:10px', txt: 'Acompanhamento e sinal convergente aparecem aqui depois que você digitar a sua senha em “Alunos em acompanhamento”.' }));
+      else {
+        var cv = d.acomp.convergente;
+        box.appendChild(el('div', { cls: 'tm-conv' }, [el('b', { txt: 'Sinal convergente' }), el('small', { txt: cv.length ? 'Alunos citados por 2 ou mais professores da turma' : 'Nenhum aluno citado por mais de um professor.' })].concat(cv.map(function (x) { return el('div', { cls: 'tm-cv' }, [el('b', { txt: x.nome }), el('small', { txt: x.motivo + ' · ' + x.autores + ' professores' })]); }))));
+      }
+    }
+    function calProf(box, c) {
+      var form = el('div', { cls: 'au-list', style: 'padding:10px' }), msg = el('div', { cls: 'msg' });
+      var tp = selectOf(c.tipos.map(function (t) { return [t, t]; }), c.tipos[0]), cp = selectOf(c.comps.map(function (x) { return [x, x]; }), c.comps[0] || ''), dt = el('input', { type: 'date', cls: 'fi' }), tt = el('input', { cls: 'fi', placeholder: 'Título curto (ex.: Prova do capítulo 3)', maxlength: '80' }), go = el('button', { cls: 'prim', txt: 'Marcar no calendário' });
+      form.appendChild(el('b', { txt: 'Nova marcação' })); [tp, cp, dt, tt, go, msg].forEach(function (x) { form.appendChild(x); }); box.appendChild(form);
+      go.onclick = function () { go.disabled = true; api('calendariosalvar', { turma: c.turma, comp: cp.value, tipo: tp.value, data: dt.value, titulo: tt.value }).then(function (r) { go.disabled = false; if (!r.ok) { alerta(msg, r.msg); return; } toast(r.avisoDia ? 'Salvo. Atenção: ' + r.avisoDia + ' atividades neste dia.' : (r.cargaSem ? 'Salvo. A semana já tem ' + r.cargaSem + ' atividades.' : 'Salvo')); carrega(); }).catch(function (e) { go.disabled = false; alerta(msg, erroTxt(e)); }); };
+      var lista = el('div', { cls: 'au-list', style: 'margin-top:10px' });
+      if (!c.itens.length) lista.appendChild(el('div', { cls: 'muted', style: 'padding:12px', txt: 'Nada marcado para esta turma.' }));
+      c.itens.forEach(function (x) { lista.appendChild(calItem(x, function (it) { alerta(msg, ''); api('calendarioexcluir', { id: it.id }).then(function () { carrega(); }).catch(function (e) { alerta(msg, erroTxt(e)); }); })); });
+      box.appendChild(lista);
+    }
+    carrega();
+  }
+
+  // ---------- v22: material do trabalho (aluno) ----------
+  function brl(n) { return 'R$ ' + (Math.round(n * 100) / 100).toFixed(2).replace('.', ','); }
+  function grupoVer(g, volta) {
+    var sh = janelaCheia(g.titulo), box = el('div'); sh.appendChild(box);
+    box.appendChild(el('div', { cls: 'muted', txt: g.comp + ' · lista de ' + g.dono }));
+    g.itens.forEach(function (i) { box.appendChild(el('div', { cls: 'mt-it' }, [el('b', { txt: i.nome }), el('small', { style: 'display:block;color:#64748b', txt: (i.tenho ? 'já resolvido' : brl(i.valor)) + (i.resp ? ' · quem leva: ' + i.resp : '') })])); });
+    box.appendChild(el('div', { cls: 'mt-tot' }, [el('small', { txt: 'TOTAL · ' + g.pessoas + ' PESSOAS' }), el('div', { cls: 'v', txt: brl(g.total) })]));
+    box.appendChild(el('div', { cls: 'mt-each' }, [el('span', { txt: 'Sua parte: ' }), el('b', { txt: brl(g.cada) }), el('small', { txt: g.euPaguei ? 'O dono da lista marcou que você já pagou.' : 'Pague a parte ao colega que está comprando.' })]));
+    box.appendChild(el('div', { cls: 'mt-sec', txt: 'GRUPO' }));
+    box.appendChild(el('div', { cls: 'mt-pp' }, [el('b', { txt: g.dono }), el('small', { txt: 'dono da lista' })]));
+    g.membros.forEach(function (m) { box.appendChild(el('div', { cls: 'mt-pp' + (m.status === 'FORA' ? ' off' : '') }, [el('b', { txt: m.nome }), el('small', { txt: m.status === 'FORA' ? 'fora do rateio' : m.status === 'CONVIDADO' ? 'convite enviado' : (m.pago ? 'pagou' : 'falta pagar') })])); });
+    var sai = el('button', { cls: 'sec', style: 'margin-top:10px', txt: 'Sair deste grupo' }); sai.onclick = function () { api('materialsair', { id: g.id }).then(function () { var fx = sh.querySelector('.fechar'); if (fx) fx.click(); volta(); }).catch(function (e) { toast(erroTxt(e)); }); }; box.appendChild(sai);
+  }
+  function telaMaterial() {
+    var sh = janelaCheia('Material do trabalho'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+    function lista() {
+      api('materiallista').then(function (d) {
+        cx.textContent = '';
+        cx.appendChild(el('div', { cls: 'muted', style: 'margin-bottom:8px', txt: 'Anote o que precisa para cada trabalho, quanto custa e divida o valor com o grupo.' }));
+        var novo = el('button', { cls: 'prim', txt: '+ Nova lista de material' }); novo.onclick = function () { editor(d, null); }; cx.appendChild(novo);
+        if (!d.listas.length) cx.appendChild(el('div', { cls: 'muted', style: 'padding:16px', txt: 'Você ainda não tem nenhuma lista.' }));
+        if (d.convites.length) cx.appendChild(el('div', { cls: 'mt-sec', txt: 'CONVITES DE COLEGAS' }));
+        d.convites.forEach(function (g) {
+          var ac = el('button', { cls: 'prim', txt: 'Entrar no grupo' }), re = el('button', { cls: 'sec', txt: 'Agora não' });
+          ac.onclick = function () { api('materialresponder', { id: g.id, aceitar: 'SIM' }).then(lista).catch(function (e) { toast(erroTxt(e)); }); };
+          re.onclick = function () { api('materialresponder', { id: g.id, aceitar: 'NAO' }).then(lista).catch(function (e) { toast(erroTxt(e)); }); };
+          cx.appendChild(el('div', { cls: 'mt-card mt-conv' }, [el('b', { txt: g.titulo }), el('small', { txt: g.dono + ' convidou você · ' + g.comp }), el('small', { txt: 'Total ' + brl(g.total) + ' · ' + g.pessoas + ' pessoas' }), el('div', { cls: 'mt-ac' }, [ac, re])]));
+        });
+        if (d.grupos.length) cx.appendChild(el('div', { cls: 'mt-sec', txt: 'GRUPOS DE QUE PARTICIPO' }));
+        d.grupos.forEach(function (g) {
+          var c = el('button', { cls: 'mt-card' }, [el('b', { txt: g.titulo }), el('small', { txt: g.comp + ' · de ' + g.dono }), el('span', { cls: 'mt-v', txt: brl(g.cada) }), el('small', { txt: g.euPaguei ? 'Você já pagou' : 'Sua parte' })]);
+          c.onclick = function () { grupoVer(g, lista); }; cx.appendChild(c);
+        });
+        if (d.listas.length) cx.appendChild(el('div', { cls: 'mt-sec', txt: 'MINHAS LISTAS' }));
+        d.listas.forEach(function (l) {
+          var c = el('button', { cls: 'mt-card' }, [el('b', { txt: l.titulo }), el('small', { txt: l.comp + ' · ' + l.itens.length + ' material(is)' + (l.membros.length ? ' · grupo de ' + l.pessoas : '') }), el('span', { cls: 'mt-v', txt: brl(l.total) }), el('small', { txt: l.pagantes + ' pagam: ' + brl(l.cada) + ' cada' })]);
+          c.onclick = function () { editor(d, l); }; cx.appendChild(c);
+        });
+      }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+    }
+    function editor(d, l) {
+      var ed = janelaCheia(l ? 'Editar lista' : 'Nova lista'), box = el('div'); ed.appendChild(box);
+      var itens = l ? l.itens.map(function (i) { return { nome: i.nome, tenho: i.tenho, valor: i.valor }; }) : [{ nome: '', tenho: false, valor: '' }];
+      var pessoas = l ? l.pessoas : 1, pagantes = l ? l.pagantes : 1;
+      var comp = selectOf(d.comps.map(function (x) { return [x, x]; }), l ? l.comp : (d.comps[0] || '')), tit = el('input', { cls: 'fi', placeholder: 'Nome do trabalho (ex.: Cartaz da campanha)', maxlength: '80', value: l ? l.titulo : '' });
+      var lst = el('div'), tot = el('div'), msg = el('div', { cls: 'msg' });
+      function soma() { return itens.reduce(function (m, i) { var v = parseFloat(String(i.valor).replace(/\./g, '').replace(',', '.')); return m + (i.tenho || !isFinite(v) ? 0 : v); }, 0); }
+      function pinta() {
+        var t = soma(); tot.textContent = '';
+        function passo(rot, get, set, min, max) { var a = el('b', { txt: '−' }), b = el('b', { txt: '+' }), n = el('span', { txt: String(get()) }); a.onclick = function () { if (get() > min()) { set(get() - 1); pinta(); } }; b.onclick = function () { if (get() < max()) { set(get() + 1); pinta(); } }; return el('div', { cls: 'mt-rt' }, [el('span', { txt: rot }), el('div', { cls: 'mt-st' }, [a, n, b])]); }
+        tot.appendChild(el('div', { cls: 'mt-tot' }, [el('small', { txt: 'TOTAL A COMPRAR' }), el('div', { cls: 'v', txt: brl(t) }),
+          (l && l.membros.length) ? el('div', { cls: 'mt-rt' }, [el('span', { txt: 'Grupo: ' + l.pessoas + ' pessoas · ' + l.pagantes + ' pagam' })]) : passo('Pessoas no grupo', function () { return pessoas; }, function (v) { pessoas = v; if (pagantes > pessoas) pagantes = pessoas; }, function () { return 1; }, function () { return 10; }),
+          (l && l.membros.length) ? el('span', { txt: '' }) : passo('Quem pode pagar', function () { return pagantes; }, function (v) { pagantes = v; }, function () { return 1; }, function () { return pessoas; })]));
+        var np = (l && l.membros.length) ? l.pessoas : pessoas, ng = (l && l.membros.length) ? l.pagantes : pagantes; tot.appendChild(el('div', { cls: 'mt-each' }, [el('span', { txt: 'Cada um que paga: ' }), el('b', { txt: brl(t / ng) }), np !== ng ? el('small', { txt: 'Se todos pagassem: ' + brl(t / np) + ' cada' }) : el('small', { txt: '' })]));
+      }
+      function itensUi() {
+        lst.textContent = '';
+        itens.forEach(function (i, k) {
+          var nm = el('input', { cls: 'fi', placeholder: 'Material (ex.: EVA)', maxlength: '40', value: i.nome }), rp = (l && l.membros.length) ? el('input', { cls: 'fi', placeholder: 'Quem leva ou compra (opcional)', maxlength: '30', value: i.resp || '' }) : null, vl = el('input', { cls: 'fi mt-val', placeholder: '0,00', inputmode: 'decimal', value: i.tenho ? '' : String(i.valor || '') }),
+            tn = el('button', { cls: 'mt-sw' + (i.tenho ? ' on' : ''), txt: i.tenho ? '✓ Tenho' : 'Tenho?' }), rm = el('button', { cls: 'mt-rm', txt: '×', title: 'Tirar' });
+          nm.oninput = function () { i.nome = nm.value; }; if (rp) rp.oninput = function () { i.resp = rp.value; }; vl.oninput = function () { i.valor = vl.value; pinta(); };
+          tn.onclick = function () { i.tenho = !i.tenho; if (i.tenho) i.valor = ''; itensUi(); pinta(); };
+          rm.onclick = function () { itens.splice(k, 1); if (!itens.length) itens.push({ nome: '', tenho: false, valor: '' }); itensUi(); pinta(); };
+          vl.disabled = !!i.tenho;
+          lst.appendChild(el('div', { cls: 'mt-it' }, rp ? [nm, el('div', { cls: 'mt-lin' }, [tn, vl, rm]), rp] : [nm, el('div', { cls: 'mt-lin' }, [tn, vl, rm])]));
+        });
+      }
+      var add = el('button', { cls: 'mt-add', txt: '+ Adicionar material' }); add.onclick = function () { if (itens.length < d.maxItens) { itens.push({ nome: '', tenho: false, valor: '' }); itensUi(); } };
+      var go = el('button', { cls: 'prim', txt: 'Salvar minha lista' });
+      go.onclick = function () { go.disabled = true; api('materialsalvar', { id: l ? l.id : '', comp: comp.value, titulo: tit.value, itens: itens, pessoas: pessoas, pagantes: pagantes }).then(function (r) { go.disabled = false; if (!r.ok) { alerta(msg, r.msg); return; } toast('Lista salva'); var fx = ed.querySelector('.fechar'); if (fx) fx.click(); lista(); }).catch(function (e) { go.disabled = false; alerta(msg, erroTxt(e)); }); };
+      [comp, tit, lst, add, tot, msg, go].forEach(function (x) { box.appendChild(x); });
+      if (l) { var ex = el('button', { cls: 'sec', style: 'margin-top:8px', txt: 'Excluir esta lista' }); ex.onclick = function () { api('materialexcluir', { id: l.id }).then(function () { var fx = ed.querySelector('.fechar'); if (fx) fx.click(); lista(); }).catch(function (e) { alerta(msg, erroTxt(e)); }); }; box.appendChild(ex); }
+      if (l) {
+        var gb = el('div', { cls: 'mt-grp' }); box.appendChild(gb);
+        var recarrega = function () { api('materiallista').then(function (nd) { var nl = nd.listas.filter(function (z) { return z.id === l.id; })[0]; var fx = ed.querySelector('.fechar'); if (fx) fx.click(); lista(); if (nl) setTimeout(function () { editor(nd, nl); }, 400); }).catch(function (e) { alerta(msg, erroTxt(e)); }); };
+        gb.appendChild(el('div', { cls: 'mt-sec', txt: 'GRUPO' }));
+        if (!l.membros.length) gb.appendChild(el('div', { cls: 'muted', txt: 'Divida com colegas da turma: eles veem a lista, a parte de cada um e quem já pagou.' }));
+        l.membros.forEach(function (m) {
+          var linha = el('div', { cls: 'mt-pp' + (m.status === 'FORA' ? ' off' : '') }, [el('b', { txt: m.nome }), el('small', { txt: m.status === 'CONVIDADO' ? 'convite enviado' : m.status === 'FORA' ? 'fora do rateio' : (m.pago ? 'pagou' : 'falta pagar') })]);
+          var ac = el('div', { cls: 'mt-ac' });
+          function bt(t, acao) { var b = el('button', { cls: 'sec', txt: t }); b.onclick = function () { api('materialmarcar', { id: l.id, mat: m.mat, acao: acao }).then(recarrega).catch(function (e) { alerta(msg, erroTxt(e)); }); }; ac.appendChild(b); }
+          if (m.status === 'ACEITO') { bt(m.pago ? 'Desmarcar pago' : 'Marcar pago', m.pago ? 'NAOPAGOU' : 'PAGOU'); bt('Fora do rateio', 'FORA'); }
+          if (m.status === 'FORA') bt('Voltar ao rateio', 'VOLTAR');
+          bt('Remover', 'REMOVER'); linha.appendChild(ac); gb.appendChild(linha);
+        });
+        var conv = el('button', { cls: 'mt-add', txt: '+ Convidar colegas da turma' });
+        conv.onclick = function () {
+          api('materialcolegas').then(function (r) {
+            var ja = {}; l.membros.forEach(function (m) { ja[m.mat] = 1; }); var sel = {}, wrap = el('div');
+            r.colegas.filter(function (c) { return !ja[c.mat]; }).forEach(function (c) { var b = el('button', { cls: 'mt-sw', style: 'margin:3px', txt: c.nome }); b.onclick = function () { sel[c.mat] = !sel[c.mat]; b.className = 'mt-sw' + (sel[c.mat] ? ' on' : ''); }; wrap.appendChild(b); });
+            var env = el('button', { cls: 'prim', style: 'margin-top:8px', txt: 'Enviar convites' });
+            env.onclick = function () { api('materialconvidar', { id: l.id, mats: Object.keys(sel).filter(function (k) { return sel[k]; }) }).then(function (x) { if (!x.ok) { alerta(msg, x.msg); return; } toast(x.convidados + ' convite(s) enviado(s)'); recarrega(); }).catch(function (e) { alerta(msg, erroTxt(e)); }); };
+            conv.replaceWith(el('div', {}, [el('div', { cls: 'muted', txt: 'Toque nos colegas e envie:' }), wrap, env]));
+          }).catch(function (e) { alerta(msg, erroTxt(e)); });
+        };
+        gb.appendChild(conv);
+      }
+      itensUi(); pinta();
+    }
+    lista();
+  }
   // ---------- v20: horario escolar ----------
   function horHoje(d) { var i = new Date().getDay(); return (i >= 1 && i <= 5 && d.dias[i - 1]) || d.dias[0]; }
   function horCelula(g) { return g ? (g.c === 'ELETIVA' ? 'ELETIVA' : g.c + (g.p ? '-' + g.p : '')) : '—'; }
@@ -1955,7 +2121,7 @@
       mItem('aluno', '#B45309', 'Alunos em acompanhamento', 'Área reservada · pede a sua senha de professor', telaAcomp),
       mItem('doc', '#0F766E', 'Trabalhos recebidos', 'Trabalhos enviados pelos alunos · abrir, visto ou devolver', telaTrabProf)]));
     fer.appendChild(grupoFerr('p4', 'Documentos', '#1E88E5', [mItem('doc', '#1E88E5', 'Declaração Escolar', 'Participação em atividade · PDF numerado por aluno', telaDeclaracao), mItem('chamada', '#0F766E', 'Autorizações e embarque', 'Autorização de menores · lista de embarque · leitura de QR', telaAutPasseio)].concat(gm ? [mItem('aluno', '#475569', 'Datas de nascimento', 'Maioridade: só menores precisam de autorização', telaNascimentos)] : [])));
-    fer.appendChild(grupoFerr('p7', 'Horário da escola', '#0B1F4B', [mItem('chamada', '#0B1F4B', 'Horário escolar', 'Minhas aulas, grade geral, PDF e ajustes', telaHorario)]));
+    fer.appendChild(grupoFerr('p7', 'Horário da escola', '#0B1F4B', [mItem('chamada', '#0B1F4B', 'Horário escolar', 'Minhas aulas, grade geral, PDF e ajustes', telaHorario), mItem('aluno', '#7C3AED', 'Visão da turma', 'Equipe de professores da turma e calendário de avaliações', telaTurma)]));
     var conh = [mItem('aluno', '#7C3AED', 'Visitar como aluno', 'Use as telas do aluno (60 min) e volte à sua tela', function () { visitar('aluno'); }), mItem('aluno', '#B45309', 'Visitar como líder', 'Use as telas do líder de turma (60 min)', function () { visitar('lider'); }), mItem('som', '#475569', 'Teste de rede', 'Mede a velocidade de resposta do servidor', telaRede)];
     if (gm) conh.push(mItem('doc', '#475569', 'Espaço usado no Drive', 'Quanto falta de espaço para imagens e entregas', telaDrive));
     fer.appendChild(grupoFerr('p5', 'Conhecer e conferir', '#475569', conh));
@@ -1983,6 +2149,8 @@
       tile('camisaM', '#0F766E', 'Eventos', 'Camisa, rifas, trabalhos', function () { subDe(telaEventos, telaDiarioAluno); }),
       tile('doc', '#0288D1', 'Meus trabalhos', 'Enviar ao professor', telaTrabAluno, 'tr'),
       tile('chamada', '#0B1F4B', 'Horário da semana', 'Suas aulas de cada dia', telaHorario),
+      tile('chamada', '#C62828', 'Calendário da turma', 'Provas, trabalhos e entregas', telaCalAluno),
+      tile('chamada', '#1E7B4F', 'Material do trabalho', 'O que preciso e quanto custa', telaMaterial),
       tile('pesquisa', '#BE185D', 'Pesquisa', 'Dê a sua opinião', function () { subDe(telaPesqAluno, telaDiarioAluno); }),
       tile('som', '#475569', 'Teste de rede', 'Velocidade do app', telaRede)]));
     $app.appendChild(p);
