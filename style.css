@@ -541,3 +541,41 @@ button.mi .tx b{font-size:16px}button.mi .tx small{font-size:13px}
 .mt-bl{margin-top:12px}.mt-bl small{display:block;font-size:11px;font-weight:800;color:#64748b;letter-spacing:.1em}.mt-bl .v{font-size:22px;font-weight:800;color:#0B1F4B;line-height:1.2}
 .mt-tb td,.mt-tb th{text-align:left}.mt-tb .c{text-align:center}.mt-tb .r{text-align:right}.mt-tb tr.tem td{color:#64748b}
 .mt-qs{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:12px 0}.mt-qb{text-align:center;max-width:220px}.mt-qb b{display:block;color:#0B1F4B;margin-top:4px}.mt-qb small{display:block;color:#64748b}.mt-qb .mt-qr{width:180px;height:180px}
+
+/* v26: Mural escolar */
+.mur{padding:0 12px 90px;max-width:760px;margin:0 auto}
+.mur-hd{display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#0B1F4B,#14306e);border-bottom:5px solid #FFD41F;border-radius:18px 18px 0 0;padding:14px 16px;margin-top:10px;color:#fff;position:relative}
+.mur-hd img{width:52px;height:52px;border-radius:12px;background:#fff;padding:3px;flex:none}.mur-hd small{display:block;font-size:9.5px;letter-spacing:.1em;color:#FFD41F;font-weight:800}.mur-hd b{display:block;font-size:21px;line-height:1.15;margin-top:2px}
+.mur-cfg{position:absolute;right:10px;top:10px;background:#ffffff22;color:#fff;border:0;border-radius:10px;width:36px;height:36px;font-size:18px;margin:0;padding:0}
+.mur-faixa{display:block;width:100%;aspect-ratio:5/1;object-fit:cover;border-radius:0 0 14px 14px;margin:0 0 6px;background:#e9edf6}
+.mur-sem{position:relative;overflow:hidden;background:#fff;border:1px solid #e5e9f2;border-radius:14px;margin:10px 0 6px;padding:10px 8px 8px}
+.mur-sem .mes{position:absolute;left:10px;top:-6px;font-size:54px;font-weight:900;letter-spacing:.04em;color:#0B1F4B;opacity:.07;pointer-events:none;line-height:1}
+.mur-sem .ano{position:absolute;right:12px;top:6px;font-size:13px;font-weight:800;color:#0B1F4B;opacity:.25}
+.mur-sem .dias{position:relative;display:flex;gap:4px;justify-content:space-between;margin-top:30px}
+.mur-sem .dia{flex:1;margin:0;padding:6px 0 4px;background:transparent;border:0;border-radius:12px;color:#0B1F4B;opacity:.5;display:flex;flex-direction:column;align-items:center;gap:1px}
+.mur-sem .dia small{font-size:10px;font-weight:700}.mur-sem .dia b{font-size:18px}.mur-sem .dia i{width:6px;height:6px;border-radius:50%;background:transparent;display:block;margin-top:1px}.mur-sem .dia i.pt{background:#C62828}
+.mur-sem .dia.fds{opacity:.3}.mur-sem .dia.hoje{opacity:1;background:#0B1F4B;color:#fff}.mur-sem .dia.hoje b{color:#FFD41F}.mur-sem .dia.sel{opacity:1;outline:2px solid #FFD41F}
+.mur-sem .leg{font-size:11px;color:#64748b;opacity:.8;text-align:center;margin-top:4px}
+.mur-fil{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}.mur-fil .ch,.mur-ltabs .ch{flex:none;margin:0;padding:8px 13px;border-radius:999px;background:#fff;border:1px solid #cdd5e6;color:#0B1F4B;font-size:13px;font-weight:700}.mur-fil .ch.on,.mur-ltabs .ch.on{background:#0B1F4B;color:#fff;border-color:#0B1F4B}.mur-ltabs{display:flex;gap:6px;margin-bottom:8px}
+.mur-novo{width:100%;background:#0B1F4B;color:#fff;border:0;border-bottom:4px solid #FFD41F;border-radius:14px;padding:13px;font-size:16px;font-weight:800;margin:2px 0 10px}
+.mur-card{background:#fff;border:1px solid #e5e9f2;border-top:5px solid #0B1F4B;border-radius:6px 6px 14px 14px;padding:12px 14px;margin:0 0 12px;box-shadow:0 3px 10px #0b1f4b1a;position:relative;cursor:pointer}
+.mur-card.lido{opacity:.9}.mur-card.venc{filter:grayscale(.6)}.mur-card.fix{box-shadow:0 4px 14px #ffd41f66;border-color:#f2d65a}
+.mur-top{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.mur-top span{font-size:10px;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:999px}
+.mur-top .nv{background:#C62828;color:#fff}.mur-top .ag{background:#e5e9f2;color:#475569}.mur-top .pin{padding:0;font-size:15px;margin-left:auto}
+.mur-card h3{margin:8px 0 4px;font-size:18px;line-height:1.25;color:#0B1F4B}
+.mur-tx{white-space:pre-wrap;color:#334155;font-size:14.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.mur-card.aberto .mur-tx{display:block;-webkit-line-clamp:unset}
+.mur-ref{margin-top:6px;font-weight:800;color:#7C3AED;font-size:13px}.mur-meta{margin-top:8px;font-size:11.5px;color:#64748b}
+.mur-ax{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.mur-arq{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:8px 10px;background:#f3f6fc;border:1px solid #d9e0ef;border-radius:10px;text-align:left;color:#0B1F4B}.mur-arq .ext,.mur-axl .ext{flex:none;background:#0B1F4B;color:#FFD41F;font-size:10px;font-weight:900;border-radius:6px;padding:5px 6px;min-width:38px;text-align:center}.mur-arq .nm,.mur-axl .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:13.5px}.mur-arq small,.mur-axl small{color:#64748b;flex:none}
+.mur-ac{display:none;flex-wrap:wrap;gap:6px;margin-top:10px}.mur-card.aberto .mur-ac{display:flex}.mur-ac button{margin:0;padding:9px 12px;font-size:13px}.mur-ac .ok{color:#1E7B4F;font-weight:800;font-size:13px;align-self:center}
+.mur-bolsa-t{font-size:12px;font-weight:800;color:#64748b;letter-spacing:.04em;margin:6px 2px 8px}.mur-brow{margin-bottom:10px}.mur-brow>small{display:block;color:#64748b;margin:2px 4px 0;font-size:11.5px}
+.mur-ed .mt-lb{margin-top:12px}.mur-turmas{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.mur-chk{display:flex;align-items:center;gap:10px;margin:12px 0 0;font-size:14px;color:#0B1F4B}.mur-chk input{width:22px;height:22px;margin:0}
+.mur-axl{display:flex;align-items:center;gap:8px;background:#f3f6fc;border-radius:10px;padding:6px 8px;margin-bottom:6px}.mur-axl.novo .ext{background:#1E7B4F;color:#fff}
+
+/* v26: escolha de murais por bolinhas */
+.mur-dest .gr{font-size:10.5px;letter-spacing:.12em;font-weight:800;color:#64748b;margin:10px 0 6px}.mur-dest .bol{display:flex;flex-wrap:wrap;gap:6px}
+.mur-dot{display:inline-flex;align-items:center;gap:8px;margin:0;padding:8px 12px 8px 9px;border-radius:999px;background:#fff;border:2px solid #cbd5e1;color:#334155;font-size:14px;font-weight:700}
+.mur-dot i{width:20px;height:20px;border-radius:50%;border:2px solid #94a3b8;background:#fff;flex:none;display:inline-block}.mur-dot small{color:#64748b;font-weight:700;font-size:11px}
+.mur-dot.on{border-color:#0B1F4B;background:#eef2fb;color:#0B1F4B}.mur-dot.on i{border-color:#0B1F4B;background:radial-gradient(circle,#FFD41F 0 38%,#0B1F4B 42%)}.mur-dot.cv{opacity:.55}
+.mur-todas{margin:8px 0 0;background:transparent;border:0;color:#1E88E5;font-weight:800;font-size:13px;padding:4px 0;text-align:left}
+.mur-alc{margin-top:10px;padding:9px 12px;background:#FFF8D6;border:1px solid #f4dc7a;border-radius:12px;font-size:13.5px;font-weight:700;color:#0B1F4B}
