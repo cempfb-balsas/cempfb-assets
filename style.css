@@ -524,3 +524,8 @@ button.mi .tx b{font-size:16px}button.mi .tx small{font-size:13px}
 
 .mt-sec{font-size:11px;letter-spacing:.14em;font-weight:800;color:#64748b;margin:14px 2px 4px}.mt-conv{border-color:#FFD41F;background:#FFFBE6}.mt-ac{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.mt-ac button{padding:5px 10px;font-size:12px}
 .mt-pp{background:#fff;border-radius:12px;padding:8px 10px;margin-top:7px}.mt-pp b{display:block;color:#0B1F4B}.mt-pp small{color:#64748b}.mt-pp.off{opacity:.5}
+
+/* v24: botoes + e - maiores, valor em caixa unica, relacao do material */
+.mt-st{gap:12px}.mt-st b{width:46px;height:46px;border-radius:12px;font-size:26px;font-weight:800;user-select:none;-webkit-tap-highlight-color:transparent}.mt-st span{font-size:22px;min-width:26px}
+.mt-rt{font-size:14px;margin-top:12px}.mt-val{font-size:18px;font-weight:700;min-height:46px}
+.mt-tb{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}.mt-tb th{background:#0B1F4B;color:#fff;text-align:left;padding:7px 8px;font-size:12px}.mt-tb td{padding:8px;border-bottom:1px solid #e5e9f2}.mt-tb .r{text-align:right;white-space:nowrap}.mt-tb tr.sum td{font-weight:800;background:#FFF8D6;border-top:2px solid #0B1F4B}.mt-qr{width:200px;height:200px;image-rendering:pixelated;background:#fff;padding:6px;border-radius:10px}
