@@ -579,3 +579,13 @@ button.mi .tx b{font-size:16px}button.mi .tx small{font-size:13px}
 .mur-dot.on{border-color:#0B1F4B;background:#eef2fb;color:#0B1F4B}.mur-dot.on i{border-color:#0B1F4B;background:radial-gradient(circle,#FFD41F 0 38%,#0B1F4B 42%)}.mur-dot.cv{opacity:.55}
 .mur-todas{margin:8px 0 0;background:transparent;border:0;color:#1E88E5;font-weight:800;font-size:13px;padding:4px 0;text-align:left}
 .mur-alc{margin-top:10px;padding:9px 12px;background:#FFF8D6;border:1px solid #f4dc7a;border-radius:12px;font-size:13.5px;font-weight:700;color:#0B1F4B}
+
+/* ---- v25: ligacao em lote, pendencias ---- */
+.hl-lote{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.hl-row{border:1px solid #d6dcec;border-radius:12px;padding:8px 10px;background:#fff;display:flex;flex-direction:column;gap:6px}
+.hl-row.sug{border-color:#FFD41F;background:#FFFBE6}.hl-row.ok{border-color:#2E7D32;background:#EAF6EC}
+.hl-r{display:flex;align-items:center;gap:8px;font-size:15px}.hl-r small{color:#5a6482;margin-left:auto;font-size:12px}
+.hl-ck{width:22px;height:22px;accent-color:#0B1F4B}
+.pen-it{margin-bottom:8px;border-left:4px solid #C62828}
+.pen-p{border:1px solid #d6dcec;border-radius:12px;padding:10px;margin:8px 0;background:#fff}.pen-p.feita{opacity:.6}
+.pen-bd{background:#C62828;color:#fff;border-radius:999px;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;padding:0 6px;margin-right:6px}
