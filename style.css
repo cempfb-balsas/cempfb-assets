@@ -589,3 +589,13 @@ button.mi .tx b{font-size:16px}button.mi .tx small{font-size:13px}
 .pen-it{margin-bottom:8px;border-left:4px solid #C62828}
 .pen-p{border:1px solid #d6dcec;border-radius:12px;padding:10px;margin:8px 0;background:#fff}.pen-p.feita{opacity:.6}
 .pen-bd{background:#C62828;color:#fff;border-radius:999px;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;padding:0 6px;margin-right:6px}
+
+/* ---- v28: Conselho de Classe ---- */
+.cc-tabs{display:flex;gap:6px;overflow-x:auto;margin:6px 0 12px;padding-bottom:4px}
+.cc-tab{width:auto;margin:0;flex:0 0 auto;border:1px solid #d6dcec;background:#fff;color:#0B1F4B;border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px}
+.cc-tab.on{background:#0B1F4B;color:#FFD41F;border-color:#0B1F4B}
+.cc-box{border:1px solid #d6dcec;border-radius:12px;padding:10px 12px;margin:8px 0;background:#fff;display:flex;flex-direction:column;gap:6px}
+.cc-box.mine{border-color:#FFD41F;background:#FFFBE6}
+.cc-com{border-bottom:1px solid #e6eaf5;padding:8px 2px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cc-com.eleito{background:#F2F7FF}
+.cc-voto{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.cc-voto .sec.on{background:#0B1F4B;color:#FFD41F}
+.au-scan-b .sec.on{background:#0B1F4B;color:#FFD41F}

@@ -5,6 +5,7 @@
   var S = { tok: sessionStorage.getItem('tok') || '', perfil: sessionStorage.getItem('perfil') || '', papel: sessionStorage.getItem('papel') || '', nome: sessionStorage.getItem('nome') || '',
             modo: Q.get('modo') === 'prof' ? 'prof' : 'aluno', mat: (Q.get('m') || Q.get('c') || '').replace(/[^0-9A-Za-z._-]/g, '').slice(0, 40), trocado: sessionStorage.getItem('pt') === '1' };
   try { if (Q.get('pm')) { localStorage.setItem('pm_pend', Q.get('pm')); var uq = new URLSearchParams(location.search); uq.delete('pm'); history.replaceState(null, '', location.pathname + (uq.toString() ? '?' + uq : '')); } } catch (e) { }
+  try { if (Q.get('cc')) { localStorage.setItem('cc_pend', Q.get('cc')); var uq2 = new URLSearchParams(location.search); uq2.delete('cc'); history.replaceState(null, '', location.pathname + (uq2.toString() ? '?' + uq2.toString() : '')); } } catch (e) { }
   function pmPend() { try { return localStorage.getItem('pm_pend') || ''; } catch (e) { return ''; } }
   function pmLimpa() { try { localStorage.removeItem('pm_pend'); } catch (e) { } }
   var $app = document.getElementById('app'), timers = [], stream = null, ultimo = {}, sessaoLida = {};
@@ -1464,7 +1465,7 @@
     var sh = janela('Datas de nascimento'), mt = el('div', { cls: 'msg' }), ta = el('textarea', { rows: '8', placeholder: 'Uma linha por aluno: matrícula;data\nEx.:\n2025001;15/03/2008\n2025002;02/11/2009' }), go = el('button', { cls: 'prim', txt: 'Salvar datas' }), info = el('div', { cls: 'muted', txt: 'Carregando…' });
     sh.appendChild(el('div', { cls: 'evbn', txt: 'Só estudantes menores de 18 anos precisam da autorização do responsável. Sem a data cadastrada, o aluno é tratado como menor (mais seguro). Cole aqui as datas quando tiver a lista; a regra passa a valer sozinha.' })); sh.appendChild(info); sh.appendChild(ta); sh.appendChild(go); sh.appendChild(mt);
     api('nascresumo').then(function (d) { info.textContent = d.com + ' de ' + d.total + ' alunos com data cadastrada · maioridade: ' + d.maioridade + ' anos'; }).catch(function (e) { info.textContent = erroTxt(e); });
-    go.onclick = function () { go.disabled = true; api('nascsalvar', { linhas: ta.value }).then(function (r) { go.disabled = false; if (!r.ok) { alerta(mt, r.msg); return; } mt.className = 'msg okmsg'; mt.textContent = '✔ ' + r.salvos + ' data(s) salva(s)' + (r.ignoradas ? ' · ' + r.ignoradas + ' linha(s) ignorada(s)' : '') + '.'; ta.value = ''; }).catch(function (e) { go.disabled = false; alerta(mt, erroTxt(e)); }); };
+    go.onclick = function () { go.disabled = true; api('nascsalvar', { linhas: ta.value }).then(function (r) { go.disabled = false; if (!r.ok) { alerta(mt, r.msg); return; } mt.className = 'okmsg'; mt.textContent = '✔ ' + r.salvos + ' data(s) salva(s)' + (r.ignoradas ? ' · ' + r.ignoradas + ' linha(s) ignorada(s)' : '') + '.'; ta.value = ''; }).catch(function (e) { go.disabled = false; alerta(mt, erroTxt(e)); }); };
   }
 
   // ---------- v21: visao da turma + calendario ----------
@@ -1881,11 +1882,11 @@
       function ajustes() {
         var w = janelaCheia('Ajustes do horário'), mt = el('div', { cls: 'msg' }), de = el('input', { cls: 'fi', type: 'date', value: d.vigencia.de }), ate = el('input', { cls: 'fi', type: 'date', value: d.vigencia.ate }), gv = el('button', { cls: 'prim', txt: 'Salvar vigência' });
         w.appendChild(el('div', { cls: 'evbn', txt: 'Vigência: a grade vale a partir de “De” (e até “Até”, se preencher). Quem edita: Administrativo e Trio Gestor, mais até 4 professores indicados pelo Trio.' })); [el('label', { txt: 'De' }), de, el('label', { txt: 'Até (opcional)' }), ate, gv, mt].forEach(function (x) { w.appendChild(x); });
-        gv.onclick = function () { api('horarioconfig', { vig: { de: de.value, ate: ate.value } }).then(function (r) { if (!r.ok) { alerta(mt, r.msg); return; } d.vigencia = { de: de.value, ate: ate.value }; mt.className = 'msg okmsg'; mt.textContent = '✔ Vigência salva.'; }).catch(function (e) { alerta(mt, erroTxt(e)); }); };
+        gv.onclick = function () { api('horarioconfig', { vig: { de: de.value, ate: ate.value } }).then(function (r) { if (!r.ok) { alerta(mt, r.msg); return; } d.vigencia = { de: de.value, ate: ate.value }; mt.className = 'okmsg'; mt.textContent = '✔ Vigência salva.'; }).catch(function (e) { alerta(mt, erroTxt(e)); }); };
         if (d.trio) {
           w.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: 'Professores que podem editar (até 4)' }));
           var sels = []; for (var i = 0; i < 4; i++) { var so = el('select', { cls: 'fi' }); so.appendChild(el('option', { value: '', txt: '— ninguém —' })); d.profs.forEach(function (p) { so.appendChild(el('option', { value: p.cod, txt: p.nome })); }); so.value = (d.editores[i] || '').toUpperCase(); if (!so.value && d.editores[i]) { var cod = d.profs.filter(function (p) { return p.cod.toLowerCase() === d.editores[i]; })[0]; so.value = cod ? cod.cod : ''; } sels.push(so); w.appendChild(so); }
-          var ge = el('button', { cls: 'prim', txt: 'Salvar indicados' }); ge.onclick = function () { api('horarioconfig', { editores: sels.map(function (x) { return x.value; }).filter(String) }).then(function (r) { if (!r.ok) { alerta(mt, r.msg); return; } mt.className = 'msg okmsg'; mt.textContent = '✔ Indicados salvos.'; }).catch(function (e) { alerta(mt, erroTxt(e)); }); }; w.appendChild(ge);
+          var ge = el('button', { cls: 'prim', txt: 'Salvar indicados' }); ge.onclick = function () { api('horarioconfig', { editores: sels.map(function (x) { return x.value; }).filter(String) }).then(function (r) { if (!r.ok) { alerta(mt, r.msg); return; } mt.className = 'okmsg'; mt.textContent = '✔ Indicados salvos.'; }).catch(function (e) { alerta(mt, erroTxt(e)); }); }; w.appendChild(ge);
         }
         if (d.semLigar.length) {
           w.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: 'Siglas ainda não ligadas a um professor' }));
@@ -1908,7 +1909,7 @@
               var its = linhas.filter(function (x) { return x.ck.checked && x.so.value; }).map(function (x) { return { abrev: x.ab, cod: x.so.value }; }); if (!its.length) return;
               btn.disabled = true; api('horarioconfig', { mapaLote: its }).then(function (r) {
                 if (!r.ok) { btn.disabled = false; alerta(msgL, r.msg); return; }
-                msgL.className = 'msg okmsg'; msgL.textContent = '✔ ' + r.ligadas + ' siglas ligadas. Abrindo o horário de novo…';
+                msgL.className = 'okmsg'; msgL.textContent = '✔ ' + r.ligadas + ' siglas ligadas. Abrindo o horário de novo…';
                 linhas.forEach(function (x) { if (x.ck.checked && x.so.value) { x.row.classList.add('ok'); x.ck.disabled = true; x.so.disabled = true; } });
                 setTimeout(function () { w.querySelector('.fechar').click(); sh.querySelector('.fechar').click(); telaHorario(); }, 900);
               }).catch(function (e) { btn.disabled = false; alerta(msgL, erroTxt(e)); });
@@ -1933,13 +1934,236 @@
       cx.textContent = ''; cx.appendChild(bar); cx.appendChild(box); barra(); if (prof || d.turmaHor) desenha();
     }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
   }
+  // ---------- v28: Delegacoes e Conselho de Classe ----------
+  var CC_ST = { SUGERIDA: ['Sugerida', 't'], ABERTA: ['Aberta', 'b'], VOTACAO: ['Em votação', 'a'], DECIDIDA: ['Decidida', 'ok'], ARQUIVADA: ['Arquivada', 't'] };
+  function ccChip(txt, c) { return el('span', { cls: 'chp sm ' + (c || 't'), txt: txt }); }
+  function ccPedeSenha(tit, texto, fn) {
+    var w = janela(tit), pin = el('input', { type: 'password', cls: 'fi', placeholder: 'Sua senha (PIN)', inputmode: 'numeric', autocomplete: 'off' }), ok = el('button', { cls: 'prim', txt: 'Confirmar' }), mt = el('div', { cls: 'msg' });
+    [el('div', { cls: 'evbn', txt: texto }), pin, ok, mt].forEach(function (x) { w.appendChild(x); });
+    ok.onclick = function () { if (!pin.value) { alerta(mt, 'Digite a sua senha.', pin); return; } ok.disabled = true; fn(pin.value, function (msg) { if (msg) { ok.disabled = false; alerta(mt, msg); } else voltaCamada(); }); };
+  }
+  function ccCodigoUrl(cod) { return location.origin + location.pathname.replace(/[^\/]*$/, '') + '?cc=' + encodeURIComponent(cod); }
+  function ccLogo() { return new Promise(function (ok) { try { var im = new Image(); im.onload = function () { try { var c = document.createElement('canvas'); c.width = 192; c.height = 192; c.getContext('2d').drawImage(im, 0, 0, 192, 192); ok(c.toDataURL('image/png')); } catch (e) { ok(''); } }; im.onerror = function () { ok(''); }; im.src = 'icons/icon-192.png'; } catch (e) { ok(''); } }); }
+  function ccPdf(d) {
+    Promise.all([DocGen.lib(), ccLogo()]).then(function (rs) {
+      var logo = rs[1];
+      var J = window.jspdf.jsPDF, doc = new J({ unit: 'mm', format: 'a4' }), W = 210, M = 16, y = 0;
+      function quebra(n) { if (y + n > 280) { doc.addPage(); y = 20; } }
+      function bloco(rot, txt) {
+        quebra(18); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(11, 31, 75); doc.text(rot, M, y); y += 5;
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(20, 20, 30);
+        doc.splitTextToSize(String(txt || '-'), W - 2 * M).forEach(function (l) { quebra(6); doc.text(l, M, y); y += 5.6; }); y += 4;
+      }
+      doc.setFillColor(11, 31, 75); doc.rect(0, 0, W, 34, 'F'); doc.setFillColor(255, 212, 31); doc.rect(0, 34, W, 1.6, 'F');
+      var tx = M; if (logo) { try { doc.addImage(logo, 'PNG', M, 5, 24, 24); tx = M + 29; } catch (e) { } }
+      doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); doc.text('CENTRO EDUCA MAIS PADRE FÁBIO', tx, 14); doc.text('BERTAGNOLLI', tx, 20.5);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('Conselho de Classe · Balsas, Maranhão', tx, 27.5);
+      doc.setFillColor(255, 212, 31); doc.roundedRect(W - M - 38, 8, 38, 20, 2, 2, 'F'); doc.setTextColor(11, 31, 75); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('DOC · DELIBERAÇÃO', W - M - 19, 13.5, { align: 'center' }); doc.setFontSize(15); doc.text(d.num, W - M - 19, 22.5, { align: 'center' });
+      y = 48; doc.setTextColor(11, 31, 75); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text('DELIBERAÇÃO DO CONSELHO DE CLASSE', M, y); y += 9;
+      if (d.st === 'REVOGADA') { doc.setTextColor(198, 40, 40); doc.setFontSize(11); doc.text('REVOGADA pela deliberação nº ' + d.revogadaPor, M, y); y += 8; }
+      bloco('ASSUNTO', d.titulo); if (d.cons) bloco('CONSIDERANDO', d.cons); bloco('DELIBERA', d.del); bloco('VIGÊNCIA', d.vig || 'até nova deliberação');
+      if (d.revoga) bloco('REVOGA', 'A deliberação nº ' + d.revoga + '.');
+      quebra(40); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(11, 31, 75); doc.text('VOTAÇÃO', M, y); y += 3;
+      var cols = [['A favor', d.votos.a || 0], ['Contra', d.votos.c || 0], ['Abstenções', d.votos.ab || 0], ['Resultado', 'APROVADA']], cw = (W - 2 * M) / 4;
+      cols.forEach(function (c, i) { doc.setDrawColor(190, 198, 220); doc.rect(M + i * cw, y, cw, 16); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(90, 100, 130); doc.text(c[0], M + i * cw + cw / 2, y + 5, { align: 'center' }); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(11, 31, 75); doc.text(String(c[1]), M + i * cw + cw / 2, y + 12.5, { align: 'center' }); });
+      y += 22; doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(60, 70, 100);
+      doc.text('Quórum: ' + d.presentes + ' de ' + d.titulares + ' titulares votaram (mínimo ' + d.quorum + '). O Trio Gestor teve voz e não votou.', M, y); y += 14; quebra(46);
+      var q = qrcode(0, 'M'); q.addData(ccCodigoUrl(d.cod)); q.make(); doc.addImage(q.createDataURL(6, 2), 'PNG', M, y, 34, 34);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(11, 31, 75); doc.text('Registro no Painel Escolar', M + 40, y + 8);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(60, 70, 100); doc.text('Registrada em ' + String(d.criado).slice(0, 16).replace(/(\d{4})-(\d\d)-(\d\d)/, '$3/$2/$1') + '.', M + 40, y + 14); doc.text('Código de verificação: ' + d.cod, M + 40, y + 20); doc.text('Confira pelo QR ou na aba Documentos do Conselho.', M + 40, y + 26);
+      doc.setFontSize(8); doc.setTextColor(120, 130, 160); doc.text('O que construímos hoje definirá nosso amanhã!', W / 2, 290, { align: 'center' });
+      baixar(doc.output('blob'), 'DOC_' + d.num.replace('/', '-') + '_Conselho_de_Classe.pdf'); toast('PDF salvo em Downloads');
+    }).catch(function (e) { toast(erroTxt(e)); });
+  }
+  function ccConferirBox(cx, pre) {
+    var inp = el('input', { cls: 'fi', placeholder: 'Código do documento (ex.: CC-001-2026-7F3A)', value: pre || '' }), b = el('button', { cls: 'sec', txt: 'Conferir' }), out = el('div', { cls: 'msg' });
+    function run() { if (!inp.value.trim()) { alerta(out, 'Digite o código.'); return; } api('conselhoconferir', { codigo: inp.value }).then(function (r) { out.textContent = ''; if (!r.ok) { out.className = 'msg'; alerta(out, r.msg); return; } out.className = 'okmsg'; out.textContent = '✔ Documento autêntico: nº ' + r.num + ' · ' + (r.estado === 'REVOGADA' ? 'REVOGADO pela ' + r.revogadaPor : r.estado === 'PUBLICADA' ? 'vigente' : 'aprovado') + (r.titulo ? ' · ' + r.titulo : ' · (assunto reservado)'); }).catch(function (e) { alerta(out, erroTxt(e)); }); }
+    b.onclick = run; cx.appendChild(el('div', { cls: 'sec-t', txt: 'Conferir um documento' })); [inp, b, out].forEach(function (x) { cx.appendChild(x); }); if (pre) run();
+  }
+  function telaConselho(aba) {
+    var sh = janelaCheia('Conselho de Classe'), tabs = el('div', { cls: 'cc-tabs' }), cx = el('div'), atual = aba || 'pautas', ABAS = [['pautas', 'Pautas'], ['reun', 'Reuniões'], ['docs', 'Documentos'], ['cad', 'Cadeiras'], ['ele', 'Eleição']];
+    sh.appendChild(tabs); sh.appendChild(cx);
+    function fecha() { var f = sh.querySelector('.fechar'); if (f) f.click(); }
+    function desenhaTabs() { tabs.textContent = ''; ABAS.forEach(function (a) { var b = el('button', { cls: 'cc-tab' + (a[0] === atual ? ' on' : ''), txt: a[1] }); b.onclick = function () { atual = a[0]; ir(); }; tabs.appendChild(b); }); }
+    function ir() { desenhaTabs(); cx.textContent = ''; cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' })); ({ pautas: abaPautas, reun: abaReun, docs: abaDocs, cad: abaCad, ele: abaEle })[atual](); }
+    function erro(e) { cx.textContent = ''; cx.appendChild(erroBox(e)); }
+    // ---- pautas ----
+    function abaPautas() {
+      api('conselhopautas').then(function (d) {
+        cx.textContent = '';
+        cx.appendChild(el('div', { cls: 'evbn', txt: d.eu.trio ? 'Você é do Trio: tem voz e não vota. Registre a sua orientação antes de cada votação.' : d.eu.tit ? 'Você é titular: tem voz e voto.' : d.eu.ac ? 'Você acompanha uma cadeira: tem voz, sem voto.' : 'Você pode sugerir pautas e opinar nas pautas da gestão. O voto é dos titulares.' }));
+        var nv = el('button', { cls: 'prim', txt: '+ Nova pauta' }); nv.onclick = novaPauta; cx.appendChild(nv);
+        if (!d.pautas.length) cx.appendChild(el('div', { cls: 'muted', style: 'margin-top:10px', txt: 'Nenhuma pauta ainda.' }));
+        d.pautas.forEach(function (p) {
+          var m = CC_ST[p.st] || [p.st, 't'], ch = el('div', { cls: 'chips' }, [ccChip(p.tipo === 'ALUNO' ? 'Aluno · sigilo' : 'Gestão', p.tipo === 'ALUNO' ? 'e' : 'p'), ccChip(m[0], m[1])]);
+          if (p.res) ch.appendChild(ccChip(p.res === 'APROVADA' ? 'Aprovada · ' + p.doc : 'Rejeitada', p.res === 'APROVADA' ? 'ok' : 'e')); if (p.aguardaMeuVoto) ch.appendChild(ccChip('Aguarda seu voto', 'a'));
+          var b = el('button', { cls: 'tb-it pen-it' }, [el('b', { txt: p.titulo }), ch, el('div', { cls: 'muted', txt: (p.porNome ? p.porNome + ' · ' : '') + String(p.criado).slice(0, 10).split('-').reverse().join('/') })]); b.onclick = function () { pautaTela(p.id); }; cx.appendChild(b);
+        });
+      }).catch(erro);
+    }
+    function novaPauta() {
+      var w = janela('Nova pauta'), tp = el('select', { cls: 'fi' }, [el('option', { value: 'GESTAO', txt: 'Gestão: apoio a decisões da escola' }), el('option', { value: 'ALUNO', txt: 'Situação de aluno (sigilosa)' })]), ti = el('input', { cls: 'fi', placeholder: 'Título', maxlength: '90' }), de = el('textarea', { cls: 'fi', rows: '4', placeholder: 'Descreva o assunto', maxlength: '1200' }), rf = el('input', { cls: 'fi', placeholder: 'Aluno e turma (só em situação de aluno)', maxlength: '120' }), sv = el('button', { cls: 'prim', txt: 'Criar pauta' }), mt = el('div', { cls: 'msg' });
+      rf.style.display = 'none'; tp.onchange = function () { rf.style.display = tp.value === 'ALUNO' ? '' : 'none'; };
+      [el('div', { cls: 'evbn', txt: 'Pauta de aluno só é vista pelos titulares, pelo Trio e por quem a criou. Quem não é titular cria como sugestão.' }), tp, ti, de, rf, sv, mt].forEach(function (x) { w.appendChild(x); });
+      sv.onclick = function () { sv.disabled = true; api('pautasalvar', { tipo: tp.value, titulo: ti.value, desc: de.value, ref: rf.value }).then(function (r) { if (!r.ok) { sv.disabled = false; alerta(mt, r.msg, ti); return; } voltaCamada(); ir(); }).catch(function (e) { sv.disabled = false; alerta(mt, erroTxt(e)); }); };
+    }
+    function pautaTela(id) {
+      var w = janelaCheia('Pauta'), c = el('div'); w.appendChild(c);
+      function carrega() {
+        c.textContent = ''; c.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+        api('pautaver', { id: id }).then(function (d) {
+          c.textContent = ''; var p = d.p, eu = d.eu, mem = eu.trio || eu.tit, m = CC_ST[p.st] || [p.st, 't'];
+          c.appendChild(el('h3', { txt: p.titulo })); c.appendChild(el('div', { cls: 'chips' }, [ccChip(p.tipo === 'ALUNO' ? 'Aluno · sigilo' : 'Gestão', p.tipo === 'ALUNO' ? 'e' : 'p'), ccChip(m[0], m[1])]));
+          if (p.desc) c.appendChild(el('p', { txt: p.desc })); if (p.ref) c.appendChild(el('div', { cls: 'muted', txt: 'Referência: ' + p.ref }));
+          // orientacao do Trio
+          var ob = el('div', { cls: 'cc-box' }, [el('b', { txt: 'Orientação do Trio (voz, sem voto)' })]);
+          ob.appendChild(el('div', { txt: p.orient || 'Ainda não registrada. É obrigatória antes da votação.' })); c.appendChild(ob);
+          if (eu.trio && p.st !== 'DECIDIDA' && p.st !== 'ARQUIVADA') { var ot = el('textarea', { cls: 'fi', rows: '3', placeholder: 'Orientação do Trio para o Conselho', maxlength: '800' }), obt = el('button', { cls: 'sec', txt: 'Registrar orientação' }), om = el('div', { cls: 'msg' }); ot.value = p.orient; obt.onclick = function () { api('pautaorientar', { id: id, texto: ot.value }).then(function (r) { if (!r.ok) alerta(om, r.msg); else carrega(); }).catch(function (e) { alerta(om, erroTxt(e)); }); }; [ot, obt, om].forEach(function (x) { ob.appendChild(x); }); }
+          // texto da deliberacao
+          if (mem && (p.st === 'ABERTA' || p.st === 'SUGERIDA')) {
+            c.appendChild(el('div', { cls: 'sec-t', txt: 'Texto da deliberação' }));
+            var co = el('textarea', { cls: 'fi', rows: '3', placeholder: 'Considerando (contexto)', maxlength: '1000' }), de = el('textarea', { cls: 'fi', rows: '4', placeholder: 'Delibera (o que fica decidido)', maxlength: '1500' }), vg = el('input', { cls: 'fi', placeholder: 'Vigência (ex.: a partir de 17/03/2027, até nova deliberação)', maxlength: '120' }), pb = el('input', { type: 'checkbox' }), rv = el('select', { cls: 'fi' }), sv = el('button', { cls: 'sec', txt: 'Salvar texto' }), mt = el('div', { cls: 'msg' });
+            co.value = p.cons; de.value = p.del; vg.value = p.vig; pb.checked = p.pub; rv.appendChild(el('option', { value: '', txt: 'Não revoga nenhuma deliberação' }));
+            api('conselhodocs').then(function (dd) { dd.docs.filter(function (x) { return x.st === 'APROVADA' || x.st === 'PUBLICADA'; }).forEach(function (x) { rv.appendChild(el('option', { value: x.num, txt: 'Revogar a nº ' + x.num + ' · ' + x.titulo })); }); rv.value = p.revoga; }).catch(function () { });
+            [co, de, vg].forEach(function (x) { c.appendChild(x); }); if (p.tipo === 'GESTAO') c.appendChild(el('label', { cls: 'hl-r' }, [pb, el('span', { txt: 'Pode ir ao Mural da escola (sem nome de aluno)' })])); [rv, sv, mt].forEach(function (x) { c.appendChild(x); });
+            sv.onclick = function () { sv.disabled = true; api('pautasalvar', { id: id, titulo: p.titulo, cons: co.value, del: de.value, vig: vg.value, pub: pb.checked, revoga: rv.value }).then(function (r) { sv.disabled = false; if (!r.ok) alerta(mt, r.msg); else { mt.className = 'okmsg'; mt.textContent = '✔ Texto salvo.'; } }).catch(function (e) { sv.disabled = false; alerta(mt, erroTxt(e)); });
+            };
+          } else if (p.del) { c.appendChild(el('div', { cls: 'sec-t', txt: 'Deliberação proposta' })); if (p.cons) c.appendChild(el('p', { txt: 'Considerando: ' + p.cons })); c.appendChild(el('p', { txt: p.del })); if (p.vig) c.appendChild(el('div', { cls: 'muted', txt: 'Vigência: ' + p.vig })); }
+          // acoes
+          var ac = el('div', { cls: 'au-scan-b' });
+          if (mem && p.st === 'ABERTA') { var bv = el('button', { cls: 'prim', txt: 'Abrir votação' }); bv.onclick = function () { api('pautaestado', { id: id, para: 'VOTACAO' }).then(function (r) { if (!r.ok) toast(r.msg); carrega(); }).catch(function (e) { toast(erroTxt(e)); }); }; ac.appendChild(bv); }
+          if (mem && p.st !== 'DECIDIDA' && p.st !== 'ARQUIVADA') { var ba = el('button', { cls: 'sec', txt: 'Arquivar' }); ba.onclick = function () { if (confirm('Arquivar esta pauta?')) api('pautaestado', { id: id, para: 'ARQUIVAR' }).then(function (r) { if (!r.ok) toast(r.msg); carrega(); }); }; ac.appendChild(ba); }
+          if (ac.childNodes.length) c.appendChild(ac);
+          // votacao
+          if (p.st === 'VOTACAO' || p.st === 'DECIDIDA') {
+            c.appendChild(el('div', { cls: 'sec-t', txt: 'Votação' }));
+            if (p.st === 'VOTACAO') c.appendChild(el('div', { cls: 'muted', txt: 'Votos até agora: ' + d.validos + ' · quórum mínimo: ' + d.quorum + ' de ' + d.ocupadas + ' titulares.' }));
+            if (eu.tit && p.st === 'VOTACAO') {
+              var vb = el('div', { cls: 'cc-voto' }); [['SIM', 'A favor'], ['NAO', 'Contra'], ['ABS', 'Abstenção'], ['IMP', 'Impedido']].forEach(function (o) { var b = el('button', { cls: 'sec' + (d.meuVoto === o[0] ? ' on' : ''), txt: o[1] }); b.onclick = function () { api('pautavotar', { id: id, voto: o[0] }).then(function (r) { if (!r.ok) toast(r.msg); else carrega(); }).catch(function (e) { toast(erroTxt(e)); }); }; vb.appendChild(b); }); c.appendChild(vb);
+              c.appendChild(el('div', { cls: 'muted', txt: 'Declare-se impedido se tiver ligação pessoal com o caso. Você pode mudar o voto até o encerramento.' }));
+            }
+            if (d.cont) c.appendChild(el('div', { cls: 'cc-box' }, [el('b', { txt: (p.res === 'APROVADA' ? 'Aprovada' : 'Rejeitada') + (p.doc ? ' · DOC ' + p.doc : '') }), el('div', { txt: 'A favor ' + d.cont.SIM + ' · Contra ' + d.cont.NAO + ' · Abstenções ' + d.cont.ABS + (d.cont.IMP ? ' · Impedidos ' + d.cont.IMP : '') })]));
+            if (d.votos && d.votos.length) { var vl = el('div', { cls: 'muted' }); vl.textContent = 'Votos nominais (visíveis aos titulares e ao Trio): ' + d.votos.map(function (v) { return v.nome + ' ' + ({ SIM: '✔', NAO: '✖', ABS: '○', IMP: '⊘' }[v.voto] || ''); }).join(' · '); c.appendChild(vl); }
+            if (eu.trio && p.st === 'VOTACAO') { var be = el('button', { cls: 'prim', txt: 'Encerrar votação e apurar' }), em = el('div', { cls: 'msg' }); be.onclick = function () { be.disabled = true; api('pautaencerrar', { id: id }).then(function (r) { if (!r.ok) { be.disabled = false; alerta(em, r.msg); } else carrega(); }).catch(function (e) { be.disabled = false; alerta(em, erroTxt(e)); }); }; c.appendChild(be); c.appendChild(em); }
+          }
+          // comentarios
+          c.appendChild(el('div', { cls: 'sec-t', txt: 'Opiniões e comentários' }));
+          if (!d.com.length) c.appendChild(el('div', { cls: 'muted', txt: 'Ninguém comentou ainda.' }));
+          d.com.forEach(function (k) { c.appendChild(el('div', { cls: 'cc-com' }, [el('b', { txt: k.nome }), ccChip({ TRIO: 'Trio', TITULAR: 'Titular', ACOMPANHANTE: 'Acompanha', PROFESSOR: 'Professor' }[k.papel] || k.papel, k.papel === 'TRIO' ? 'p' : 't'), el('div', { txt: k.texto })])); });
+          if (p.st !== 'ARQUIVADA') { var ct = el('textarea', { cls: 'fi', rows: '2', placeholder: 'Sua opinião (voz, sem voto)', maxlength: '600' }), cb = el('button', { cls: 'sec', txt: 'Comentar' }), cm = el('div', { cls: 'msg' }); cb.onclick = function () { api('pautacomentar', { id: id, texto: ct.value }).then(function (r) { if (!r.ok) alerta(cm, r.msg); else carrega(); }).catch(function (e) { alerta(cm, erroTxt(e)); }); }; [ct, cb, cm].forEach(function (x) { c.appendChild(x); }); }
+        }).catch(function (e) { c.textContent = ''; c.appendChild(erroBox(e)); });
+      }
+      carrega();
+    }
+    // ---- reunioes ----
+    function abaReun() {
+      api('conselhoconvlista').then(function (d) {
+        cx.textContent = '';
+        if (d.eu.trio || d.eu.tit) { var nb = el('button', { cls: 'prim', txt: '+ Convocar reunião' }); nb.onclick = function () { convocar(d.eu); }; cx.appendChild(nb); }
+        if (!d.convocacoes.length) cx.appendChild(el('div', { cls: 'muted', style: 'margin-top:10px', txt: 'Nenhuma reunião marcada.' }));
+        d.convocacoes.forEach(function (c) {
+          var bx = el('div', { cls: 'cc-box' }, [el('b', { txt: c.assunto }), el('div', { cls: 'chips' }, [ccChip(c.tipo === 'TODOS' ? 'Todos os professores' : 'Os 12 titulares', c.tipo === 'TODOS' ? 'a' : 'b'), ccChip(brDate(c.data) + (c.hora ? ' · ' + c.hora : ''), 't')]), el('div', { cls: 'muted', txt: (c.local ? c.local + ' · ' : '') + 'convocada por ' + c.porNome + (c.urg ? ' · urgência: ' + c.urg : '') }), el('div', { txt: 'Vão: ' + c.sim + ' · Não vão: ' + c.nao + ' · Convocados: ' + c.total })]);
+          if (c.convocado) { var row = el('div', { cls: 'au-scan-b' }); [['SIM', 'Vou'], ['NAO', 'Não vou']].forEach(function (o) { var b = el('button', { cls: 'sec' + (c.resp === o[0] ? ' on' : ''), txt: o[1] }); b.onclick = function () { api('conselhopresenca', { id: c.id, resp: o[0] }).then(function (r) { if (!r.ok) toast(r.msg); else ir(); }).catch(function (e) { toast(erroTxt(e)); }); }; row.appendChild(b); }); bx.appendChild(row); }
+          if (c.faltam && c.faltam.length) bx.appendChild(el('div', { cls: 'muted', txt: 'Ainda não responderam: ' + c.faltam.join(', ') }));
+          cx.appendChild(bx);
+        });
+      }).catch(erro);
+    }
+    function convocar(eu) {
+      var w = janela('Convocar reunião'), tp = el('select', { cls: 'fi' }, [el('option', { value: '12', txt: 'Acionar os 12 (titulares e acompanhantes) · aviso de 48 h' })]); if (eu.trio) tp.appendChild(el('option', { value: 'TODOS', txt: 'Convocar todos os professores · aviso de 5 dias' }));
+      var as = el('input', { cls: 'fi', placeholder: 'Assunto', maxlength: '160' }), dt = el('input', { type: 'date', cls: 'fi' }), hr = el('input', { type: 'time', cls: 'fi', value: '15:00' }), lc = el('input', { cls: 'fi', placeholder: 'Local (ex.: sala dos professores)', maxlength: '80' }), ur = el('input', { cls: 'fi', placeholder: 'Urgência (só se o aviso for menor que o mínimo)', maxlength: '200' }), sv = el('button', { cls: 'prim', txt: 'Convocar' }), mt = el('div', { cls: 'msg' });
+      [tp, as, dt, hr, lc, ur, sv, mt].forEach(function (x) { w.appendChild(x); });
+      sv.onclick = function () { sv.disabled = true; api('conselhoconvocar', { tipo: tp.value, assunto: as.value, data: dt.value, hora: hr.value, local: lc.value, urgencia: ur.value }).then(function (r) { if (!r.ok) { sv.disabled = false; alerta(mt, r.msg); return; } voltaCamada(); ir(); }).catch(function (e) { sv.disabled = false; alerta(mt, erroTxt(e)); }); };
+    }
+    // ---- documentos ----
+    function abaDocs() {
+      api('conselhodocs').then(function (d) {
+        cx.textContent = ''; ccConferirBox(cx, ''); cx.appendChild(el('div', { cls: 'sec-t', style: 'margin-top:14px', txt: 'Deliberações' }));
+        if (!d.docs.length) cx.appendChild(el('div', { cls: 'muted', txt: 'Ainda não há deliberações. O número é dado pelo sistema quando a votação aprova uma pauta.' }));
+        d.docs.forEach(function (x) {
+          var ch = el('div', { cls: 'chips' }, [ccChip('DOC ' + x.num, 'a'), ccChip({ APROVADA: 'Aprovada', PUBLICADA: 'Publicada no Mural', REVOGADA: 'Revogada pela ' + x.revogadaPor }[x.st] || x.st, x.st === 'REVOGADA' ? 'e' : 'ok'), ccChip(x.nat === 'ALUNO' ? 'Aluno · sigilo' : 'Gestão', 't')]), bx = el('div', { cls: 'cc-box' }, [el('b', { txt: x.titulo }), ch, el('div', { txt: x.del }), el('div', { cls: 'muted', txt: 'Código ' + x.cod })]), ro = el('div', { cls: 'au-scan-b' }), bp = el('button', { cls: 'sec', txt: '⬇ PDF' });
+          bp.onclick = function () { ccPdf(x); }; ro.appendChild(bp);
+          if (d.eu.tit && x.st === 'APROVADA' && x.pub) { var bm = el('button', { cls: 'prim', txt: 'Publicar no Mural como Conselho' }); bm.onclick = function () { ccPedeSenha('Publicar como Conselho', 'Você vai publicar em nome do Conselho de Classe. Fica registrado quem operou, mas o aviso aparece só com o nome do Conselho. Digite a sua senha.', function (pin, fim) { api('conselhopublicar', { num: x.num, senha: pin }).then(function (r) { if (!r.ok) fim(r.msg); else { fim(''); toast('Publicado no Mural'); ir(); } }).catch(function (e) { fim(erroTxt(e)); }); }); }; ro.appendChild(bm); }
+          bx.appendChild(ro); cx.appendChild(bx);
+        });
+      }).catch(erro);
+    }
+    // ---- cadeiras ----
+    function abaCad() {
+      api('conselhover').then(function (d) {
+        cx.textContent = '';
+        cx.appendChild(el('div', { cls: 'evbn', txt: d.ocupadas + ' de 12 cadeiras ocupadas · quórum para decidir: ' + d.quorum + '. Titular tem voz e voto. Acompanhante aprende a função, com voz e sem voto.' }));
+        d.cadeiras.forEach(function (c) {
+          var bx = el('div', { cls: 'cc-box' + (c.minha ? ' mine' : '') }, [el('b', { txt: 'Cadeira ' + c.num }), el('div', { txt: c.st === 'OCUPADA' ? c.tit : 'Vaga' }), c.ac ? el('div', { cls: 'muted', txt: 'Acompanhante: ' + c.ac }) : el('span')]);
+          if (c.st === 'OCUPADA' && c.desde) bx.appendChild(el('div', { cls: 'muted', txt: 'Desde ' + brDate(c.desde) }));
+          if ((c.minha || d.eu.trio) && c.st === 'OCUPADA' && d.profs.length) { var ro = el('div', { cls: 'au-scan-b' }), bi = el('button', { cls: 'sec', txt: c.ac ? 'Trocar acompanhante' : 'Indicar acompanhante' }); bi.onclick = function () { indicar(c, d.profs); }; ro.appendChild(bi); bx.appendChild(ro); }
+          if (d.eu.trio && c.st === 'OCUPADA') { var bv = el('button', { cls: 'sec', txt: 'Vagar cadeira' }); bv.onclick = function () { ccPedeSenha('Vagar a cadeira ' + c.num, 'A cadeira fica vaga (licença longa ou saída). Entra o primeiro do banco da última eleição, se houver. Digite a sua senha.', function (pin, fim) { api('cadeiravagar', { num: c.num, senha: pin }).then(function (r) { if (!r.ok) fim(r.msg); else { fim(''); toast(r.entrou ? r.entrou + ' assumiu a cadeira' : 'Cadeira vaga'); ir(); } }).catch(function (e) { fim(erroTxt(e)); }); }); }; bx.appendChild(bv); }
+          cx.appendChild(bx);
+        });
+      }).catch(erro);
+    }
+    function indicar(c, profs) {
+      var w = janela('Acompanhante da cadeira ' + c.num), se = el('select', { cls: 'fi' }), sv = el('button', { cls: 'prim', txt: 'Salvar' }), mt = el('div', { cls: 'msg' });
+      se.appendChild(el('option', { value: '', txt: 'Sem acompanhante' })); profs.forEach(function (p) { se.appendChild(el('option', { value: p.cod, txt: p.nome })); }); se.value = c.acId || '';
+      [el('div', { cls: 'evbn', txt: 'O acompanhante é um professor que quer aprender a função: participa das reuniões com voz, sem voto.' }), se, sv, mt].forEach(function (x) { w.appendChild(x); });
+      sv.onclick = function () { sv.disabled = true; api('cadeiraacomp', { num: c.num, cod: se.value }).then(function (r) { if (!r.ok) { sv.disabled = false; alerta(mt, r.msg); return; } voltaCamada(); ir(); }).catch(function (e) { sv.disabled = false; alerta(mt, erroTxt(e)); }); };
+    }
+    // ---- eleicao ----
+    function abaEle() {
+      api('conselhover').then(function (d) {
+        cx.textContent = ''; var e = d.eleicao, trio = d.eu.trio;
+        if (!e || e.status === 'ENCERRADA' && false) { }
+        if (!e || e.status === 'ENCERRADA') {
+          cx.appendChild(el('div', { cls: 'evbn', txt: e ? 'A última eleição foi encerrada: “' + e.titulo + '”.' : 'Nenhuma eleição aberta. Na criação do Conselho, todos os professores votam; as 12 cadeiras vão aos mais votados e os demais ficam no banco.' }));
+          if (e && e.resultado && e.resultado.length) rankear(e.resultado, 12);
+          if (trio) { var ab = el('button', { cls: 'prim', txt: 'Abrir eleição de cadeiras' }); ab.onclick = function () { api('eleicaoabrir', { titulo: '' }).then(function (r) { if (!r.ok) toast(r.msg); ir(); }).catch(function (x) { toast(erroTxt(x)); }); }; cx.appendChild(ab); }
+          return;
+        }
+        cx.appendChild(el('h3', { txt: e.titulo })); cx.appendChild(el('div', { cls: 'chips' }, [ccChip({ CANDIDATURA: 'Candidaturas abertas', VOTACAO: 'Votação aberta', APURADA: 'Apurada, aguardando posse' }[e.status] || e.status, 'a')]));
+        if (e.status === 'CANDIDATURA') {
+          cx.appendChild(el('div', { cls: 'muted', txt: 'Qualquer professor ativo pode se candidatar. O Trio tem voz e não concorre.' }));
+          if (!trio) { var bc = el('button', { cls: e.euCandidato ? 'sec' : 'prim', txt: e.euCandidato ? 'Retirar minha candidatura' : 'Candidatar-me a uma cadeira' }); bc.onclick = function () { api('eleicaocandidatar', { sair: e.euCandidato }).then(function (r) { if (!r.ok) toast(r.msg); ir(); }).catch(function (x) { toast(erroTxt(x)); }); }; cx.appendChild(bc); }
+          cx.appendChild(el('div', { cls: 'sec-t', txt: 'Candidatos (' + e.candidatos.length + ')' })); e.candidatos.forEach(function (c) { cx.appendChild(el('div', { cls: 'cc-com', txt: c.nome })); });
+          if (trio) { var bv = el('button', { cls: 'prim', txt: 'Encerrar candidaturas e abrir a votação' }); bv.onclick = function () { api('eleicaofase', { para: 'VOTACAO' }).then(function (r) { if (!r.ok) toast(r.msg); ir(); }).catch(function (x) { toast(erroTxt(x)); }); }; cx.appendChild(bv); }
+        } else if (e.status === 'VOTACAO') {
+          cx.appendChild(el('div', { cls: 'muted', txt: 'Voto secreto. O app guarda só que você votou, não em quem. Nem o Trio vê. Já votaram: ' + e.votaram + '.' }));
+          if (!trio && !e.euVotei) {
+            var marcados = {}, bt = el('button', { cls: 'prim', txt: 'Votar' }), mt = el('div', { cls: 'msg' }), lt = el('div', { cls: 'hl-lote' });
+            cx.appendChild(el('div', { cls: 'sec-t', txt: 'Escolha até ' + e.vagas + ' nomes' }));
+            e.candidatos.forEach(function (c) { var ck = el('input', { type: 'checkbox', cls: 'hl-ck' }); ck.onchange = function () { marcados[c.cod] = ck.checked; var n = Object.keys(marcados).filter(function (k) { return marcados[k]; }).length; if (n > e.vagas) { ck.checked = false; marcados[c.cod] = false; toast('No máximo ' + e.vagas + ' nomes'); } }; lt.appendChild(el('label', { cls: 'hl-row' }, [el('div', { cls: 'hl-r' }, [ck, el('b', { txt: c.nome })])])); });
+            cx.appendChild(lt); cx.appendChild(bt); cx.appendChild(mt);
+            bt.onclick = function () { var es = Object.keys(marcados).filter(function (k) { return marcados[k]; }); if (!es.length) { alerta(mt, 'Marque ao menos um nome.'); return; } if (!confirm('Confirmar o voto? Não dá para mudar depois.')) return; bt.disabled = true; api('eleicaovotar', { escolhas: es }).then(function (r) { if (!r.ok) { bt.disabled = false; alerta(mt, r.msg); return; } toast('Voto registrado'); ir(); }).catch(function (x) { bt.disabled = false; alerta(mt, erroTxt(x)); }); };
+          } else if (!trio) cx.appendChild(el('div', { cls: 'hj-ok', style: 'padding:10px', txt: '✔ Você já votou.' }));
+          if (trio) { var ba = el('button', { cls: 'prim', txt: 'Encerrar votação e apurar' }); ba.onclick = function () { if (confirm('Apurar agora? Quem ainda não votou perde a vez.')) api('eleicaofase', { para: 'APURAR' }).then(function (r) { if (!r.ok) toast(r.msg); ir(); }).catch(function (x) { toast(erroTxt(x)); }); }; cx.appendChild(ba); }
+        } else if (e.status === 'APURADA') {
+          cx.appendChild(el('div', { cls: 'muted', txt: 'Os 12 mais votados ocupam as cadeiras; os seguintes formam o banco. Empates são resolvidos por sorteio do sistema (marcados abaixo).' })); rankear(e.resultado, e.vagas);
+          if (trio) { var bp = el('button', { cls: 'prim', txt: 'Dar posse' }); bp.onclick = function () { ccPedeSenha('Dar posse', 'Os eleitos assumem as cadeiras hoje, para o mandato de um ano letivo. Digite a sua senha.', function (pin, fim) { api('eleicaoempossar', { senha: pin }).then(function (r) { if (!r.ok) fim(r.msg); else { fim(''); toast('Posse registrada'); atual = 'cad'; ir(); } }).catch(function (x) { fim(erroTxt(x)); }); }); }; cx.appendChild(bp); }
+        }
+        if (trio && e.status !== 'APURADA') { var bx = el('button', { cls: 'sec', txt: 'Cancelar eleição' }); bx.onclick = function () { if (confirm('Cancelar esta eleição?')) api('eleicaofase', { para: 'CANCELAR' }).then(function () { ir(); }); }; cx.appendChild(bx); }
+      }).catch(erro);
+    }
+    function rankear(res, vagas) { res.forEach(function (r, i) { cx.appendChild(el('div', { cls: 'cc-com' + (i < vagas ? ' eleito' : '') }, [el('b', { txt: r.pos + 'º ' + r.nome }), ccChip(r.votos + (r.votos === 1 ? ' voto' : ' votos'), 't'), ccChip(i < vagas ? 'Titular' : 'Banco', i < vagas ? 'ok' : 'b'), r.sorteio ? ccChip('empate: sorteio', 'a') : el('span')])); }); }
+    var pre = ''; try { pre = localStorage.getItem('cc_pend') || ''; if (pre) { localStorage.removeItem('cc_pend'); atual = 'docs'; } } catch (x) { }
+    ir(); if (pre) setTimeout(function () { ccConferirBox(cx, pre); }, 600);
+  }
+  // card do aluno: o que e o Conselho de Classe e as decisoes em vigor. Nunca mostra quem sao os membros.
+  function telaConselhoAluno() {
+    var sh = janelaCheia('Conselho de Classe'), cx = el('div'); sh.appendChild(cx);
+    cx.appendChild(el('div', { cls: 'evbn', txt: 'O Conselho de Classe é um grupo de professores eleitos pelos colegas. Ele ajuda a direção a decidir assuntos da escola e acompanha situações dos alunos com cuidado e sigilo. Aqui você vê as decisões que valem para todos.' }));
+    api('conselhoaluno').then(function (d) {
+      cx.appendChild(el('div', { cls: 'sec-t', txt: 'Decisões em vigor' }));
+      if (!d.decisoes.length) cx.appendChild(el('div', { cls: 'muted', txt: 'Nenhuma decisão publicada por enquanto.' }));
+      d.decisoes.forEach(function (x) { cx.appendChild(el('div', { cls: 'cc-box' }, [el('b', { txt: x.titulo }), el('div', { cls: 'chips' }, [ccChip('Deliberação ' + x.num, 'a'), ccChip(brDate(x.criado), 't')]), el('div', { txt: x.del }), el('div', { cls: 'muted', txt: 'Vigência: ' + (x.vig || 'até nova deliberação') })])); });
+      var pre = ''; try { pre = localStorage.getItem('cc_pend') || ''; if (pre) localStorage.removeItem('cc_pend'); } catch (x) { } ccConferirBox(cx, pre);
+    }).catch(function (e) { cx.appendChild(erroBox(e)); });
+  }
   // ---------- v25: caixa de pendencias ----------
   function telaPendencias() {
     var sh = janelaCheia('Caixa de pendências'), cx = el('div'); sh.appendChild(cx);
     function fecha() { var f = sh.querySelector('.fechar'); if (f) f.click(); }
     function acao(a) {
       fecha();
-      if (a === 'trab') telaTrabProf(); else if (a === 'horario') telaHorario(); else if (a === 'lideres') subDe(telaLideres, telaDiario);
+      if (a === 'trab') telaTrabProf(); else if (a === 'horario') telaHorario(); else if (a === 'lideres') subDe(telaLideres, telaDiario); else if (a === 'conselho') telaConselho();
     }
     function carrega() {
       cx.textContent = ''; cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
@@ -2043,10 +2267,10 @@
         go.disabled = true; alerta(mt, '');
         api('declaracaogerar', { modelo: Number(sM.value), turma: sT.value, mats: sel.length === alunos.length ? [] : sel, evento: ev.value, finalidade: fin.value, local: loc.value, ini: di.value, fim: df.value, duracao: du.value }).then(function (r) {
           var aviso = (r.dispensados && r.dispensados.length ? r.dispensados.length + ' maior(es) de idade dispensado(s) da autorização. ' : '') + (r.semNasc && r.tipo !== 'DEC' ? r.semNasc + ' aluno(s) sem data de nascimento (tratados como menores). ' : '');
-          if (!r.docs.length) { go.disabled = false; mt.className = 'msg okmsg'; mt.textContent = '✔ Lista de embarque criada para ' + r.total + ' aluno(s). Nada a imprimir. ' + aviso + 'Abra “Autorizações de passeio” para acompanhar.'; return; }
+          if (!r.docs.length) { go.disabled = false; mt.className = 'okmsg'; mt.textContent = '✔ Lista de embarque criada para ' + r.total + ' aluno(s). Nada a imprimir. ' + aviso + 'Abra “Autorizações de passeio” para acompanhar.'; return; }
           if (!window.DocGen) throw new Error('Falta o arquivo docs.js no GitHub.');
           r.tipo = 'declaracao'; r.assina = S.nome; r.assinaturas = as2.filter(function (a) { return a.f.value.trim() && a.n.value.trim(); }).map(function (a) { return { f: a.f.value.trim(), n: a.n.value.trim() }; }); r.ano = anoAtual();
-          return DocGen.pdf(r).then(function (pdf) { go.disabled = false; baixar(pdf, nomeSeguro('Declaracao_' + sT.value + '_' + ev.value) + '.pdf'); mt.className = 'msg okmsg'; mt.textContent = '✔ PDF salvo em Downloads (' + r.docs.length + (r.docs.length === 1 ? ' página' : ' páginas') + '). ' + aviso; });
+          return DocGen.pdf(r).then(function (pdf) { go.disabled = false; baixar(pdf, nomeSeguro('Declaracao_' + sT.value + '_' + ev.value) + '.pdf'); mt.className = 'okmsg'; mt.textContent = '✔ PDF salvo em Downloads (' + r.docs.length + (r.docs.length === 1 ? ' página' : ' páginas') + '). ' + aviso; });
         }).catch(function (e) { go.disabled = false; alerta(mt, erroTxt(e)); });
       };
     }).catch(function (e) { cx.textContent = erroTxt(e); });
@@ -2104,7 +2328,7 @@
   // ---------- MURAL ESCOLAR (v26) ----------
   var MUR_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   var MUR_DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
-  var MUR_SELO = { TRIO: ['TRIO GESTOR', '#0B1F4B', '#FFD41F'], ADM: ['ADMINISTRATIVO', '#475569', '#fff'], PROF: ['PROFESSOR', '#1E88E5', '#fff'], CONSELHO: ['CONSELHO ESCOLAR', '#0B1F4B', '#FFD41F'] };
+  var MUR_SELO = { TRIO: ['TRIO GESTOR', '#0B1F4B', '#FFD41F'], ADM: ['ADMINISTRATIVO', '#475569', '#fff'], PROF: ['PROFESSOR', '#1E88E5', '#fff'], CONSELHO: ['CONSELHO DE CLASSE', '#7A1F2B', '#FFD41F'] };
   var MUR_CAT_COR = { AVISO: '#EF6C00', COMUNICADO: '#0288D1', EVENTO: '#7C3AED', PROVA: '#C62828', DOCUMENTO: '#1E7B4F', DESTAQUE: '#BE185D' };
   function murDataBR(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] : ''; }
   function murTam(b) { b = Number(b) || 0; return b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
@@ -2551,6 +2775,7 @@
     var raiz = el('div', { cls: 'pane' }, [el('div', { cls: 'raiz' }, [el('span', { cls: 'rz', txt: '📘 Diário ' + anoAtual() })]), el('div', { cls: 'arv' }, [grupoSem('1º Semestre', 0), grupoSem('2º Semestre', 2)]), el('div', { cls: 'muted', style: 'text-align:center;margin-top:10px', txt: 'Toque em um período para ver a turma e abrir a ficha do aluno.' })]);
     $app.appendChild(raiz);
     var fer = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Ferramentas' })]), gm = (S.papel === 'DIRECAO' || S.papel === 'ADMIN');
+    fer.appendChild(grupoFerr('p00', 'Conselho de Classe', '#7A1F2B', [mItem('aviso', '#7A1F2B', 'Conselho de Classe', 'Pautas, votação, reuniões, cadeiras e eleição', function () { telaConselho(); })]));
     var mp = mItem('aviso', '#C62828', 'Caixa de pendências', 'O que precisa da sua atenção agora', telaPendencias); fer.appendChild(grupoFerr('p0', 'Pendências', '#C62828', [mp], true));
     api('pendenciaslista').then(function (r) { if (r.total) { var sm = mp.querySelector('small'); if (sm) sm.textContent = r.total + (r.total === 1 ? ' item pede a sua atenção' : ' itens pedem a sua atenção'); var bd = el('span', { cls: 'pen-bd', txt: String(r.total) }); var ch = mp.querySelector('.ch'); if (ch) mp.insertBefore(bd, ch); } }).catch(function () { });
     fer.appendChild(grupoFerr('p1', 'Turma e aula', '#7C3AED', [
@@ -2594,6 +2819,7 @@
       tile('aviso', '#0B1F4B', 'Mural escolar', 'Avisos, documentos e a semana da escola', function () { subDe(telaMural, telaDiarioAluno); }, 'mu', true),
       tile('boletim', '#7C3AED', 'Meu boletim', 'Notas e médias', function () { subDe(telaNotas, telaDiarioAluno); }),
       tile('aviso', '#EF6C00', 'Mensagens', 'Avisos da escola', function () { subDe(telaAvisos, telaDiarioAluno); }, 'av'),
+      tile('aviso', '#7A1F2B', 'Conselho de Classe', 'Decisões da escola em vigor', telaConselhoAluno),
       tile('camisaM', '#0F766E', 'Eventos', 'Camisa, rifas, trabalhos', function () { subDe(telaEventos, telaDiarioAluno); }),
       tile('doc', '#0288D1', 'Meus trabalhos', 'Enviar ao professor', telaTrabAluno, 'tr'),
       tile('chamada', '#0B1F4B', 'Horário da semana', 'Suas aulas de cada dia', telaHorario),
