@@ -144,12 +144,9 @@
     var sb = 0, wb = 0, mx = -1, t = 128; for (i = 0; i < 256; i++) { wb += h[i]; if (!wb) continue; var wf = tot - wb; if (!wf) break; sb += i * h[i]; var mb = sb / wb, mf = (sum - sb) / wf, v = wb * wf * (mb - mf) * (mb - mf); if (v > mx) { mx = v; t = i; } }
     return t;
   }
-  function achaAncoras(g, w, h) {   // devolve ate 4 blocos pretos quadrados (os 4 maiores), sem ordem
-    var L = Math.max(w, h), n = w * h, mask = new Uint8Array(n), i, hh = new Array(256).fill(0), ac = 0, p90 = 255;
-    for (i = 0; i < n; i += 5) hh[g[i]]++; var tt = Math.ceil(n / 5) * 0.9; for (i = 0; i < 256; i++) { ac += hh[i]; if (ac >= tt) { p90 = i; break; } }
-    var T = Math.max(35, Math.min(otsu(g), Math.round(0.42 * p90)));
+  function blocosPretos(g, w, h, T) {   // blocos pretos quadrados com limiar T (candidatos a ancora)
+    var L = Math.max(w, h), n = w * h, mask = new Uint8Array(n), i, stack = new Int32Array(n), cand = [], lo = 0.007 * L, hi = 0.11 * L;
     for (i = 0; i < n; i++) mask[i] = g[i] < T ? 1 : 0;
-    var stack = new Int32Array(n), cand = [], lo = 0.007 * L, hi = 0.11 * L;
     for (i = 0; i < n; i++) {
       if (mask[i] !== 1) continue;
       var sp = 0, area = 0, sx = 0, sy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; stack[sp++] = i; mask[i] = 2;
@@ -162,14 +159,30 @@
       if (bw < lo || bh < lo || bw > hi || bh > hi) continue;
       if (x0 <= 0 || y0 <= 0 || x1 >= w - 1 || y1 >= h - 1) continue;
       if (Math.min(bw, bh) / Math.max(bw, bh) < 0.55 || area / (bw * bh) < 0.55) continue;
-      cand.push({ x: sx / area, y: sy / area, a: area, fill: area / (bw * bh) });
+      cand.push({ x: sx / area, y: sy / area, a: area, fill: area / (bw * bh), sq: Math.min(bw, bh) / Math.max(bw, bh) });
     }
-    var todos = cand, passos = [0.78, 0.6], k; cand = [];
-    for (k = 0; k < passos.length; k++) { cand = todos.filter(function (c) { return c.fill >= passos[k]; }); if (cand.length >= 4) break; }
-    if (cand.length < 4) return { n: cand.length };
-    cand.sort(function (a, b) { return b.a - a.a; }); var q = cand.slice(0, 4);
-    if (q[0].a / q[3].a > 3.2) return { n: 3 };
-    return { n: 4, q: q };
+    return cand;
+  }
+  function achaAncoras(g, w, h) {   // devolve ate 4 blocos pretos quadrados (os 4 maiores), sem ordem. Se faltar algum, repete com limiares mais escuros (a sombra do cartao cola no quadrado e o desfaz)
+    var n = w * h, i, hh = new Array(256).fill(0), ac = 0, p90 = 255, L = Math.max(w, h);
+    for (i = 0; i < n; i += 5) hh[g[i]]++; var tt = Math.ceil(n / 5) * 0.9; for (i = 0; i < 256; i++) { ac += hh[i]; if (ac >= tt) { p90 = i; break; } }
+    var T0 = Math.max(35, Math.min(otsu(g), Math.round(0.42 * p90))), Ts = [T0, Math.round(Math.min(0.62 * p90, T0 * 1.4)), Math.round(T0 * 0.72), Math.round(T0 * 0.52)], todos = [], k, q = null, ult = [];
+    function junta(lst) { lst.forEach(function (c) { for (var j = 0; j < todos.length; j++) if (Math.hypot(todos[j].x - c.x, todos[j].y - c.y) < 0.012 * L) { if (c.fill > todos[j].fill) todos[j] = c; return; } todos.push(c); }); }
+    function escolhe() {
+      var cand = todos.filter(function (c) { return c.fill >= 0.6; });
+      if (cand.length < 4) return { n: cand.length, cand: cand };
+      // 4 blocos de area parecida (ate 2x), bem quadrados e bem cheios, que formem um quadrilatero (nao quatro pontos alinhados)
+      var melhor = null, ci;
+      for (ci = 0; ci < cand.length; ci++) {
+        var A = cand[ci].a, S = cand.filter(function (c) { return c.a >= A / 1.9 && c.a <= A * 1.9; }).sort(function (u, v) { return (v.fill + v.sq) - (u.fill + u.sq); });
+        if (S.length < 4) continue; var q4 = S.slice(0, 4), xs = q4.map(function (c) { return c.x; }), ys = q4.map(function (c) { return c.y; });
+        var ext = Math.min(Math.max.apply(null, xs) - Math.min.apply(null, xs), Math.max.apply(null, ys) - Math.min.apply(null, ys)); if (ext < 0.12 * L) continue;
+        var sc = q4.reduce(function (t, c) { return t + c.fill + c.sq; }, 0) / 4, am = q4.reduce(function (t, c) { return t + c.a; }, 0) / 4; if (sc < 1.5) continue; if (!melhor || am > melhor.A) melhor = { sc: sc, q: q4, A: am };
+      }
+      if (!melhor) return { n: Math.min(3, cand.length), cand: cand };
+      return { n: 4, q: melhor.q, cand: cand };    }
+    for (k = 0; k < Ts.length; k++) { junta(blocosPretos(g, w, h, Ts[k])); q = escolhe(); if (q.n === 4) break; }
+    return q;
   }
   function ordena(q, qr) {   // define TL, TR, BL, BR a partir da posicao do QR (o QR fica sempre perto do canto superior direito): funciona com o cartao girado
     var cx = 0, cy = 0; q.forEach(function (c) { cx += c.x / 4; cy += c.y / 4; });
@@ -239,18 +252,28 @@
   // fonte: canvas, video ou imagem. hint (opcional, do leitor nativo do celular): {qr, pts:[{x,y}x4], sw}. O QR traz a estrutura do cartao (CQ-prova-matricula-tipo-estrutura-assinatura).
   function lerQuadro(src, hint) {
     var sw0 = src.videoWidth || src.naturalWidth || src.width, sh0 = src.videoHeight || src.naturalHeight || src.height;
-    var cv = trabalho(src), w = cv.width, h = cv.height, x = cv.getContext('2d', { willReadFrequently: true }), im = x.getImageData(0, 0, w, h), out = { qr: null, anc: 0, ok: false }, r = null;
-    var cq = Math.max(sw0, sh0) > 1700 ? trabalho(src, 2200) : cv, k = w / cq.width;
+    var cv = trabalho(src), w = cv.width, h = cv.height, x = cv.getContext('2d', { willReadFrequently: true }), im = x.getImageData(0, 0, w, h), out = { qr: null, anc: 0, ok: false, w: w, h: h }, r = null;
+    // 1) os 4 quadrados pretos primeiro (rapido): o leitor ja mostra os cantos achados mesmo sem QR
+    var g = cinza(im.data, w * h), a = achaAncoras(g, w, h); out.anc = a.n || 0;
+    out.cantos = (a.q || a.cand || []).slice(0, 4).map(function (c) { return [c.x / w, c.y / h]; });
+    if (!a.q) { out.motivo = out.anc ? 'Achei ' + out.anc + ' de 4 cantos pretos. Mostre o cartão inteiro, sem sombra nos cantos.' : 'Aponte a câmera para o cartão: preciso ver os 4 quadrados pretos dos cantos.'; return out; }
+    var xs = a.q.map(function (c) { return c.x; }), ys = a.q.map(function (c) { return c.y; }), bx0 = Math.min.apply(null, xs), bx1 = Math.max.apply(null, xs), by0 = Math.min.apply(null, ys), by1 = Math.max.apply(null, ys);
+    out.ocupa = Math.max((bx1 - bx0) / w, (by1 - by0) / h);
+    // 2) QR: so na regiao do cartao (mais rapido e mais nitido que a tela toda)
+    var pad = 0.14 * Math.max(bx1 - bx0, by1 - by0), rx0 = Math.max(0, bx0 - pad), ry0 = Math.max(0, by0 - pad), rx1 = Math.min(w, bx1 + pad), ry1 = Math.min(h, by1 + pad);
+    var sc = w / sw0, cx0 = rx0 / sc, cy0 = ry0 / sc, cw = (rx1 - rx0) / sc, ch = (ry1 - ry0) / sc, M = 1500, ks = Math.min(2.5, M / Math.max(cw, ch));
+    var cq = document.createElement('canvas'); cq.width = Math.max(8, Math.round(cw * ks)); cq.height = Math.max(8, Math.round(ch * ks));
+    cq.getContext('2d', { willReadFrequently: true }).drawImage(src, cx0, cy0, cw, ch, 0, 0, cq.width, cq.height);
     try { r = qrAcha(cq, !!src.videoWidth); } catch (e) { r = null; }
-    if (r) { var l0 = r.location; r = { data: r.data, location: { topLeftCorner: { x: l0.topLeftCorner.x * k, y: l0.topLeftCorner.y * k }, bottomRightCorner: { x: l0.bottomRightCorner.x * k, y: l0.bottomRightCorner.y * k } } }; }
+    var kf = 1 / (ks * sc);   // pixel do recorte -> pixel do quadro de trabalho: (px/ks + cx0) * sc
+    function volta(p) { return { x: p.x / ks * sc + rx0, y: p.y / ks * sc + ry0 }; }
+    if (r) { var l0 = r.location; r = { data: r.data, location: { topLeftCorner: volta(l0.topLeftCorner), bottomRightCorner: volta(l0.bottomRightCorner) } }; }
     if (!r && hint && hint.qr && hint.pts && hint.pts.length >= 3) { var kk = w / (hint.sw || sw0); r = { data: hint.qr, location: { topLeftCorner: { x: hint.pts[0].x * kk, y: hint.pts[0].y * kk }, bottomRightCorner: { x: hint.pts[2].x * kk, y: hint.pts[2].y * kk } } }; }
     if (r && r.data) out.qr = String(r.data).trim().toUpperCase();
-    if (!out.qr) { out.motivo = 'Aponte a câmera para o cartão (o QR precisa aparecer inteiro).'; return out; }
+    if (!out.qr) { out.motivo = 'Cantos ok. Falta ler o QR: chegue um pouco mais perto e evite reflexo.'; return out; }
     var p = out.qr.split('-');
     if (p[0] !== 'CQ' || p.length !== 6 || !/^[1-9A]{1,6}$/.test(p[4])) { out.motivo = 'Este QR não é de um cartão-resposta.'; return out; }
     out.est = p[4]; var G = geom(out.est);
-    var g = cinza(im.data, w * h), a = achaAncoras(g, w, h); out.anc = a.n || 0;
-    if (!a.q) { out.motivo = 'Enquadre os 4 quadrados pretos dos cantos do cartão (achei ' + out.anc + ').'; return out; }
     var L = r.location, qc = [(L.topLeftCorner.x + L.bottomRightCorner.x) / 2, (L.topLeftCorner.y + L.bottomRightCorner.y) / 2], P = ordena(a.q, qc);
     var asp = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) / Math.max(1, Math.hypot(P[2][0] - P[0][0], P[2][1] - P[0][1])), esperado = G.fmt === 'P8' ? 1.467 : 1.048;
     if (Math.abs(asp - esperado) / esperado > 0.28) { out.motivo = 'Segure o celular reto, com o cartão inteiro na tela.'; return out; }
@@ -259,5 +282,5 @@
     out.ok = true; out.blocos = o.blocos; out.resp = o.blocos.join('|'); out.flags = o.flags; out.fill = o.fill; return out;
   }
   function _qrPasso(cv, pass) { var w = cv.width, h = cv.height, d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, r = null; try { r = window.jsQR(pass === 0 ? d : prepQR(d, w, h, pass), w, h, { inversionAttempts: 'dontInvert' }); } catch (e) { } return r && r.data ? r.data : null; }
-  window.OMR = { TIPOS: TIPOS, FM: FM, geom: geom, ancoras: ancoras, bolha: bolha, cartoes: cartoes, paginas: paginas, paginaCanvas: paginaCanvas, lerQuadro: lerQuadro, _qr: _qrPasso, qch: qch, fmtDe: fmtDe, _logo: logo, _h: homografia, _proj: proj };
+  window.OMR = { TIPOS: TIPOS, FM: FM, geom: geom, ancoras: ancoras, bolha: bolha, cartoes: cartoes, paginas: paginas, paginaCanvas: paginaCanvas, lerQuadro: lerQuadro, _qr: _qrPasso, qch: qch, fmtDe: fmtDe, _logo: logo, _anc: achaAncoras, _gray: cinza, _trab: trabalho, _h: homografia, _proj: proj };
 })();

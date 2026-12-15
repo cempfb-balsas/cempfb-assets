@@ -218,11 +218,12 @@
     var st = el('div', { cls: 'cq-st', txt: 'Abrindo a câmera…' }), vw = el('div', { cls: 'cq-vw' }), video = el('video', { playsinline: '', autoplay: '' }), res = el('div'), lista = el('div'), fila = el('div', { cls: 'muted' });
     video.muted = true; vw.appendChild(video); vw.appendChild(el('div', { cls: 'cq-fr' }, [el('i', { cls: 'a' }), el('i', { cls: 'b' }), el('i', { cls: 'c' }), el('i', { cls: 'd' })]));
     var ban = el('div', { cls: 'cq-ban' }), cnt = el('div', { cls: 'cq-cnt', txt: 'Lidos: 0' }), diag = el('div', { cls: 'cq-dg', txt: 'QR ✖ · Cantos 0/4' }); vw.appendChild(ban); vw.appendChild(cnt); vw.appendChild(diag);
+    var bFim = el('button', { cls: 'sec', txt: 'Terminar leitura' }), pts = el('div', { cls: 'cq-pts' }, [el('i'), el('i'), el('i'), el('i')]); vw.appendChild(pts);
+    var bZm = el('button', { cls: 'sec cq-zm', txt: '🔍 −', style: 'display:none' }), bZp = el('button', { cls: 'sec cq-zm', txt: '🔍 +', style: 'display:none' }), bLan = el('button', { cls: 'sec cq-zm', txt: '🔦 Lanterna', style: 'display:none' });
     var bCam = btnIco('camera', 'Abrir câmera', 'prim big', 'display:none'), bFoto = btnIco('camera', 'Foto do cartão', 'foto'), arq = el('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' }), bSinc = el('button', { cls: 'sec', txt: 'Enviar pendentes', style: 'display:none' });
     var bSom = el('button', { cls: 'sec somb' }); function pintaSom() { var m = window.SOM && SOM.estaMudo(); bSom.textContent = ''; bSom.appendChild(icone(m ? 'mudo' : 'som', 18)); bSom.appendChild(el('span', { txt: m ? ' Som desligado' : ' Som ligado' })); }
     bSom.onclick = function () { if (!window.SOM) return; SOM.unlock(); SOM.mudo(!SOM.estaMudo()); pintaSom(); if (!SOM.estaMudo()) SOM.sucesso(); }; pintaSom(); som('unlock');
-    box.appendChild(st); box.appendChild(vw); box.appendChild(el('div', { cls: 'acoes' }, [bCam, bFoto, bFim, bSinc, arq])); box.appendChild(el('div', { style: 'margin:6px 0 2px' }, [bSom])); box.appendChild(res); box.appendChild(fila); box.appendChild(lista);
-    var bFim = el('button', { cls: 'sec', txt: 'Terminar leitura' });
+    box.appendChild(st); box.appendChild(vw); box.appendChild(el('div', { cls: 'acoes' }, [bCam, bFoto, bFim, bZm, bZp, bLan, bSinc, arq])); box.appendChild(el('div', { style: 'margin:6px 0 2px' }, [bSom])); box.appendChild(res); box.appendChild(fila); box.appendChild(lista);
     var pausa = true, ocupado = false, ultimo = null, recentes = {}, lidos = [], repetido = false;
     function atualizaFila() { var n = filaCQ().length; fila.textContent = n ? ('⚠ ' + n + ' cartão(ões) aguardando internet.') : ''; bSinc.style.display = n ? '' : 'none'; }
     function aviso(t, cl) { st.textContent = t; st.className = 'cq-st' + (cl ? ' ' + cl : ''); ban.textContent = t; ban.className = 'cq-ban' + (cl ? ' ' + cl : ''); vw.className = 'cq-vw' + (cl ? ' s-' + cl : ''); }
@@ -274,25 +275,48 @@
       if (!det || hintBusy || !video.videoWidth) return; hintBusy = true;
       det.detect(video).then(function (a) { hintBusy = false; var b = a && a[0]; hintA = b && b.rawValue && b.cornerPoints ? { qr: b.rawValue, pts: b.cornerPoints, sw: video.videoWidth, t: Date.now() } : null; }).catch(function () { hintBusy = false; det = null; });
     }
+    function marcaCantos(r) {   // pontinhos nos cantos pretos achados, em tempo real
+      var ps = pts.children, vwid = video.videoWidth, vhei = video.videoHeight, cw = vw.clientWidth, ch = vw.clientHeight, i;
+      if (!vwid || !cw) return; var sc = Math.min(cw / vwid, ch / vhei), ox = (cw - vwid * sc) / 2, oy = (ch - vhei * sc) / 2;
+      for (i = 0; i < 4; i++) { var c = r.cantos && r.cantos[i]; if (!c) { ps[i].style.display = 'none'; continue; } ps[i].style.display = 'block'; ps[i].style.left = (ox + c[0] * vwid * sc) + 'px'; ps[i].style.top = (oy + c[1] * vhei * sc) + 'px'; ps[i].className = r.anc >= 4 ? 'ok' : ''; }
+    }
+    function distancia(r) {   // dica de aproximar/afastar conforme o tamanho do cartao no quadro
+      if (r.anc < 4 || r.ocupa === undefined) return '';
+      var perto = (r.cantos || []).some(function (c) { return c[0] < 0.04 || c[0] > 0.96 || c[1] < 0.04 || c[1] > 0.96; });
+      if (perto || r.ocupa > 0.93) return 'Afaste um pouco o celular.'; if (r.ocupa < 0.42) return 'Aproxime o celular do cartão.'; return '';
+    }
     function passo() {
       if (ocupado || pausa || !video.videoWidth) return; ocupado = true; nativo();
       var r; try { r = OMR.lerQuadro(video, hintA && Date.now() - hintA.t < 700 ? hintA : null); } catch (e) { r = { ok: false, motivo: 'Erro na leitura.' }; }
-      diag.textContent = (r.qr ? 'QR ✔' : 'QR ✖') + ' · Cantos ' + (r.anc || 0) + '/4'; diag.className = 'cq-dg' + (r.qr && r.anc >= 5 ? ' ok' : '');
+      diag.textContent = 'Cantos ' + (r.anc || 0) + '/4 · ' + (r.qr ? 'QR ✔' : 'QR ✖'); diag.className = 'cq-dg' + (r.qr && r.anc >= 4 ? ' ok' : '');
+      marcaCantos(r);
       if (!r.qr) { semQr++; } else semQr = 0;
+      if (!r.ok && r.anc >= 4) { var dica = distancia(r); if (dica) r.motivo = dica + ' ' + r.motivo; }
       if (!aceita(r)) { if (!r.qr && semQr > 14) aviso('Não achei o QR. Chegue mais perto, evite reflexo e sombra, ou toque em “Foto do cartão” (foto nítida).', 'aviso'); ultimo = null; ocupado = false; return; }
       if (recentes[r.qr] && Date.now() - recentes[r.qr] < 6000) { ocupado = false; return; }
       var k = r.qr + '#' + r.resp; if (ultimo && ultimo.k === k) ultimo.n++; else ultimo = { k: k, n: 1 };
       if (ultimo.n < 2) { aviso('Mantenha firme…', ''); ocupado = false; return; }
       pausa = true; enviar(r.qr, r.resp, r).then(function () { ocupado = false; });
     }
+    function prepCtl(s) {   // zoom e lanterna, quando o aparelho oferece
+      try {
+        var tr = s.getVideoTracks()[0], cp = tr.getCapabilities ? tr.getCapabilities() : null; if (!cp) return;
+        if (cp.zoom && cp.zoom.max > cp.zoom.min) {
+          var z = cp.zoom.min, passoZ = (cp.zoom.max - cp.zoom.min) / 8; try { var g0 = Number(localStorage.getItem('cq_zoom')); if (g0 >= cp.zoom.min && g0 <= cp.zoom.max) z = g0; } catch (e) { }
+          var aplica = function (v) { z = Math.max(cp.zoom.min, Math.min(cp.zoom.max, v)); tr.applyConstraints({ advanced: [{ zoom: z }] }).catch(function () { }); try { localStorage.setItem('cq_zoom', String(z)); } catch (e) { } };
+          aplica(z); bZm.style.display = bZp.style.display = ''; bZm.onclick = function () { aplica(z - passoZ); }; bZp.onclick = function () { aplica(z + passoZ); };
+        }
+        if (cp.torch) { var lig = false; bLan.style.display = ''; bLan.onclick = function () { lig = !lig; tr.applyConstraints({ advanced: [{ torch: lig }] }).catch(function () { lig = false; }); bLan.textContent = lig ? '🔦 Desligar' : '🔦 Lanterna'; }; }
+      } catch (e) { }
+    }
     function abrir() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { aviso('Este navegador não abre a câmera aqui. Use “Foto do cartão”.', 'aviso'); bCam.style.display = ''; return; }
       pararCam();
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (s) { stream = s; video.srcObject = s; try { var tr = s.getVideoTracks()[0], cp = tr.getCapabilities ? tr.getCapabilities() : null; if (cp && cp.focusMode && cp.focusMode.indexOf('continuous') >= 0) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { } return video.play(); })
-        .then(function () { bCam.style.display = 'none'; aviso('Câmera aberta. Enquadre o cartão inteiro: os 4 quadrados pretos e o QR.', ''); retoma(0); })
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }, audio: false }).then(function (s) { stream = s; video.srcObject = s; prepCtl(s); try { var tr = s.getVideoTracks()[0], cp = tr.getCapabilities ? tr.getCapabilities() : null; if (cp && cp.focusMode && cp.focusMode.indexOf('continuous') >= 0) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { } return video.play(); })
+        .then(function () { bCam.style.display = 'none'; aviso('Câmera aberta. Enquadre o cartão inteiro: os 4 quadrados pretos e o QR.', ''); retoma(500); })
         .catch(function () { aviso('Não consegui abrir a câmera. Permita o acesso na barra do navegador ou use “Foto do cartão”.', 'aviso'); bCam.style.display = ''; });
     }
-    bFim.onclick = function () { pausa = true; pararCam(); document.body.classList.remove('omr-lendo'); bCam.style.display = ''; aviso('Leitura encerrada. ' + lidos.length + ' cartão(ões) lido(s) nesta sessão.', ''); };
+    bFim.onclick = function () { pausa = true; pararCam(); bZm.style.display = bZp.style.display = bLan.style.display = 'none'; document.body.classList.remove('omr-lendo'); bCam.style.display = ''; aviso('Leitura encerrada. ' + lidos.length + ' cartão(ões) lido(s) nesta sessão.', ''); };
     bCam.onclick = function () { som('unlock'); abrir(); }; bFoto.onclick = function () { som('unlock'); arq.click(); };
     arq.onchange = function () {
       var f = arq.files && arq.files[0]; if (!f) return; arq.value = ''; pausa = true; aviso('Lendo a foto…', '');
