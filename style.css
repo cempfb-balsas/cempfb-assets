@@ -599,3 +599,12 @@ button.mi .tx b{font-size:16px}button.mi .tx small{font-size:13px}
 .cc-com{border-bottom:1px solid #e6eaf5;padding:8px 2px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cc-com.eleito{background:#F2F7FF}
 .cc-voto{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.cc-voto .sec.on{background:#0B1F4B;color:#FFD41F}
 .au-scan-b .sec.on{background:#0B1F4B;color:#FFD41F}
+
+/* v29 mural em pastas */
+.mur-pastas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:2px 0 10px}
+.mur-pastas .pasta{min-width:0;overflow:visible;position:relative;display:flex;align-items:center;gap:8px;text-align:left;margin:0;padding:10px 12px;background:#fff;border:1px solid #cdd5e6;border-top:4px solid #cdd5e6;border-radius:12px 12px 8px 8px;color:#0B1F4B;width:auto}
+.mur-pastas .pasta.on{border-color:#0B1F4B;border-top-color:#FFD41F;background:#F4F6FC;box-shadow:0 2px 8px rgba(11,31,75,.12)}
+.mur-pastas .pi{font-size:20px;flex:none}.mur-pastas .pt{min-width:0;display:flex;flex-direction:column}
+.mur-pastas .pt b{font-size:13px;line-height:1.15}.mur-pastas .pt small{font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.mur-pastas .pn{position:absolute;top:-8px;right:8px;background:#E53935;color:#fff;border-radius:999px;min-width:20px;height:20px;line-height:20px;font-size:11px;font-weight:800;text-align:center;padding:0 5px}
+.cc-lab{font-size:12px;color:#64748b;margin:6px 0 2px}

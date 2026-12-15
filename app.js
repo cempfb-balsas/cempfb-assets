@@ -1944,7 +1944,7 @@
   }
   function ccCodigoUrl(cod) { return location.origin + location.pathname.replace(/[^\/]*$/, '') + '?cc=' + encodeURIComponent(cod); }
   function ccLogo() { return new Promise(function (ok) { try { var im = new Image(); im.onload = function () { try { var c = document.createElement('canvas'); c.width = 192; c.height = 192; c.getContext('2d').drawImage(im, 0, 0, 192, 192); ok(c.toDataURL('image/png')); } catch (e) { ok(''); } }; im.onerror = function () { ok(''); }; im.src = 'icons/icon-192.png'; } catch (e) { ok(''); } }); }
-  function ccPdf(d) {
+  function ccPdf(d, cb) {
     Promise.all([DocGen.lib(), ccLogo()]).then(function (rs) {
       var logo = rs[1];
       var J = window.jspdf.jsPDF, doc = new J({ unit: 'mm', format: 'a4' }), W = 210, M = 16, y = 0;
@@ -1972,8 +1972,34 @@
       doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(11, 31, 75); doc.text('Registro no Painel Escolar', M + 40, y + 8);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(60, 70, 100); doc.text('Registrada em ' + String(d.criado).slice(0, 16).replace(/(\d{4})-(\d\d)-(\d\d)/, '$3/$2/$1') + '.', M + 40, y + 14); doc.text('Código de verificação: ' + d.cod, M + 40, y + 20); doc.text('Confira pelo QR ou na aba Documentos do Conselho.', M + 40, y + 26);
       doc.setFontSize(8); doc.setTextColor(120, 130, 160); doc.text('O que construímos hoje definirá nosso amanhã!', W / 2, 290, { align: 'center' });
-      baixar(doc.output('blob'), 'DOC_' + d.num.replace('/', '-') + '_Conselho_de_Classe.pdf'); toast('PDF salvo em Downloads');
-    }).catch(function (e) { toast(erroTxt(e)); });
+      var nomePdf = 'DOC_' + d.num.replace('/', '-') + '_Conselho_de_Classe.pdf'; if (cb) { cb(doc.output('blob'), nomePdf); return; } baixar(doc.output('blob'), nomePdf); toast('PDF salvo em Downloads');
+    }).catch(function (e) { if (cb) cb(null, ''); else toast(erroTxt(e)); });
+  }
+  function ccPublicar(x, ir) {
+    var w = janela('Publicar como Conselho'), pin = el('input', { type: 'password', cls: 'fi', placeholder: 'Sua senha (PIN)', inputmode: 'numeric', autocomplete: 'off' }), ok = el('button', { cls: 'prim', txt: 'Publicar' }), mt = el('div', { cls: 'msg' });
+    var ckPdf = el('input', { type: 'checkbox' }); ckPdf.checked = true;
+    var arq = el('input', { type: 'file', accept: '.pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.ppt,.pptx', multiple: 'multiple', cls: 'fi' });
+    [el('div', { cls: 'evbn', txt: 'Você vai publicar em nome do Conselho de Classe. Fica registrado quem operou, mas o aviso aparece só com o nome do Conselho.' }),
+      el('label', { cls: 'hl-r' }, [ckPdf, el('span', { txt: 'Anexar o documento em PDF (' + x.num + ')' })]),
+      el('div', { cls: 'cc-lab', txt: 'Outros arquivos (ex.: ata assinada). Até 10 MB cada; no total, 3 anexos por card.' }), arq, pin, ok, mt].forEach(function (c) { w.appendChild(c); });
+    ok.onclick = function () {
+      var extra = Array.prototype.slice.call(arq.files || []), tot = extra.length + (ckPdf.checked ? 1 : 0);
+      if (tot > 3) { alerta(mt, 'Cada card aceita até 3 anexos. Você escolheu ' + tot + '.', arq); return; }
+      for (var k = 0; k < extra.length; k++) if (extra[k].size > 10 * 1024 * 1024) { alerta(mt, 'O arquivo ' + extra[k].name + ' passa de 10 MB.', arq); return; }
+      if (!pin.value) { alerta(mt, 'Digite a sua senha.', pin); return; }
+      ok.disabled = true; mt.className = 'msg'; mt.textContent = 'Publicando…';
+      api('conselhopublicar', { num: x.num, senha: pin.value }).then(function (r) {
+        if (!r.ok) { ok.disabled = false; alerta(mt, r.msg); return; }
+        var fila = []; extra.forEach(function (f) { fila.push(function () { return murLerB64(f).then(function (b) { return { nome: f.name, b64: b }; }); }); });
+        var pdfP = ckPdf.checked ? new Promise(function (res) { ccPdf(x, function (bl, nome) { if (!bl) { res(null); return; } murLerB64(bl).then(function (b) { res({ nome: nome, b64: b }); }); }); }) : Promise.resolve(null);
+        return pdfP.then(function (pdf) {
+          var lista = []; if (pdf) lista.push(function () { return Promise.resolve(pdf); }); lista = lista.concat(fila); var falhas = 0;
+          return lista.reduce(function (p, g, k) { return p.then(function () { mt.textContent = 'Enviando anexo ' + (k + 1) + ' de ' + lista.length + '…'; return g().then(function (a) { if (!a) { falhas++; return; } return api('muralanexo', { id: r.id, nome: a.nome, dados: a.b64 }).then(function (z) { if (!z.ok) falhas++; }); }); }); }, Promise.resolve()).then(function () {
+            voltaCamada(); toast(falhas ? 'Publicado, mas ' + falhas + ' anexo(s) não subiram. Anexe de novo pelo Mural.' : 'Publicado no Mural'); ir();
+          });
+        });
+      }).catch(function (e) { ok.disabled = false; alerta(mt, erroTxt(e)); });
+    };
   }
   function ccConferirBox(cx, pre) {
     var inp = el('input', { cls: 'fi', placeholder: 'Código do documento (ex.: CC-001-2026-7F3A)', value: pre || '' }), b = el('button', { cls: 'sec', txt: 'Conferir' }), out = el('div', { cls: 'msg' });
@@ -2083,7 +2109,7 @@
         d.docs.forEach(function (x) {
           var ch = el('div', { cls: 'chips' }, [ccChip('DOC ' + x.num, 'a'), ccChip({ APROVADA: 'Aprovada', PUBLICADA: 'Publicada no Mural', REVOGADA: 'Revogada pela ' + x.revogadaPor }[x.st] || x.st, x.st === 'REVOGADA' ? 'e' : 'ok'), ccChip(x.nat === 'ALUNO' ? 'Aluno · sigilo' : 'Gestão', 't')]), bx = el('div', { cls: 'cc-box' }, [el('b', { txt: x.titulo }), ch, el('div', { txt: x.del }), el('div', { cls: 'muted', txt: 'Código ' + x.cod })]), ro = el('div', { cls: 'au-scan-b' }), bp = el('button', { cls: 'sec', txt: '⬇ PDF' });
           bp.onclick = function () { ccPdf(x); }; ro.appendChild(bp);
-          if (d.eu.tit && x.st === 'APROVADA' && x.pub) { var bm = el('button', { cls: 'prim', txt: 'Publicar no Mural como Conselho' }); bm.onclick = function () { ccPedeSenha('Publicar como Conselho', 'Você vai publicar em nome do Conselho de Classe. Fica registrado quem operou, mas o aviso aparece só com o nome do Conselho. Digite a sua senha.', function (pin, fim) { api('conselhopublicar', { num: x.num, senha: pin }).then(function (r) { if (!r.ok) fim(r.msg); else { fim(''); toast('Publicado no Mural'); ir(); } }).catch(function (e) { fim(erroTxt(e)); }); }); }; ro.appendChild(bm); }
+          if (d.eu.tit && x.st === 'APROVADA' && x.pub) { var bm = el('button', { cls: 'prim', txt: 'Publicar no Mural como Conselho' }); bm.onclick = function () { ccPublicar(x, ir); }; ro.appendChild(bm); }
           bx.appendChild(ro); cx.appendChild(bx);
         });
       }).catch(erro);
@@ -2367,7 +2393,7 @@
     var b = el('button', { cls: 'mur-arq' }, [el('span', { cls: 'ext', txt: String(a.ext || 'arq').toUpperCase().slice(0, 4) }), el('span', { cls: 'nm', txt: a.nome }), el('small', { txt: murTam(a.tam) })]);
     b.onclick = function (ev) { ev.stopPropagation(); murAbreAnexo(cardId, a, msg); }; return b;
   }
-  var murEstado = { filtro: 'todos', dia: '' };
+  var murEstado = { filtro: 'todos', dia: '', pasta: '' };
   function telaMural() {
     limpaTimers(); $app.textContent = '';
     $app.appendChild(topo('Mural escolar'));
@@ -2393,15 +2419,25 @@
         })(i);
       }
       sem.appendChild(dias); sem.appendChild(el('div', { cls: 'leg', txt: 'Semana de ' + seg.getDate() + ' a ' + fim.getDate() + ' de ' + MUR_MESES[fim.getMonth()] + (murEstado.dia ? ' · filtrando ' + murDataBR(murEstado.dia) + ' (toque de novo para limpar)' : '') })); box.appendChild(sem);
+      // pastas: mural da escola e mural da turma, ja visiveis com contador e previa
+      if (!murEstado.pasta) { var ne0 = 0, nt0 = 0; D.itens.forEach(function (x) { if (!x.lido && !x.agendado) { if (x.grupo === 'TURMA') nt0++; else ne0++; } }); murEstado.pasta = (!ne0 && nt0) ? 'turma' : 'escola'; }
+      var pastas = el('div', { cls: 'mur-pastas' });
+      [['escola', '🏫', 'Da escola', 'ESCOLA'], ['turma', '👥', D.turmaNome ? 'Minha turma · ' + D.turmaNome : 'Das turmas', 'TURMA']].forEach(function (p) {
+        var its = D.itens.filter(function (x) { return x.grupo === p[3] && !x.agendado; }), nn = its.filter(function (x) { return !x.lido; }).length, ult = its.filter(function (x) { return !x.lido; })[0] || its[0];
+        var b = el('button', { cls: 'pasta' + (murEstado.pasta === p[0] ? ' on' : '') }, [el('span', { cls: 'pi', txt: p[1] }), el('span', { cls: 'pt' }, [el('b', { txt: p[2] }), el('small', { txt: ult ? ult.titulo : 'Nada por aqui' })])]);
+        if (nn) b.appendChild(el('span', { cls: 'pn', txt: String(nn) }));
+        b.onclick = function () { murEstado.pasta = p[0]; murEstado.dia = ''; monta(); }; pastas.appendChild(b);
+      });
+      box.appendChild(pastas);
       // filtros
-      var nArq = 0; D.itens.forEach(function (x) { nArq += x.anexos.length; });
+      var nArq = 0; D.itens.forEach(function (x) { if (x.grupo === (murEstado.pasta === 'turma' ? 'TURMA' : 'ESCOLA')) nArq += x.anexos.length; });
       var fs = [['todos', 'Todos'], ['naolidos', 'Não lidos' + (D.naoLidos ? ' (' + D.naoLidos + ')' : '')], ['fixados', 'Fixados'], ['arquivos', 'Bolsa de arquivos' + (nArq ? ' (' + nArq + ')' : '')]]; if (D.pode || D.ehGestao) fs.push(['historico', 'Arquivo']);
       var fb = el('div', { cls: 'mur-fil' }); fs.forEach(function (f) { var b = el('button', { cls: 'ch' + (murEstado.filtro === f[0] ? ' on' : ''), txt: f[1] }); b.onclick = function () { var antes = murEstado.filtro; murEstado.filtro = f[0]; if (antes === 'historico' || f[0] === 'historico') carrega(); else monta(); }; fb.appendChild(b); }); box.appendChild(fb);
       if (D.pode && murEstado.filtro !== 'historico') { var nv = el('button', { cls: 'mur-novo', txt: '+ Novo card no mural' }); nv.onclick = function () { murEditor(D, null, carrega); }; box.appendChild(nv); }
       var msg = el('div', { cls: 'msg' }); box.appendChild(msg);
-      var itens = D.itens.filter(function (x) { if (murEstado.dia && x.dataRef !== murEstado.dia) return false; if (murEstado.filtro === 'naolidos') return !x.lido && !x.agendado; if (murEstado.filtro === 'fixados') return x.fixado; return true; });
+      var itens = D.itens.filter(function (x) { if (x.grupo !== (murEstado.pasta === 'turma' ? 'TURMA' : 'ESCOLA')) return false; if (murEstado.dia && x.dataRef !== murEstado.dia) return false; if (murEstado.filtro === 'naolidos') return !x.lido && !x.agendado; if (murEstado.filtro === 'fixados') return x.fixado; return true; });
       if (murEstado.filtro === 'arquivos') { murBolsa(box, itens, msg); return; }
-      if (!itens.length) box.appendChild(el('div', { cls: 'card muted', txt: murEstado.filtro === 'historico' ? 'Nada no arquivo ainda.' : murEstado.dia ? 'Nenhum card para este dia.' : murEstado.filtro === 'naolidos' ? '✔ Você leu tudo.' : 'O mural está vazio por enquanto.' }));
+      if (!itens.length) box.appendChild(el('div', { cls: 'card muted', txt: murEstado.filtro === 'historico' ? 'Nada no arquivo ainda.' : murEstado.dia ? 'Nenhum card para este dia.' : murEstado.filtro === 'todos' ? (murEstado.pasta === 'turma' ? 'Nenhum card da turma por enquanto.' : 'Nenhum card da escola por enquanto.') : murEstado.filtro === 'naolidos' ? '✔ Você leu tudo.' : 'O mural está vazio por enquanto.' }));
       itens.forEach(function (x) { box.appendChild(murCard(x, D, msg, monta, carrega)); });
     }
     carrega();
@@ -2834,7 +2870,9 @@
       selo('av', nA); selo('tr', dev);
       function chip(t, c, fn) { var b = el('button', { cls: 'hj-c ' + c, txt: t }); b.onclick = fn; l.appendChild(b); }
       if (dev) chip(dev + (dev === 1 ? ' trabalho devolvido para refazer' : ' trabalhos devolvidos para refazer'), 'rec', telaTrabAluno);
-      if (rs[2].naoLidos) chip(rs[2].naoLidos + (rs[2].naoLidos === 1 ? ' card novo no mural' : ' cards novos no mural'), 'a', function () { subDe(telaMural, telaDiarioAluno); });
+      var mE = rs[2].naoLidosEscola || 0, mT = rs[2].naoLidosTurma || 0;
+      if (mE) chip(mE + (mE === 1 ? ' card novo no mural da escola' : ' cards novos no mural da escola'), 'a', function () { murEstado.pasta = 'escola'; subDe(telaMural, telaDiarioAluno); });
+      if (mT) chip(mT + (mT === 1 ? ' card novo no mural da sua turma' : ' cards novos no mural da sua turma'), 'a', function () { murEstado.pasta = 'turma'; subDe(telaMural, telaDiarioAluno); });
       if (nA) chip(nA + (nA === 1 ? ' aviso novo' : ' avisos novos'), 'a', function () { subDe(telaAvisos, telaDiarioAluno); });
       if (ag) chip(ag + (ag === 1 ? ' trabalho aguardando o professor' : ' trabalhos aguardando o professor'), 'b', telaTrabAluno);
       if (!l.children.length) l.appendChild(el('span', { cls: 'hj-ok', txt: '✔ Tudo em dia. Bom estudo!' }));
