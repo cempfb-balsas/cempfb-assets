@@ -628,3 +628,18 @@ button.prz-mais{margin:6px 0 0;width:100%;background:none;border:0;color:var(--n
 .prz-up{font-size:11.5px;color:var(--gry);margin-top:6px}
 .prz-fil{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}button.prz-f{width:auto;flex:none;margin:0;padding:7px 12px;border-radius:999px;background:#E4E9F7;color:var(--navy);border:0;font-size:13px;font-weight:700}button.prz-f.on{background:var(--navy);color:#fff}
 .prz-g{background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px 14px;margin-bottom:10px}.prz-gt{font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:8px 0 2px}
+
+/* v31 rev: Meus prazos com mais peso (relogio, titulo forte, contorno em L) */
+.prz-card{border-top:3px solid var(--navy);border-left:3px solid var(--navy);border-radius:16px}
+.prz-h b{font-size:17px;font-weight:900;letter-spacing:.01em}
+
+/* v31 etapa 2: Infraestrutura e Conservacao */
+.ch-c{background:#fff;border:1px solid var(--line);border-left:5px solid #B45309;border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.ch-h{display:flex;align-items:center;justify-content:space-between;gap:8px}.ch-h b{color:var(--navy);font-size:15px}
+.ch-st{font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;background:#E4E9F7;color:var(--navy)}.ch-st.ok{background:#DDF3E4;color:#1B6B3A}.ch-st.am{background:#FFF1CC;color:#7A5200}.ch-st.ver{background:#FDE8E8;color:#9B1C1C}
+.ch-t{font-weight:800;color:var(--navy);margin-top:6px;font-size:14px}.ch-m{font-size:12px;color:var(--gry);margin-top:2px}.ch-d{margin-top:6px;font-size:14px}.ch-o{margin-top:6px;font-size:13px;color:#1B6B3A;font-weight:700}
+.ch-img{max-width:100%;border-radius:12px;margin-top:8px}button.ch-f{width:auto;margin:8px 0 0;padding:8px 14px}
+.ch-ck{margin-top:10px}button.ch-et{display:flex;align-items:center;gap:10px;width:100%;margin:0;padding:9px 6px;background:none;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left;color:var(--navy);font-weight:700}
+.ch-bx{width:24px;height:24px;border-radius:7px;border:2px solid var(--navy);display:flex;align-items:center;justify-content:center;font-size:15px;flex:none;color:#fff}button.ch-et.on .ch-bx{background:#1B8A4B;border-color:#1B8A4B}button.ch-et.on .ch-en{color:#1B6B3A}
+.ch-dtl{display:flex;align-items:center;gap:8px;padding:4px 6px 8px 40px}.ch-dt{width:auto;margin:0;padding:6px}
+.ch-form{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}.ch-form textarea{width:100%}
