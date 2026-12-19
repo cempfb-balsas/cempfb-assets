@@ -135,6 +135,12 @@
 
   // ---------- icones de linha (SVG, estilo moderno) ----------
   var ICO = {
+    prz_flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
+    prz_prova: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 14l2 2 4-4"/>',
+    prz_trab: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M16 5a3.5 3.5 0 0 1 0 7M18 14c2 .6 3.5 2.5 3.5 6"/>',
+    prz_pag: '<circle cx="12" cy="12" r="9"/><path d="M14.5 9c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.6 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6v1.5M12 16.5V18"/>',
+    prz_ev: '<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 6v12" stroke-dasharray="2 2"/>',
+    prz_rel: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     boletim: '<path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H19"/><path d="M9 14v-3M12.5 14V8M16 14v-2"/>',
     aviso: '<path d="M3 11v2a1 1 0 0 0 1 1h3l8 5V5L7 10H4a1 1 0 0 0-1 1z"/><path d="M18.5 8.5a5 5 0 0 1 0 7"/>',
     pesquisa: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
@@ -2859,6 +2865,58 @@
     $app.appendChild(fer);
     $app.appendChild(el('div', { cls: 'lema', txt: 'O que construímos hoje definirá nosso amanhã!' }));
   }
+
+  // ---------- v31: Meus prazos (home do aluno) ----------
+  var PRZ_K = { prova: ['prz_prova', '#C62828', 'Provas'], trab: ['prz_trab', '#7C3AED', 'Trabalhos'], pag: ['prz_pag', '#B7791F', 'Pagamentos'], evento: ['prz_ev', '#0F766E', 'Eventos'] };
+  function przQuando(x) {
+    if (x.dias === null || x.dias === undefined || !x.data) return { t: 'sem data', c: '' };
+    if (x.dias < 0) return { t: 'há ' + (-x.dias) + (x.dias === -1 ? ' dia' : ' dias'), c: 'u' };
+    if (x.dias === 0) return { t: 'HOJE', c: 'u' };
+    if (x.dias === 1) return { t: 'AMANHÃ', c: 'u' };
+    var p = x.data.split('-'); return { t: p[2] + '/' + p[1], c: x.dias <= 2 ? 'u' : '' };
+  }
+  function przLinha(x, fecha) {
+    var k = PRZ_K[x.k] || PRZ_K.evento, q = przQuando(x), ic = el('span', { cls: 'prz-i', style: 'background:' + k[1] }); ic.appendChild(icone(k[0], 18));
+    var b = el('button', { cls: 'prz-it' }, [ic, el('span', { cls: 'prz-x' }, [el('b', { txt: x.titulo }), el('small', { txt: x.sub })]), el('span', { cls: 'prz-q ' + q.c, txt: q.t })]);
+    b.onclick = function () {
+      var ir = x.origem === 'material' ? telaMaterial : (x.origem === 'evento' ? function () { subDe(telaEventos, telaDiarioAluno); } : telaCalAluno);
+      if (fecha) { fecha(); setTimeout(ir, 60); } else ir();
+    };
+    return b;
+  }
+  function prazosCard() {
+    var cx = el('div', { cls: 'prz-card' }), cab = el('div', { cls: 'prz-h' }, [el('span', { cls: 'prz-hi' }), el('b', { txt: 'Meus prazos' })]);
+    cab.firstChild.appendChild(icone('prz_flag', 18)); cx.appendChild(cab); cx.style.display = 'none';
+    api('prazos').then(function (d) {
+      if (!d || !d.ok || !d.itens.length) { cx.style.display = ''; cx.appendChild(el('div', { cls: 'hj-ok', txt: '✔ Nenhum prazo por enquanto.' })); return; }
+      var urg = d.itens.filter(function (x) { return x.dias !== null && x.dias <= 2; }).length;
+      if (urg) cab.appendChild(el('span', { cls: 'prz-urg', txt: urg + (urg === 1 ? ' urgente' : ' urgentes') }));
+      d.itens.slice(0, 4).forEach(function (x) { cx.appendChild(przLinha(x)); });
+      var mais = el('button', { cls: 'prz-mais', txt: d.itens.length > 4 ? 'Ver todos os prazos (' + d.itens.length + ') ›' : 'Abrir meus prazos ›' }); mais.onclick = function () { telaPrazos(d); }; cx.appendChild(mais);
+      cx.appendChild(el('div', { cls: 'prz-up', txt: 'Atualizado em ' + String(d.atualizado || '').slice(-5) }));
+      cx.style.display = '';
+    }).catch(function () { });
+    return cx;
+  }
+  function telaPrazos(d0) {
+    var sh = janelaCheia('Meus prazos'), cx = el('div'); sh.appendChild(cx);
+    var filtro = 'todos', fil = el('div', { cls: 'prz-fil' }), lis = el('div');
+    var FIL = [['todos', 'Todos'], ['prova', 'Provas'], ['trab', 'Trabalhos'], ['pag', 'Pagamentos'], ['evento', 'Eventos']];
+    FIL.forEach(function (f) { var b = el('button', { cls: 'prz-f' + (f[0] === 'todos' ? ' on' : ''), txt: f[1] }); b.onclick = function () { filtro = f[0]; Array.prototype.forEach.call(fil.children, function (c) { c.classList.remove('on'); }); b.classList.add('on'); desenha(); }; fil.appendChild(b); });
+    cx.appendChild(fil); cx.appendChild(lis);
+    function grupo(tit, cor, arr) { if (!arr.length) return; var g = el('div', { cls: 'prz-g' }, [el('div', { cls: 'prz-gt', style: 'color:' + cor, txt: tit })]); arr.forEach(function (x) { g.appendChild(przLinha(x, voltaCamada)); }); lis.appendChild(g); }
+    var D = d0;
+    function desenha() {
+      lis.textContent = ''; var L = D.itens.filter(function (x) { return filtro === 'todos' || x.k === filtro; });
+      if (!L.length) { lis.appendChild(el('div', { cls: 'muted', txt: 'Nada por aqui.' })); return; }
+      grupo('Atrasado', '#C62828', L.filter(function (x) { return x.dias !== null && x.dias < 0; }));
+      grupo('Hoje e esta semana', '#0B1F4B', L.filter(function (x) { return x.dias !== null && x.dias >= 0 && x.dias <= 7; }));
+      grupo('Depois', '#475569', L.filter(function (x) { return x.dias !== null && x.dias > 7; }));
+      grupo('Sem data', '#475569', L.filter(function (x) { return x.dias === null; }));
+    }
+    desenha();
+    cx.appendChild(el('div', { cls: 'prz-up', txt: 'Atualizado em ' + String(D.atualizado || '').slice(-5) + '. Os prazos vêm do calendário da turma, dos eventos e do material do trabalho.' }));
+  }
   var FRASES_ALUNO = ['Cada tarefa entregue hoje é um passo para o seu amanhã.', 'Quem constrói um pouco todo dia chega longe.', 'Pergunte, tente, erre, aprenda: é assim que se cresce.', 'Você é protagonista da sua história. Escreva um bom capítulo hoje.', 'Pequenas vitórias fazem grandes formaturas.', 'Constância vence talento quando o talento não se esforça.', 'Hoje é um ótimo dia para entregar o seu melhor.', 'Quem ajuda a turma, cresce junto com ela.', 'Organização é o primeiro passo da conquista.', 'O que construímos hoje definirá nosso amanhã.'];
   function primeiroNome(n) { var p = String(n || '').trim().split(/\s+/)[0] || ''; return p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : ''; }
   function telaDiarioAluno() {
@@ -2867,6 +2925,7 @@
     var p = el('div', { cls: 'pane ad' });
     p.appendChild(el('div', { cls: 'hero-a' }, [el('span', { cls: 'hav', txt: iniciais(S.nome).toUpperCase() }), el('div', { cls: 'htx' }, [el('small', { txt: sd + ',' }), el('b', { txt: primeiroNome(S.nome) || 'estudante' }), el('em', { txt: FRASES_ALUNO[dia % FRASES_ALUNO.length] })])]));
     var hoje = el('div', { cls: 'hoje' }, [el('div', { cls: 'hj-t', txt: 'Para você hoje' }), el('div', { cls: 'hj-l' }, [el('span', { cls: 'muted', txt: 'Verificando…' })])]); p.appendChild(hoje);
+    p.appendChild(prazosCard());
     var badges = {};
     function tile(ico, cor, tit, desc, fn, chave, largo) {
       var ic = el('span', { cls: 'tl-i', style: 'background:' + cor + '22;color:' + cor }); if (ICO[ico]) ic.appendChild(icone(ico, 26)); else ic.textContent = ico;

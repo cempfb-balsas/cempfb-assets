@@ -614,3 +614,17 @@ body.omr-lendo .cq-vw{aspect-ratio:3/4;max-height:72vh;min-height:0;margin:0 aut
 body.omr-lendo .cq-vw video{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}
 .cq-pts{position:absolute;inset:0;pointer-events:none;z-index:2}.cq-pts i{display:none;position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid #FFD41F;background:rgba(255,212,31,.25);box-sizing:border-box}.cq-pts i.ok{border-color:#22c55e;background:rgba(34,197,94,.3)}
 .cq-zm{width:auto!important;flex:none;padding:10px 14px}
+
+/* v31: Meus prazos */
+.prz-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:12px}
+.prz-h{display:flex;align-items:center;gap:8px;color:var(--navy);margin-bottom:6px}.prz-h b{font-size:15px}.prz-hi{display:flex;color:var(--navy)}
+.prz-urg{margin-left:auto;background:#FDE8E8;color:#9B1C1C;font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px}
+button.prz-it{display:flex;align-items:center;gap:10px;width:100%;margin:0;padding:9px 0;background:none;border:0;border-top:1px solid var(--line);border-radius:0;text-align:left;color:var(--navy)}
+.prz-card button.prz-it:first-of-type{border-top:0}
+.prz-i{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}
+.prz-x{flex:1;min-width:0}.prz-x b{display:block;font-size:14px;color:var(--navy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prz-x small{display:block;font-size:12px;color:var(--gry);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prz-q{font-size:12px;font-weight:800;color:var(--gry);white-space:nowrap}.prz-q.u{color:#C62828}
+button.prz-mais{margin:6px 0 0;width:100%;background:none;border:0;color:var(--navy);font-weight:800;font-size:14px;padding:8px 0}
+.prz-up{font-size:11.5px;color:var(--gry);margin-top:6px}
+.prz-fil{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}button.prz-f{width:auto;flex:none;margin:0;padding:7px 12px;border-radius:999px;background:#E4E9F7;color:var(--navy);border:0;font-size:13px;font-weight:700}button.prz-f.on{background:var(--navy);color:#fff}
+.prz-g{background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px 14px;margin-bottom:10px}.prz-gt{font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:8px 0 2px}
