@@ -643,3 +643,14 @@ button.prz-mais{margin:6px 0 0;width:100%;background:none;border:0;color:var(--n
 .ch-bx{width:24px;height:24px;border-radius:7px;border:2px solid var(--navy);display:flex;align-items:center;justify-content:center;font-size:15px;flex:none;color:#fff}button.ch-et.on .ch-bx{background:#1B8A4B;border-color:#1B8A4B}button.ch-et.on .ch-en{color:#1B6B3A}
 .ch-dtl{display:flex;align-items:center;gap:8px;padding:4px 6px 8px 40px}.ch-dt{width:auto;margin:0;padding:6px}
 .ch-form{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}.ch-form textarea{width:100%}
+
+/* v32: Tertulia e ENEM */
+button.te-c{display:block;width:100%;text-align:left;margin:0 0 10px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-left:5px solid #7C3AED;border-radius:14px;color:var(--navy)}
+.te-h{display:flex;align-items:center;justify-content:space-between;gap:8px}.te-h b{font-size:15px;color:var(--navy)}
+.te-bar{height:7px;background:#E4E9F7;border-radius:999px;margin-top:8px;overflow:hidden}.te-bar i{display:block;height:100%;background:#1B8A4B}
+.te-a{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.enm-card{border-top:3px solid var(--navy);border-left:3px solid var(--navy)}
+a.enm-go{display:block;margin:10px 0 6px;padding:13px;border-radius:12px;background:var(--navy);color:#fff;text-align:center;font-weight:800;text-decoration:none}
+.enm-bars{display:flex;gap:10px;align-items:flex-end;justify-content:space-around;padding:10px 0 2px}.enm-col{display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;min-width:0}
+.enm-col b{font-size:12px;color:var(--navy)}.enm-col small{font-size:11px;color:var(--gry);text-align:center}.enm-t{width:100%;max-width:46px;background:#E4E9F7;border-radius:10px;display:flex;align-items:flex-end;overflow:hidden}.enm-t i{display:block;width:100%;transition:height .4s}
+.enm-ck{display:flex;align-items:center;gap:6px}.enm-ck input{width:auto;margin:0}
