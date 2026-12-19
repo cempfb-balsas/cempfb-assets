@@ -707,3 +707,50 @@ a.enm-go{display:block;margin:10px 0 6px;padding:13px;border-radius:12px;backgro
 .cal-badge{display:block;margin:3px auto 0;font-size:10px;font-weight:700;color:#fff;padding:1px 6px;border-radius:5px;width:fit-content;max-width:100%;line-height:1.3}
 .cal-dica{text-align:center;color:#6c6c70;font-size:11.5px;margin:10px 4px 2px}
 .enem-wrap .btn-primary{font-size:14px;padding:13px}
+
+/* v35: Tertulia no padrao iOS (guia tecnico), CSS do guia escopado */
+.sheet.ter-sheet{background:#f2f2f7;padding-top:6px}.sheet.ter-sheet .sh-top{display:none}
+.ter-wrap{--bg:#f2f2f7;--card:#ffffff;--line:#e5e5ea;--navy:#0b2545;--blue:#0066b3;--text:#1c1c1e;--muted:#6c6c70;font-family:-apple-system,BlinkMacSystemFont,'Roboto',sans-serif;color:var(--text);max-width:480px;margin:0 auto;padding:4px 2px 24px}
+.ter-wrap .topbar{display:flex;justify-content:space-between;align-items:center;padding:8px 4px 12px}.ter-wrap .topbar strong{font-size:16px}
+.ter-wrap .btn-back{border:0;background:none;color:var(--blue);font-size:16px;font-weight:500;cursor:pointer;width:auto;margin:0;padding:6px 4px;min-height:36px}
+.ter-wrap .btn-x{width:28px;height:28px;border-radius:50%;border:0;background:#e3e3e8;color:#6c6c70;font-size:14px;margin:0;padding:0;cursor:pointer}
+.ter-wrap .badge-prof{background:var(--navy);color:#fff;font-size:12px;font-weight:600;padding:4px 10px;border-radius:14px}
+.ter-wrap .section-label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;margin:14px 0 6px 8px}
+.ter-wrap .group{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ter-wrap .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);min-height:44px;font-size:15px}
+.ter-wrap .row:last-child{border-bottom:none}
+.ter-wrap button.row{width:100%;background:none;border-radius:0;border-left:0;border-right:0;border-top:0;margin:0;text-align:left;color:var(--text)}
+.ter-wrap .group>.un:last-child>.row,.ter-wrap .group>.un:last-child .un-det{border-bottom:none}
+.ter-wrap .field-full{width:100%;border:0;outline:none;font-size:15px;font-family:inherit;background:transparent;margin:0;padding:0;color:var(--text)}
+.ter-wrap .pill{background:#e9e9eb;border:0;border-radius:8px;padding:6px 10px;font-size:14px;font-weight:600;color:var(--text);width:auto;margin:0}
+.ter-wrap .pill-date{background:#eaf4ff;color:var(--blue)}
+.ter-wrap .segmented{display:flex;background:#e3e3e8;border-radius:9px;padding:2px;width:100%}
+.ter-wrap .segmented button{flex:1;border:0;background:transparent;padding:7px 6px;border-radius:7px;font-size:13px;font-weight:500;color:#3a3a3c;cursor:pointer;width:auto;margin:0;min-height:34px}
+.ter-wrap .segmented button.active{background:#fff;color:var(--navy);font-weight:700}
+.ter-wrap .dropzone{display:block;border:2px dashed #cbd5e1;border-radius:12px;padding:18px 12px;text-align:center;cursor:pointer;background:#fafafc;margin:10px;color:var(--text);width:auto}
+.ter-wrap .pdf-ico{display:inline-block;background:#dc2626;color:#fff;font-size:9px;font-weight:800;border-radius:4px;padding:3px 4px;margin-bottom:6px}
+.ter-wrap .btn-submit{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:var(--navy);color:#fff;font-size:15px;font-weight:700;cursor:pointer}
+.ter-wrap .btn-submit.sec{background:#e3e3e8;color:var(--navy)}
+.ter-wrap .btn-submit:disabled{opacity:.45;cursor:not-allowed}
+.ter-wrap .filters{display:flex;gap:6px;overflow-x:auto;padding:12px 0 6px}
+.ter-wrap .filter-pill{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:#fff;border-radius:16px;padding:5px 10px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;width:auto;margin:0;color:var(--text);min-height:30px}
+.ter-wrap .filter-pill.on{border-color:var(--blue);background:#eaf5fc}.ter-wrap .filter-pill .dt{width:7px;height:7px;border-radius:50%;display:inline-block}
+.ter-wrap .status-chip{font-size:12px;font-weight:700;padding:4px 10px;border-radius:12px;white-space:nowrap}
+.ter-wrap .st-devolveu{background:#dcfce7;color:#166534}.ter-wrap .st-leu{background:#fef3c7;color:#92400e}.ter-wrap .st-enviado{background:#dbeafe;color:#1e40af}.ter-wrap .st-pendente{background:#fee2e2;color:#991b1b}
+.ter-wrap .tx{display:flex;flex-direction:column;min-width:0}.ter-wrap .tx b{font-size:15px;font-weight:600}.ter-wrap .tx small{color:var(--muted);font-size:13px;margin-top:2px}
+.ter-wrap .esq{display:flex;align-items:center;gap:12px;min-width:0}.ter-wrap .dir{display:flex;align-items:center;gap:8px;flex:none}.ter-wrap .chev{color:#c7c7cc;font-style:normal;font-size:20px}
+.ter-wrap .st-ic{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800;font-style:normal;flex:none}
+.ter-wrap .un-det{background:#fafafc;padding:8px 14px 10px 46px;border-bottom:1px solid var(--line)}
+.ter-wrap .un-m{display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:13px}.ter-wrap .un-t{font-size:13px;color:#3a3a3c;margin-top:6px}
+.ter-wrap .ter-nota{text-align:center;color:var(--muted);font-size:12px;margin:10px 4px}
+.ter-wrap .muted{color:var(--muted)}
+
+/* v35: blindagem de interface (guia tecnico) */
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;touch-action:manipulation}
+input,textarea,select,[contenteditable="true"],.permitir-copia{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+/* Botao Casinha (Inicio): esquerda embaixo; acima das janelas (z 50) e abaixo dos avisos (z 80) */
+#btnHomeFlutuante{position:fixed;left:14px;bottom:calc(18px + env(safe-area-inset-bottom));width:44px;height:44px;padding:0;margin:0;border-radius:50%;border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#0F2942;box-shadow:0 6px 20px rgba(15,41,66,.18);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:60;transition:opacity .2s ease,transform .2s ease}
+#btnHomeFlutuante:active{transform:scale(.92)}
+#btnHomeFlutuante.oculto{opacity:0;pointer-events:none;transform:scale(.85)}
+/* folga no fim das telas para a Casinha nunca cobrir botoes ou textos */
+.sheet{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
