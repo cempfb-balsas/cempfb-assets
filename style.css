@@ -777,3 +777,7 @@ button.card-enem-btn{width:100%;text-align:left;margin:8px 0 0;font:inherit}
 .turmas-lista.recolhida{display:none}
 .term-gestao{margin-top:14px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc}
 .term-res{display:flex;gap:8px;margin:10px 0}.term-res span{flex:1;background:#fff;border:1px solid #e5e5ea;border-radius:10px;padding:8px 4px;text-align:center}.term-res b{display:block;font-size:20px;color:#0f2942}.term-res small{font-size:11px;color:#6c6c70}
+/* v39: 4 abas no ENEM e Prancheta */
+.enem-wrap .segmented button{font-size:12px;padding:7px 3px;white-space:nowrap;flex:1 1 auto}
+.enem-wrap .ch-form input[type=text],.enem-wrap .ch-form textarea,.enem-wrap .ch-form select{width:100%}
+.enem-wrap .enm-pin{margin-top:10px}
