@@ -756,3 +756,24 @@ input,textarea,select,[contenteditable="true"],.permitir-copia{-webkit-user-sele
 /* folga no fim das telas para a Casinha nunca cobrir botoes ou textos */
 .sheet{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 #app{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
+
+/* v38: ENEM (especificacao tecnica): card azul-marinho animado, faixa fixa, termometro, calendario cheio */
+.card-enem-destaque{display:flex;align-items:center;gap:12px;padding:14px;border-radius:16px;background:linear-gradient(135deg,#0f2942 0%,#0066b3 100%);color:#fff;border:1px solid rgba(255,255,255,.2);margin-top:12px;box-shadow:0 4px 14px rgba(15,41,66,.22)}
+button.card-enem-btn{width:100%;text-align:left;margin:8px 0 0;font:inherit}
+.card-enem-destaque .icone-enem{width:48px;height:48px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;animation:enemFlutuar 3s ease-in-out infinite;box-shadow:0 0 0 0 rgba(255,255,255,.5)}
+@keyframes enemFlutuar{0%,100%{transform:translateY(0);box-shadow:0 0 0 0 rgba(255,255,255,.35)}50%{transform:translateY(-3px);box-shadow:0 6px 14px 0 rgba(255,255,255,.28)}}
+@media (prefers-reduced-motion:reduce){.card-enem-destaque .icone-enem{animation:none}}
+.enem-corpo{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.enem-corpo b{font-size:16px;font-weight:900;color:#fff}.enem-corpo small{font-size:12px;color:#d6e8f7;line-height:1.35}
+.enem-links{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.card-enem-destaque a.enem-go,.card-enem-destaque button.enem-mais{margin:0;width:auto;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:800;text-decoration:none;text-align:center;min-height:36px;display:inline-flex;align-items:center}
+.card-enem-destaque a.enem-go{background:#fff;color:#0f2942}.card-enem-destaque button.enem-mais{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.45)}
+.enem-seta{font-size:22px;color:#fff;flex:none}
+.badge-status{font-size:12px;font-weight:700;padding:4px 10px;border-radius:12px;white-space:nowrap}.badge-aberto{background:#dcfce7;color:#166534}.badge-fechado{background:#e5e7eb;color:#4b5563}
+.cal-day.cheio{color:#fff;font-weight:800;border-color:rgba(255,255,255,.45)}.cal-day.cheio .dn{color:#fff;font-weight:800;font-size:13px}
+.cal-day.cheio .cal-sigla{display:block;font-size:10px;font-weight:800;color:#fff;line-height:1.2;margin-top:2px;word-break:break-word}
+.cal-day.cheio.escuro .dn,.cal-day.cheio.escuro .cal-sigla{color:#0f2942}.cal-day.cheio.misto .dn,.cal-day.cheio.misto .cal-sigla{text-shadow:0 0 3px rgba(0,0,0,.55)}
+.term-cab{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+.btn-recolher{width:auto;margin:0;padding:6px 12px;border-radius:10px;border:1px solid #b6dcf5;background:#eaf5fc;color:#004a82;font-size:13px;font-weight:700;min-height:34px}
+.turmas-lista.recolhida{display:none}
+.term-gestao{margin-top:14px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc}
+.term-res{display:flex;gap:8px;margin:10px 0}.term-res span{flex:1;background:#fff;border:1px solid #e5e5ea;border-radius:10px;padding:8px 4px;text-align:center}.term-res b{display:block;font-size:20px;color:#0f2942}.term-res small{font-size:11px;color:#6c6c70}
