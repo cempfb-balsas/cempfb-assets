@@ -847,3 +847,22 @@ button.q-excluir{display:block;width:auto;margin:2px auto 0;padding:4px 10px;bor
 .qz-md.m1{background:#F5B700;color:#0F2942}.qz-md.m2{background:#C0C7D1;color:#0F2942}.qz-md.m3{background:#CD7F32;color:#fff}
 body.proj #btnHomeFlutuante{display:none!important}
 .hero-a{position:relative}.hero-logo{position:absolute;top:10px;right:12px;height:18px;width:auto;opacity:.95;background:#fff;border-radius:6px;padding:3px 6px}
+
+/* v44: controle em 2 telas, segurar para excluir, botao com luz */
+.q-chip{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-x}
+.q-chip.hold::after{content:'';position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(220,38,38,.55);animation:qzh 1s linear forwards;pointer-events:none}
+@keyframes qzh{to{width:100%}}
+.qz-dica{text-align:center;font-size:11px;color:#8e8e93;margin-top:2px}
+.q-chip .q-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:6px;background:transparent;vertical-align:middle}
+.q-chip.e-live .q-dot{background:#F59E0B;animation:qzp 1s ease-in-out infinite}.q-chip.e-closed .q-dot{background:#F59E0B}.q-chip.e-rev .q-dot{background:#16a34a}
+button.qz-volta{display:block;width:auto;margin:0 0 6px 4px;padding:2px 4px;border:0;background:none;color:#0066b3;font-size:13px;font-weight:600;min-height:0}
+button.qz-btn{position:relative;overflow:hidden;width:100%;margin:12px 0 0;padding:15px;border:0;border-radius:12px;font-size:16px;font-weight:700;background:#0f2942;color:#fff;transition:background .25s ease,color .25s ease;min-height:50px}
+button.qz-btn.live{background:#16a34a}button.qz-btn.closed{background:#F5B700;color:#0f2942}button.qz-btn.rev{background:#0f2942}
+button.qz-btn.shine::after{content:'';position:absolute;top:0;bottom:0;width:45%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.65),transparent);animation:qzs .7s ease-out forwards}
+@keyframes qzs{to{left:120%}}
+.qz-passos{display:flex;justify-content:center;gap:14px;margin:8px 0 2px;font-size:11px;color:#a1a1a6}.qz-passos .on{color:#0f2942;font-weight:700}
+button.qz-link{display:block;width:auto;margin:4px auto 0;padding:4px 8px;border:0;background:none;color:#6c6c70;font-size:12px;min-height:0}
+.qz-acerto{text-align:center;font-size:13px;font-weight:700;color:#0f2942;margin-top:4px}
+.qz-undo{position:fixed;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:99998;background:#1c1c1e;color:#fff;border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font-size:14px}
+.qz-undo button{width:auto;margin:0;border:0;background:none;color:#FFD41F;font-weight:700;font-size:14px;min-height:0;padding:0 4px}
+.qz-rel.fim{font-size:34px;color:#cfe3f5}.qz-rel.acerto{color:#4ade80;font-size:44px}

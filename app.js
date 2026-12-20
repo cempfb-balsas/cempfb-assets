@@ -3336,7 +3336,6 @@
       }
       if (d.podePostar) { var nb = el('button', { txt: '+ Novo material' }); nb.onclick = function () { form(); }; box.appendChild(nb); }
       else if (sub) box.appendChild(el('div', { cls: 'ter-nota', style: 'margin:0 0 10px', txt: 'Você vê o material, mas não está marcado(a) em nenhuma área do ENEM. Para postar, peça ao Trio Gestor ou ao Pedagógico para liberar.' }));
-      if (d.gerencia) { var gb = el('button', { cls: 'sec', style: 'margin-top:8px', txt: 'Quem pode postar ›' }); gb.onclick = function () { aut(); }; box.appendChild(gb); }
       box.appendChild(chips); box.appendChild(lista); des();
       /** Trio e Pedagogico: liberar professores (sem amarracao com o horario) */
       function aut() {
@@ -3462,64 +3461,124 @@
       ok.onclick = function () { ok.disabled = true; api('quizcriar', { data: dt.value, area: ar.value, titulo: ti.value }).then(function (r) { if (!r.ok) { ok.disabled = false; msg.textContent = r.msg; return; } api('quizlista').then(function (d2) { var x = d2.itens.filter(function (i) { return i.id === r.id; })[0]; controle(x); }); }).catch(function () { ok.disabled = false; msg.textContent = 'Sem conexão.'; }); };
       wrap.appendChild(ok); wrap.appendChild(msg);
     }
-    function controle(x0) {
-      var id = x0.id, est = null, off = 0, pol = null, sel = x0.qAtiva || 1, seg = [60, 90, 120].indexOf(x0.seg) >= 0 ? x0.seg : 60, arr = null, aviso = '', caixa = el('div'), ALT = ['A', 'B', 'C', 'D', 'E'];
+    /** Controle do aulao em 2 telas: (1) Gabarito (cadastro, manual) e (2) Aulao (liberar -> projetar -> revelar -> proxima) */
+    function controle(x0, vista) {
+      var id = x0.id, est = null, off = 0, pol = null, tmr = null, sel = x0.qAtiva || 1, seg = [60, 90, 120].indexOf(x0.seg) >= 0 ? x0.seg : 60, arr = null, aviso = '', v = vista || null, brilho = false, kAnt = '', caixa = el('div'), ALT = ['A', 'B', 'C', 'D', 'E'];
       wrap.textContent = '';
       var eb = el('button', { cls: 'btn-encerrar-topo', txt: 'Encerrar' });
-      var tp = top('Controle ao vivo', function () { clearTimeout(pol); lista(); }); tp.replaceChild(eb, tp.lastChild); wrap.appendChild(tp); wrap.appendChild(caixa);
-      eb.onclick = function () { if (est && est.p.status === 'ENCERRADA') { toast('A sessão já está encerrada.'); return; } if (confirm('Encerrar a sessão? Os alunos passam a ver o resultado.')) acao('quizencerrar'); };
+      var tp = top('Controle ao vivo', function () { parar(); lista(); }); tp.replaceChild(eb, tp.lastChild); wrap.appendChild(tp); wrap.appendChild(caixa);
+      qzWake(function () { return document.body.contains(wrap); });
+      function parar() { clearTimeout(pol); clearInterval(tmr); }
+      eb.onclick = function () { if (est && est.p.status === 'ENCERRADA') { toast('A sessão já está encerrada.'); return; } qzSheet('Encerrar o aulão?', 'Os alunos passam a ver o resultado.', 'Encerrar aulão', function () { acao('quizencerrar'); }); };
       function acao(a, extra) { return api(a, Object.assign({ id: id }, extra || {})).then(function (r) { if (r && r.ok === false && r.msg) toast(r.msg); consulta(); return r; }); }
-      function consulta() { clearTimeout(pol); if (!document.body.contains(wrap)) return; api('quizcontrole', { id: id }).then(function (r) { if (r && r.ok) { est = r; off = r.agora - Date.now(); if (arr === null) { arr = String(r.gab || '').split('').filter(Boolean); if (sel > arr.length + 1) sel = arr.length + 1; } des(); } pol = setTimeout(consulta, 3000); }).catch(function () { pol = setTimeout(consulta, 5000); }); }
-      // gabarito rapido: um toque define a correta, salva sozinho e ja passa para a proxima questao
-      function define(letra) {
-        if (est.p.status === 'ENCERRADA') { toast('Sessão encerrada.'); return; }
-        if (est.p.qAtiva === sel && est.p.rev.indexOf(sel) >= 0) { toast('Gabarito já revelado aos alunos.'); return; }
-        arr[sel - 1] = letra; var antes = sel; aviso = 'Q' + antes + ' definida como ' + letra + ' · Próxima: Q' + Math.min(antes + 1, arr.length + 1);
-        if (antes <= arr.length) sel = Math.min(antes + 1, arr.length + 1);
-        des(); api('quizgab', { id: id, gab: arr.join('') }).then(function (r) { if (!r.ok) toast(r.msg || 'Não salvou o gabarito.'); }).catch(function () { toast('Sem conexão. Toque de novo para salvar.'); });
+      function salva() { return api('quizgab', { id: id, gab: arr.filter(Boolean).join('') }).then(function (r) { if (!r.ok) toast(r.msg || 'Não salvou o gabarito.'); return r; }).catch(function () { toast('Sem conexão. Toque de novo para salvar.'); }); }
+      function nq() { return arr.filter(Boolean).length; }
+      function consulta() {
+        clearTimeout(pol); if (!document.body.contains(wrap)) { parar(); return; }
+        api('quizcontrole', { id: id }).then(function (r) {
+          if (r && r.ok) {
+            est = r; off = r.agora - Date.now();
+            if (arr === null) { arr = String(r.gab || '').split('').filter(Boolean); if (!arr.length) arr = ['']; if (!v) v = arr.filter(Boolean).length ? 'palco' : 'cad'; if (v === 'palco' && !x0.qAtiva) sel = r.p.qAtiva || 1; }
+            des();
+          } pol = setTimeout(consulta, 3000);
+        }).catch(function () { pol = setTimeout(consulta, 5000); });
       }
-      // excluir questao (so as ainda nao liberadas); as seguintes sao renumeradas
-      function exclui(n) {
+      function des() { clearInterval(tmr); caixa.textContent = ''; if (v === 'cad') desCad(); else desPalco(); }
+      function cabeca() { var p = est.p; caixa.appendChild(el('div', { cls: 'section-label', txt: p.titulo + ' · ' + p.area })); }
+      /* ---------- tela 1: gabarito (manual, nada se move sozinho) ---------- */
+      function apaga(n) {
         var p = est.p; if (n <= p.qAtiva || p.rev.indexOf(n) >= 0) { toast('Questão já liberada aos alunos não pode ser excluída.'); return; }
-        qzSheet('Excluir Questão ' + n + '?', 'As demais serão renumeradas.', 'Excluir Questão ' + n, function () {
-          arr.splice(n - 1, 1); if (sel > arr.length + 1) sel = arr.length + 1; aviso = 'Questão ' + n + ' excluída';
-          des(); api('quizgab', { id: id, gab: arr.join('') }).then(function (r) { if (!r.ok) toast(r.msg || 'Não salvou.'); }).catch(function () { toast('Sem conexão.'); });
-        });
+        var snap = arr.slice(), sSnap = sel; arr.splice(n - 1, 1); if (!arr.length) arr = ['']; if (sel > arr.length) sel = arr.length; aviso = '';
+        des(); salva();
+        qzDesfazer('Questão ' + n + ' excluída', function () { arr = snap; sel = sSnap; des(); salva(); });
       }
-      function des() {
-        var p = est.p, enc = p.status === 'ENCERRADA'; caixa.textContent = '';
-        var tot = arr.length + 1;
+      function chipSegura(b, n) {
+        var t = null, fired = false, x0p = 0, y0p = 0;
+        function cancela() { clearTimeout(t); t = null; b.classList.remove('hold'); }
+        b.addEventListener('pointerdown', function (e) { if (!arr[n - 1]) return; fired = false; x0p = e.clientX; y0p = e.clientY; b.classList.add('hold'); t = setTimeout(function () { t = null; fired = true; b.classList.remove('hold'); try { if (navigator.vibrate) navigator.vibrate(25); } catch (x) { } apaga(n); }, 1000); });
+        b.addEventListener('pointermove', function (e) { if (t && (Math.abs(e.clientX - x0p) > 8 || Math.abs(e.clientY - y0p) > 8)) cancela(); });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (k) { b.addEventListener(k, cancela); });
+        b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        b.onclick = function () { if (fired) { fired = false; return; } sel = n; des(); };
+      }
+      function desCad() {
+        var p = est.p, enc = p.status === 'ENCERRADA'; cabeca();
         var ch = el('div', { cls: 'lista-questoes' });
-        for (var n = 1; n <= tot; n++) (function (n) { var b = el('button', { cls: 'q-chip' + (n === sel ? ' active' : ''), txt: 'Q' + n + (arr[n - 1] ? ' · ' + arr[n - 1] : '') }); if (n === sel && arr[n - 1] && !enc) { var xx = el('span', { cls: 'q-x', txt: '×' }); xx.onclick = function (e) { e.stopPropagation(); exclui(n); }; b.appendChild(xx); } b.onclick = function () { sel = n; des(); }; ch.appendChild(b); })(n);
-        var nv = el('button', { cls: 'q-chip nova', txt: '+ Nova' }); nv.onclick = function () { sel = arr.length + 1; des(); }; ch.appendChild(nv);
-        caixa.appendChild(el('div', { cls: 'section-label', txt: 'Sessão ativa · ' + p.area })); var gq = el('div', { cls: 'group', style: 'padding:10px 12px 8px' }, [ch]);
-        if (arr[sel - 1] && !enc) { var ex = el('button', { cls: 'q-excluir', txt: 'Excluir Q' + sel }); ex.onclick = function () { exclui(sel); }; gq.appendChild(ex); }
-        caixa.appendChild(gq);
+        arr.forEach(function (l, i) { var b = el('button', { cls: 'q-chip' + (i + 1 === sel ? ' active' : ''), txt: 'Q' + (i + 1) + (l ? ' · ' + l : '') }); if (!enc) chipSegura(b, i + 1); else b.onclick = function () { sel = i + 1; des(); }; ch.appendChild(b); });
+        if (!enc && arr[arr.length - 1]) { var nv = el('button', { cls: 'q-chip nova', txt: '+ Nova' }); nv.onclick = function () { arr.push(''); sel = arr.length; aviso = ''; des(); }; ch.appendChild(nv); }
+        caixa.appendChild(el('div', { cls: 'section-label', txt: 'Questões' })); caixa.appendChild(el('div', { cls: 'group', style: 'padding:10px 12px 8px' }, [ch, el('div', { cls: 'qz-dica', txt: 'Segure uma questão por 1 segundo para excluir' })]));
         caixa.appendChild(el('div', { cls: 'section-label', txt: 'Gabarito rápido (toque na correta)' }));
         var gr = el('div', { cls: 'gabarito-grid' }); ALT.forEach(function (a) { var b = el('button', { cls: 'btn-alt' + (arr[sel - 1] === a ? ' correta' : ''), txt: a }); b.onclick = function () { define(a); }; gr.appendChild(b); });
-        caixa.appendChild(el('div', { cls: 'group', style: 'padding:12px' }, [gr, el('div', { cls: 'gabarito-status', txt: aviso || 'Selecione a alternativa correta' })]));
-        caixa.appendChild(el('div', { cls: 'section-label', txt: 'Configuração da questão' }));
-        var sg = el('select', { cls: 'pill' }); [60, 90, 120].forEach(function (v) { sg.appendChild(el('option', { value: String(v), txt: v + ' s' })); }); sg.value = String(seg); sg.onchange = function () { seg = Number(sg.value); };
-        var nvz = est.n || 0, rest = p.fim - (Date.now() + off), aberta = p.qAtiva === sel && rest > 0;
-        var linhas = [teRow('Cronômetro', sg), teRow('Gabarito', el('small', { style: 'color:#6c6c70', txt: 'Visível só para você' }))];
-        if (p.qAtiva === sel) linhas.push(teRow(aberta ? 'Tempo restante' : 'Tempo', el('b', { txt: aberta ? qzFmt(rest) : 'encerrado' })), teRow('Responderam', el('b', { txt: nvz + ' de ' + est.total })));
-        caixa.appendChild(teGrupo(linhas));
-        if (p.qAtiva === sel && est.cont) { var barras = el('div', { cls: 'qz-hb' }); ALT.forEach(function (a) { var pc = nvz ? Math.round(100 * est.cont[a] / nvz) : 0; barras.appendChild(el('div', { cls: 'qz-hr' }, [el('span', { cls: 'qz-hn', txt: a }), el('div', { cls: 'qz-ht' }, [el('i', { style: 'width:' + Math.max(2, pc) + '%;background:' + (p.rev.indexOf(sel) >= 0 && est.correta === a ? '#16a34a' : '#3B82F6') })]), el('b', { txt: pc + '%' })])); }); caixa.appendChild(teGrupo([el('div', { cls: 'row', style: 'display:block' }, [barras])])); }
-        if (!enc) {
-          var lib = el('button', { id: 'btn-liberar-q', cls: 'btn-submit', txt: p.qAtiva === sel ? 'Liberar de novo' : 'Liberar questão ' + sel });
-          lib.onclick = function () { if (!arr[sel - 1]) { toast('Toque na alternativa correta (A–E) antes de liberar a questão.'); return; } acao('quizabrir', { n: sel, seg: seg }); };
-          caixa.appendChild(lib);
-          var rv = el('button', { cls: 'btn-submit sec', txt: 'Revelar gabarito' }); rv.disabled = p.qAtiva !== sel; rv.onclick = function () { acao('quizrevelar'); }; caixa.appendChild(rv);
-          if (aberta) { var fq = el('button', { cls: 'btn-submit sec', txt: 'Encerrar questão agora' }); fq.onclick = function () { acao('quizfechaq'); }; caixa.appendChild(fq); }
+        caixa.appendChild(el('div', { cls: 'group', style: 'padding:12px' }, [gr, el('div', { cls: 'gabarito-status', txt: aviso || ('Questão ' + sel + ' · visível só para você') })]));
+        var ir = el('button', { cls: 'btn-submit', txt: enc ? 'Ver resultado e ranking' : 'Ir para o aulão ›' }); ir.disabled = !enc && !nq();
+        ir.onclick = function () { if (enc) { parar(); telaProjecao(id, true); return; } v = 'palco'; sel = Math.min(est.p.qAtiva || 1, nq()) || 1; des(); }; caixa.appendChild(ir);
+      }
+      function define(letra) {
+        if (est.p.status === 'ENCERRADA') { toast('Sessão encerrada.'); return; }
+        if (est.p.rev.indexOf(sel) >= 0) { toast('Gabarito já revelado aos alunos.'); return; }
+        arr[sel - 1] = letra; aviso = 'Q' + sel + ' definida como ' + letra; des(); salva();
+      }
+      /* ---------- tela 2: aulao (liberar -> projetar -> revelar -> proxima) ---------- */
+      function rest() { return est.p.fim - (Date.now() + off); }
+      function estadoQ(n) { var p = est.p; if (p.rev.indexOf(n) >= 0) return 'rev'; if (p.qAtiva === n) return rest() > 0 ? 'live' : 'closed'; return 'idle'; }
+      function liberar() {
+        var p = est.p; p.qAtiva = sel; p.fim = Date.now() + off + seg * 1000; p.rev = p.rev.filter(function (x) { return x !== sel; }); est.cont = { A: 0, B: 0, C: 0, D: 0, E: 0 }; est.n = 0; brilho = true; des();
+        api('quizabrir', { id: id, n: sel, seg: seg }).then(function (r) { if (r && r.ok === false) { toast(r.msg || 'Não liberou.'); } consulta(); }).catch(function () { toast('Sem conexão.'); consulta(); });
+      }
+      function revelar() { var p = est.p; if (p.rev.indexOf(sel) < 0) p.rev.push(sel); des(); api('quizrevelar', { id: id }).then(function () { consulta(); }).catch(function () { toast('Sem conexão.'); consulta(); }); }
+      function desPalco() {
+        var p = est.p, enc = p.status === 'ENCERRADA', N = nq(); cabeca();
+        if (!enc) { var vg = el('button', { cls: 'qz-volta', txt: '‹ Gabarito' }); vg.onclick = function () { v = 'cad'; sel = Math.min(sel, arr.length) || 1; des(); }; caixa.appendChild(vg); }
+        var ch = el('div', { cls: 'lista-questoes' });
+        for (var n = 1; n <= N; n++) (function (n) { var e = estadoQ(n), b = el('button', { cls: 'q-chip' + (n === sel ? ' active' : '') + ' e-' + e, txt: 'Q' + n }); b.appendChild(el('i', { cls: 'q-dot' })); b.onclick = function () { sel = n; des(); }; ch.appendChild(b); })(n);
+        caixa.appendChild(el('div', { cls: 'group', style: 'padding:10px 12px 8px' }, [ch]));
+        var e0 = estadoQ(sel); kAnt = e0 + sel;
+        var bt = el('button', { cls: 'qz-btn' }); var passos = el('div', { cls: 'qz-passos' });
+        function pintaPassos(e) { passos.textContent = ''; [['idle', '1 Liberar'], ['live', '2 Projetar'], ['closed', '3 Revelar'], ['rev', 'Próxima']].forEach(function (x) { passos.appendChild(el('span', { cls: x[0] === e ? 'on' : '', txt: x[1] })); }); }
+        function pinta() {
+          var e = estadoQ(sel); if (e + sel !== kAnt) { des(); return; }
+          bt.className = 'qz-btn ' + e + (brilho ? ' shine' : '');
+          if (e === 'idle') bt.textContent = 'Liberar questão ' + sel;
+          else if (e === 'live') bt.textContent = '● Ao vivo · ' + qzFmt(rest());
+          else if (e === 'closed') bt.textContent = 'Revelar gabarito';
+          else bt.textContent = sel < N ? 'Próxima questão ' + (sel + 1) + ' ›' : 'Encerrar aulão';
         }
-        var pj = el('button', { cls: 'btn-submit sec', style: 'flex:1;margin:0', txt: 'Abrir projeção' }); pj.onclick = function () { clearTimeout(pol); telaProjecao(id); };
-        var vivo = !enc && p.qAtiva && p.fim - (Date.now() + off) > 0, est1 = enc ? ['Encerrada', 'qz-st cinza'] : (vivo ? ['Ao vivo', 'qz-st verde'] : (p.qAtiva ? ['Questão encerrada', 'qz-st cinza'] : ['Aguardando liberação', 'qz-st ambar']));
+        if (enc) { var rs = el('button', { cls: 'btn-submit', txt: 'Ver resultado e ranking' }); rs.onclick = function () { parar(); telaProjecao(id, true); }; caixa.appendChild(rs); }
+        else {
+          if (e0 === 'idle') { var sg = el('select', { cls: 'pill' }); [60, 90, 120].forEach(function (x) { sg.appendChild(el('option', { value: String(x), txt: x + ' s' })); }); sg.value = String(seg); sg.onchange = function () { seg = Number(sg.value); }; caixa.appendChild(teGrupo([teRow('Cronômetro', sg)])); }
+          if (e0 !== 'idle') {
+            var nvz = est.n || 0, barras = el('div', { cls: 'qz-hb' });
+            ALT.forEach(function (a) { var pc = nvz ? Math.round(100 * est.cont[a] / nvz) : 0; barras.appendChild(el('div', { cls: 'qz-hr' }, [el('span', { cls: 'qz-hn', txt: a }), el('div', { cls: 'qz-ht' }, [el('i', { style: 'width:' + Math.max(2, pc) + '%;background:' + (e0 === 'rev' && est.correta === a ? '#16a34a' : '#3B82F6') })]), el('b', { txt: pc + '%' })])); });
+            var rodape = e0 === 'rev' ? (nvz ? Math.round(100 * est.cont[est.correta] / nvz) + '% acertaram · gabarito ' + est.correta : 'Ninguém respondeu') : nvz + ' de ' + est.total + ' responderam';
+            caixa.appendChild(teGrupo([el('div', { cls: 'row', style: 'display:block' }, [barras, el('div', { cls: 'qz-acerto', txt: rodape })])]));
+          }
+          bt.onclick = function () {
+            var e = estadoQ(sel);
+            if (e === 'idle') liberar(); else if (e === 'closed') revelar();
+            else if (e === 'rev') { if (sel < N) { sel++; des(); } else qzSheet('Encerrar o aulão?', 'Os alunos passam a ver o resultado.', 'Encerrar aulão', function () { acao('quizencerrar'); }); }
+          };
+          caixa.appendChild(bt); pintaPassos(e0); caixa.appendChild(passos);
+          if (e0 === 'live') { var fq = el('button', { cls: 'qz-link', txt: 'Encerrar a questão agora' }); fq.onclick = function () { acao('quizfechaq'); }; caixa.appendChild(fq); }
+          pinta(); brilho = false; tmr = setInterval(pinta, 300);
+        }
+        var pj = el('button', { cls: 'btn-submit sec', style: 'flex:1;margin:0', txt: 'Abrir projeção' }); pj.onclick = function () { parar(); telaProjecao(id); };
+        var vivo = !enc && p.qAtiva && rest() > 0, est1 = enc ? ['Encerrada', 'qz-st cinza'] : (vivo ? ['Ao vivo', 'qz-st verde'] : (p.qAtiva ? ['Questão encerrada', 'qz-st cinza'] : ['Aguardando liberação', 'qz-st ambar']));
         caixa.appendChild(el('div', { cls: 'qz-linha' }, [pj, el('span', { cls: est1[1], txt: '● ' + est1[0] })]));
-        if (enc) { var rs = el('button', { cls: 'btn-submit', txt: 'Ver resultado e ranking' }); rs.onclick = function () { clearTimeout(pol); telaProjecao(id, true); }; caixa.appendChild(rs); }
       }
       consulta();
     }
     lista();
+  }
+  /** barra de aviso com Desfazer (acao destrutiva sem confirmacao previa) */
+  function qzDesfazer(msg, fn) {
+    var old = document.querySelector('.qz-undo'); if (old) old.remove();
+    var b = el('button', { txt: 'Desfazer' }), bar = el('div', { cls: 'qz-undo' }, [el('span', { txt: msg }), b]), t = setTimeout(function () { bar.remove(); }, 5000);
+    b.onclick = function () { clearTimeout(t); bar.remove(); fn(); }; document.body.appendChild(bar);
+  }
+  /** mantem a tela do celular/notebook acesa durante o aulao */
+  function qzWake(vivo) {
+    var l = null; function pede() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (x) { l = x; }).catch(function () { }); } catch (e) { } }
+    pede(); var iv = setInterval(function () { if (!vivo()) { clearInterval(iv); try { if (l) l.release(); } catch (e) { } } else if (!l || l.released) pede(); }, 5000);
   }
   /** folha de acao no estilo iOS (confirmacao rapida) */
   function qzSheet(titulo, msg, okTxt, fn) {
@@ -3531,7 +3590,7 @@
   }
   /** projecao no data show: notebook em tela cheia (so em computador), barras grandes e cronometro */
   function telaProjecao(id, resultado) {
-    var sh = janelaCheia('Projeção'), wrap = el('div', { cls: 'qz-proj' }); sh.appendChild(wrap); document.body.classList.add('proj');
+    var sh = janelaCheia('Projeção'), wrap = el('div', { cls: 'qz-proj' }); sh.appendChild(wrap); document.body.classList.add('proj'); qzWake(function () { return document.body.contains(wrap); });
     var pol = null, modo = resultado ? 'res' : 'ao', aba = 'ses', off = 0, last = null, desk = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
     function fs() { try { if (document.fullscreenElement) { document.exitFullscreen(); } else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); } catch (x) { } }
     function live() { return document.body.contains(wrap); }
@@ -3564,7 +3623,8 @@
       if (!p.qAtiva) { wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: p.nq ? 'Sessão pronta!' : 'Falta o gabarito' }), el('span', { txt: p.nq ? 'Toque em Liberar questão 1 no Controle ao vivo para iniciar' : 'Toque nas letras do gabarito no Controle ao vivo' })])); return; }
       var rest = p.fim - (Date.now() + off), rev = p.rev.indexOf(p.qAtiva) >= 0, n = r.n || 0;
       wrap.appendChild(el('div', { cls: 'qz-qn', txt: 'Questão ' + p.qAtiva + (rev ? ' · Gabarito: ' + r.correta : '') }));
-      if (!rev) wrap.appendChild(el('div', { cls: 'qz-rel ' + (rest <= 10000 ? 'verm' : (rest <= 15000 ? 'ambar' : '')), txt: rest > 0 ? qzFmt(rest) : 'Tempo encerrado' }));
+      if (!rev) wrap.appendChild(el('div', { cls: 'qz-rel ' + (rest <= 0 ? 'fim' : (rest <= 10000 ? 'verm' : (rest <= 15000 ? 'ambar' : ''))), txt: rest > 0 ? qzFmt(rest) : 'Tempo encerrado' }));
+      else if (n) wrap.appendChild(el('div', { cls: 'qz-rel acerto', txt: Math.round(100 * r.cont[r.correta] / n) + '% acertaram' }));
       var cx = el('div', { cls: 'qz-hb esc grande' }); 'ABCDE'.split('').forEach(function (a) { var pc = n ? Math.round(100 * r.cont[a] / n) : 0, c = rev ? (r.correta === a ? '#16a34a' : '#3B82F6') : '#3B82F6'; cx.appendChild(el('div', { cls: 'qz-hr' }, [el('span', { cls: 'qz-hn', txt: a }), el('div', { cls: 'qz-ht' }, [el('i', { style: 'width:' + Math.max(2, pc) + '%;background:' + c })]), el('b', { txt: pc + '%' })])); }); wrap.appendChild(cx);
       wrap.appendChild(el('div', { cls: 'qz-sec', txt: n + ' de ' + r.total + ' responderam' + (Object.keys(r.por || {}).length ? ' · ' + Object.keys(r.por).sort().map(function (t) { return t + ': ' + r.por[t]; }).join(' · ') : '') }));
     }
@@ -3616,7 +3676,7 @@
         bnC.appendChild(enmBanner(an0, 'Pré-inscrição automática (' + enmSerTxt(serieV) + ' ano) • Confirmação no app', ctl));
       }
       tabs.forEach(function (t) { var b = el('button', { cls: t[0] === ab ? 'active' : '', txt: t[1] }); b.onclick = function () { ab = t[0]; Array.prototype.forEach.call(seg.children, function (c) { c.classList.remove('active'); }); b.classList.add('active'); des(); }; seg.appendChild(b); });
-      function des() { faixa(); area.textContent = ''; if (ab === 'aul') aulas(); else if (ab === 'pra') { var vv = el('button', { cls: 'btn-primary', style: 'margin-bottom:10px', txt: 'AULÃO ENEM' }); vv.onclick = telaAoVivoProf; enmPrancheta(area, true, vv); } else if (ab === 'pai') painel(); else cfg(); }
+      function des() { faixa(); area.textContent = ''; if (ab === 'aul') aulas(); else if (ab === 'pra') { var vv = el('button', { cls: 'btn-primary', style: 'margin-bottom:10px', txt: '▶ AULÃO ENEM (questões e cronômetro)' }); vv.onclick = telaAoVivoProf; enmPrancheta(area, true, vv); } else if (ab === 'pai') painel(); else cfg(); }
       function aulas() {
         area.appendChild(enmCalendario(d, true));
         area.appendChild(el('div', { cls: 'section-label', txt: 'Aulões com horário e local' }));
