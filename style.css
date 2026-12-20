@@ -781,3 +781,32 @@ button.card-enem-btn{width:100%;text-align:left;margin:8px 0 0;font:inherit}
 .enem-wrap .segmented button{font-size:12px;padding:7px 3px;white-space:nowrap;flex:1 1 auto}
 .enem-wrap .ch-form input[type=text],.enem-wrap .ch-form textarea,.enem-wrap .ch-form select{width:100%}
 .enem-wrap .enm-pin{margin-top:10px}
+
+/* v41: aulao ao vivo, projecao, prancheta esmaecida */
+.qz-card{background:#fff;border:1px solid #e5e5ea;border-top:4px solid #DC2626;border-radius:14px;padding:12px;margin-bottom:14px}
+.qz-cab{display:flex;justify-content:space-between;align-items:center;gap:8px}.qz-cab b{display:block;font-size:16px;color:#0b2545}.qz-cab small{color:#6c6c70;font-size:12px}
+.qz-live{background:#fee2e2;color:#991b1b;font-weight:800;font-size:11px;padding:4px 9px;border-radius:12px;white-space:nowrap}
+.qz-q{margin:10px 0 6px;font-weight:700;color:#0b2545;font-size:14px}
+.qz-tempo{display:flex;align-items:center;gap:10px;margin-bottom:8px}.qz-barra{flex:1;height:8px;background:#e4e9f7;border-radius:6px;overflow:hidden}.qz-barra i{display:block;height:100%;width:100%;background:#F59E0B;transition:width .25s linear}.qz-seg{font-size:16px;color:#0b2545;min-width:44px;text-align:right}
+.qz-alts{display:flex;flex-direction:column;gap:8px}
+button.qz-alt{display:flex;align-items:center;gap:10px;width:100%;margin:0;padding:12px;border-radius:12px;border:1px solid #e5e5ea;background:#f8f8fb;color:#1c1c1e;font-size:15px;font-weight:600;text-align:left;min-height:48px}
+button.qz-alt i{width:26px;height:26px;border-radius:50%;background:#e9e9eb;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+button.qz-alt span{flex:1}button.qz-alt em{font-style:normal;font-size:11px;color:#0066b3;font-weight:800}
+button.qz-alt.on{background:#eaf4ff;border-color:#0066b3}button.qz-alt.on i{background:#0066b3;color:#fff}
+button.qz-alt.ok{background:#dcfce7;border-color:#16a34a}button.qz-alt.ok i{background:#16a34a;color:#fff}
+button.qz-alt.err{background:#fee2e2;border-color:#dc2626}button.qz-alt.err i{background:#dc2626;color:#fff}
+button.qz-alt:disabled{opacity:1}
+.qz-msg{margin-top:10px;text-align:center;font-size:13px;color:#3a3a3c;font-weight:600}
+.qz-big{text-align:center;margin:10px 0}.qz-big b{display:block;font-size:34px;color:#0b2545}.qz-big small{color:#6c6c70}
+.qz-hb{padding:8px 4px}.qz-hr{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px}.qz-hn{width:70px;font-weight:700;color:#0b2545;flex:none}
+.qz-ht{flex:1;height:18px;background:#e4e9f7;border-radius:9px;overflow:hidden}.qz-ht i{display:block;height:100%;border-radius:9px;transition:width .4s}.qz-hr b{min-width:52px;text-align:right}
+.qz-wrap .qz-hn{width:auto;min-width:22px}
+.qz-hb.esc .qz-hn,.qz-hb.esc b{color:#fff}.qz-hb.esc .qz-ht{background:rgba(255,255,255,.16)}
+.qz-proj{min-height:100%;background:#0F2942;color:#fff;border-radius:14px;padding:16px;font-family:-apple-system,BlinkMacSystemFont,'Roboto',sans-serif}
+.qz-pt{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px}.qz-pt b{font-size:18px}.qz-pt span{display:flex;gap:6px}
+button.qz-fs{width:auto;margin:0;padding:6px 10px;border-radius:9px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4);color:#fff;font-size:12px;font-weight:700;min-height:34px}
+.qz-qn{font-size:30px;font-weight:900}.qz-rel{font-size:52px;font-weight:900;color:#FFD41F;margin:4px 0 10px}.qz-grande{font-size:26px;text-align:center;margin:60px 0;font-weight:800}
+.qz-hb.grande .qz-hr{margin:16px 0;font-size:24px}.qz-hb.grande .qz-ht{height:44px;border-radius:12px}.qz-hb.grande .qz-ht i{border-radius:12px}.qz-hb.grande .qz-hn{font-size:28px;font-weight:900;width:44px}.qz-hb.grande b{font-size:26px;min-width:84px}
+.qz-sec{margin:16px 0 6px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:#cfe3f5}
+.qz-top .qz-t5{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.1);border-radius:10px;padding:9px 12px;margin:6px 0;font-size:16px}.qz-t5 b{color:#FFD41F;width:30px}.qz-t5 span{flex:1;font-weight:700}.qz-t5 em{font-style:normal;color:#cfe3f5}
+.chip.dim{opacity:.5}.prancheta-vazia{opacity:.55;text-align:center;font-size:13px;color:#6c6c70}
