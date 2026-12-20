@@ -94,19 +94,22 @@
   // ---------- v35: botao Casinha (Inicio), canto inferior esquerdo ----------
   // Aparece so quando ha tela/janela aberta por cima do inicio. Fecha todas as camadas de uma vez e volta ao inicio,
   // sem mexer no controle de Voltar (a pilha 'camadas' continua sendo a unica dona do historico).
-  var btnHome = null, campoFoco = false;
+  var btnHome = null, campoFoco = false, tabLista = null, tabAtual = '';
   function atualizaHome() {
     if (!btnHome) return;
-    var mostrar = camadas.length > 0 && !!S.tok && !campoFoco && !document.body.classList.contains('omr-lendo');
+    var foraDoInicio = camadas.length > 0 || (!!tabLista && !!tabLista.length && tabAtual !== tabLista[0][0]);
+    var mostrar = foraDoInicio && !!S.tok && !campoFoco && !document.body.classList.contains('omr-lendo');
     btnHome.classList.toggle('oculto', !mostrar);
   }
   function irInicio() {
-    var fs = camadas.slice().reverse(), n = camadas.length;
-    if (!n) { try { window.scrollTo(0, 0); } catch (e) { } return; }
-    camadas = [];
-    fs.forEach(function (f) { try { f(); } catch (e) { } });
-    ignorarPop++; try { history.go(-n); } catch (e) { ignorarPop--; }
-    document.body.classList.remove('trava');
+    var fs = camadas.slice().reverse(), n = camadas.length, pop = document.querySelector('.maispop'); if (pop) pop.remove();
+    if (n) {
+      camadas = [];
+      fs.forEach(function (f) { try { f(); } catch (e) { } });
+      ignorarPop++; try { history.go(-n); } catch (e) { ignorarPop--; }
+      document.body.classList.remove('trava');
+    }
+    if (tabLista && tabLista.length && tabAtual !== tabLista[0][0]) { limpaTimers(); subLimpa(); tabLista[0][2](); abas(tabLista, tabLista[0][0]); }
     try { window.scrollTo(0, 0); } catch (e) { }
     atualizaHome();
   }
@@ -118,7 +121,7 @@
     // com o teclado aberto o botao some (nao fica flutuando sobre o campo que a pessoa digita)
     document.addEventListener('focusin', function (e) { var t = e.target && e.target.tagName; campoFoco = (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT') && e.target.type !== 'checkbox' && e.target.type !== 'radio' && e.target.type !== 'button'; atualizaHome(); });
     document.addEventListener('focusout', function () { campoFoco = false; setTimeout(atualizaHome, 50); });
-    setInterval(atualizaHome, 700);   // rede de seguranca: login/sair e telas que mudam o estado sem passar pelas camadas
+    setInterval(atualizaHome, 1500);   // rede de seguranca: login/sair (leve: so troca uma classe)
   })();
 
   function sair(silencioso) {
@@ -146,7 +149,7 @@
   // ---------- navegação ----------
   function abas(lista, atual) {
     var old = document.querySelector('.tabs'); if (old) old.remove();
-    var t = el('nav', { cls: 'tabs' }), ir = function (a) { limpaTimers(); limpaCamadas(); subLimpa(); a[2](); abas(lista, a[0]); };
+    tabLista = lista; tabAtual = atual; var t = el('nav', { cls: 'tabs' }), ir = function (a) { limpaTimers(); limpaCamadas(); subLimpa(); a[2](); abas(lista, a[0]); };
     var vis = lista.length > 5 ? lista.slice(0, 4) : lista, resto = lista.length > 5 ? lista.slice(4) : [];
     vis.forEach(function (a) { var b = el('button', { txt: a[1], cls: a[0] === atual ? 'on' : '' }); b.onclick = function () { ir(a); }; t.appendChild(b); });
     if (resto.length) {
@@ -2849,7 +2852,7 @@
     b.onclick = voltaCamada; sb.appendChild(b); $app.parentNode.insertBefore(sb, $app); fn();
   }
   function mItem(ico, cor, tit, desc, fn) {
-    var ic = el('span', { cls: 'ico', style: 'background:' + cor + '1F;color:' + cor }); if (ICO[ico]) ic.appendChild(icone(ico, 24)); else ic.textContent = ico;
+    var ic = el('span', { cls: 'ico', style: 'background:' + cor + '1F;color:' + cor }); if (ico === 'enem') ic.appendChild(el('img', { src: ENM_IMG, alt: '', style: 'height:24px;width:auto;display:block' })); else if (ICO[ico]) ic.appendChild(icone(ico, 24)); else ic.textContent = ico;
     var b = el('button', { cls: 'mi' }, [ic, el('span', { cls: 'tx' }, [el('b', { txt: tit }), el('small', { txt: desc })]), el('span', { cls: 'ch', style: 'color:' + cor, txt: '›' })]);
     b.onclick = fn; return b;
   }
@@ -3348,7 +3351,7 @@
     p.appendChild(enemCard());
     var badges = {};
     function tile(ico, cor, tit, desc, fn, chave, largo) {
-      var ic = el('span', { cls: 'tl-i', style: 'background:' + cor + '22;color:' + cor }); if (ICO[ico]) ic.appendChild(icone(ico, 26)); else ic.textContent = ico;
+      var ic = el('span', { cls: 'tl-i', style: 'background:' + cor + '22;color:' + cor }); if (ico === 'enem') ic.appendChild(el('img', { src: ENM_IMG, alt: '', style: 'height:26px;width:auto;display:block' })); else if (ICO[ico]) ic.appendChild(icone(ico, 26)); else ic.textContent = ico;
       var b = el('button', { cls: 'tl' + (largo ? ' w' : ''), style: 'border-left:5px solid ' + cor }, [ic, el('span', { cls: 'tl-x' }, [el('b', { txt: tit }), el('small', { txt: desc })]), el('span', { cls: 'tl-ch', style: 'color:' + cor, txt: '›' })]); b.onclick = fn; if (chave) badges[chave] = b; return b;
     }
     function selo(chave, n) { var b = badges[chave]; if (!b || !n) return; b.insertBefore(el('span', { cls: 'bd', txt: String(n) }), b.querySelector('.tl-ch')); }
@@ -3636,7 +3639,7 @@
   function telaGestao() {
     limpaTimers(); $app.textContent = ''; $app.appendChild(topo((S.papel === 'DIRECAO' ? 'Trio Gestor' : 'Administrativo') + ' · gestão'));
     var c = el('div', { cls: 'card' }, [el('h2', { txt: 'O que você quer fazer?' })]);
-    [['🔑  PINs: renovar senha de aluno ou da equipe', telaPins], ['🍽  Cardápio: publicar ou corrigir', telaCardapioAdm], ['📋  Pesquisas sobre o cardápio', function () { telaPesquisas(telaGestao); }], ['👥  Líderes e vice-líderes das turmas', function () { subDe(telaLideres, telaGestao, '← Gestão'); }]].concat([['💾  Espaço usado no Drive', telaDrive], ['📶  Teste de rede', telaRede]]).concat(S.papel === 'DIRECAO' ? [['📟  Estação (QR do tablet)', function () { telaEstacao('D'); }]] : []).forEach(function (x) {
+    [['🔑  PINs: renovar senha de aluno ou da equipe', telaPins], ['🍽  Cardápio: publicar ou corrigir', telaCardapioAdm], ['📋  Pesquisas sobre o cardápio', function () { telaPesquisas(telaGestao); }], ['👥  Líderes e vice-líderes das turmas', function () { subDe(telaLideres, telaGestao, '← Gestão'); }], ['📌  Caixa de pendências', telaPendencias], ['🛠  Infraestrutura e Conservação: chamados', telaChamados], ['📖  Tertúlia: enviar e acompanhar', telaTertulia], ['🎯  ENEM: inscrição, aulões e painel', telaEnem]].concat([['💾  Espaço usado no Drive', telaDrive], ['📶  Teste de rede', telaRede]]).concat(S.papel === 'DIRECAO' ? [['📟  Estação (QR do tablet)', function () { telaEstacao('D'); }]] : []).forEach(function (x) {
       var b = el('button', { style: 'width:100%;margin-top:10px;text-align:left;padding:15px', txt: x[0] }); b.onclick = x[1]; c.appendChild(b);
     });
     $app.appendChild(c);

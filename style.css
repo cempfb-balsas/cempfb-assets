@@ -746,11 +746,13 @@ a.enm-go{display:block;margin:10px 0 6px;padding:13px;border-radius:12px;backgro
 .ter-wrap .muted{color:var(--muted)}
 
 /* v35: blindagem de interface (guia tecnico) */
-html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;touch-action:manipulation}
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html{overscroll-behavior-y:contain}
 input,textarea,select,[contenteditable="true"],.permitir-copia{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 /* Botao Casinha (Inicio): esquerda embaixo; acima das janelas (z 50) e abaixo dos avisos (z 80) */
-#btnHomeFlutuante{position:fixed;left:14px;bottom:calc(18px + env(safe-area-inset-bottom));width:44px;height:44px;padding:0;margin:0;border-radius:50%;border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#0F2942;box-shadow:0 6px 20px rgba(15,41,66,.18);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:60;transition:opacity .2s ease,transform .2s ease}
+#btnHomeFlutuante{position:fixed;left:14px;bottom:calc(74px + env(safe-area-inset-bottom));width:44px;height:44px;padding:0;margin:0;border-radius:50%;border:1px solid rgba(0,0,0,.14);background:#fff;color:#0F2942;box-shadow:0 6px 20px rgba(15,41,66,.18);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:60;transition:opacity .2s ease,transform .2s ease}
 #btnHomeFlutuante:active{transform:scale(.92)}
-#btnHomeFlutuante.oculto{opacity:0;pointer-events:none;transform:scale(.85)}
+#btnHomeFlutuante.oculto{opacity:0;pointer-events:none;transform:scale(.85);visibility:hidden}
 /* folga no fim das telas para a Casinha nunca cobrir botoes ou textos */
 .sheet{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+#app{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
