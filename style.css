@@ -935,3 +935,9 @@ button.qz-link{display:block;width:auto;margin:4px auto 0;padding:4px 8px;border
 .hr-clk{width:16px;height:16px;border-radius:50%;background:#f59e0b;position:relative;flex:none}.hr-clk::before{content:'';position:absolute;left:7px;top:3px;width:2px;height:5px;background:#fff;border-radius:1px}.hr-clk::after{content:'';position:absolute;left:7px;top:7px;width:4px;height:2px;background:#fff;border-radius:1px}
 .hr-c1 small{font-size:8.6px;padding:0 1px}.hr-c1{padding:4px 0}
 .sh-top .hr-logo{height:26px;width:auto;margin:0 auto;display:block;object-fit:contain}
+
+/* v47: nome do professor */
+.hr-row .au-n small.hr-pf{font-size:13px;font-weight:700;color:#475569;letter-spacing:.02em;margin-top:1px}
+.hr-sh,.hr-sl{grid-template-columns:15% repeat(5,1fr)}
+.hr-c1 small{font-size:8.6px;font-weight:700;letter-spacing:0;color:#64748b;text-transform:uppercase}
+.hr-t td.hr-c small{font-size:9.5px;font-weight:600;text-transform:uppercase}

@@ -1832,6 +1832,8 @@
   var HOR_COR = { MAT: '#7C3AED', LP: '#2563EB', LI: '#0EA5E9', LE: '#0891B2', LEM: '#0891B2', FIS: '#DC2626', QUI: '#EA580C', BIO: '#16A34A', GEO: '#CA8A04', HIST: '#92400E', SOC: '#B45309', FIL: '#4F46E5', EDF: '#0D9488', ART: '#DB2777', EDG: '#65A30D', PV: '#9333EA', TUT: '#0284C7', EOA: '#0B1F4B', ELETIVA: '#64748B', CIE: '#059669', PROG: '#0F766E', API: '#6D28D9', EMP: '#C2410C', LOGIS: '#1D4ED8' };
   var HOR_EXTRA = ['#BE185D', '#047857', '#B91C1C', '#1E40AF', '#A21CAF', '#0E7490', '#9A3412', '#3F6212'];
   function horCor(c) { c = String(c || '').toUpperCase(); if (HOR_COR[c]) return HOR_COR[c]; var h = 0; for (var i = 0; i < c.length; i++) h = (h * 31 + c.charCodeAt(i)) % 997; return c ? HOR_EXTRA[h % HOR_EXTRA.length] : '#94A3B8'; }
+  /** v47: nome do professor sempre assim: Prof. NOME (caixa alta) */
+  function horProf(g) { var n = g.p || (g.pn ? g.pn.split(' ')[0] : ''); return n ? 'Prof. ' + String(n).toUpperCase() : ''; }
   function horCelula(g) { return g ? (g.c === 'ELETIVA' ? 'ELETIVA' : g.c + (g.p ? '-' + g.p : '')) : '—'; }
   var HOR_FIXOS = { '09:00': 'LANCHE', '11:50': 'ALMOÇO', '15:00': 'LANCHE' };
   function telaHorario() {
@@ -1842,9 +1844,10 @@
       function nomeComp(c) { return d.comps[c] || c; }
       function aulasDia(dd, filtro) { return d.slots.map(function (s) { var g = d.grade.filter(function (x) { return x.d === dd && x.s === s && filtro(x); }); return { s: s, g: g }; }); }
       function linhaAula(s, g, mostraTurma) {
-        return el('div', { cls: 'au-row hr-row hr-cor', style: g ? ('--c:' + horCor(g.c)) : '' }, [el('span', { cls: 'hr-h', txt: s }), el('span', { cls: 'hr-sg', txt: g ? g.c : '—' }), el('div', { cls: 'au-n' }, [el('b', { txt: g ? (nomeComp(g.c) + (mostraTurma ? ' · ' + g.t : '')) : 'Sem aula' }), el('small', { txt: g && g.c !== 'ELETIVA' ? (g.pn || (g.p ? 'Prof. ' + g.p : '')) : '' })])]);
+        return el('div', { cls: 'au-row hr-row hr-cor', style: g ? ('--c:' + horCor(g.c)) : '' }, [el('span', { cls: 'hr-h', txt: s }), el('span', { cls: 'hr-sg', txt: g ? g.c : '—' }), el('div', { cls: 'au-n' }, [el('b', { txt: g ? (nomeComp(g.c) + (mostraTurma ? ' · ' + g.t : '')) : 'Sem aula' }), el('small', { cls: 'hr-pf', txt: g && g.c !== 'ELETIVA' ? horProf(g) : '' })])]);
       }
       function semana(filtro, mostraTurma) {
+        if (!d.grade.some(function (g) { return filtro(g); })) { box.appendChild(el('div', { cls: 'ter-wrap' }, [el('div', { cls: 'ter-nota', style: 'margin-top:14px', txt: mostraTurma ? 'Não encontrei aulas ligadas ao seu nome. Peça à Direção ou ao Administrativo para ligar a sua sigla em Ajustes. Enquanto isso, use “Por turma” ou “Grade geral”.' : 'Sem aulas para mostrar.' })])); return; }
         var wrap = el('div', { cls: 'hr-sem' }), hoje = horHoje(d), hd = el('div', { cls: 'hr-sh' }, [el('span', { txt: 'HORÁRIO' })]);
         d.dias.forEach(function (x) { hd.appendChild(el('span', { cls: x === hoje ? 'hj' : '', txt: d.diasNome[x].slice(0, 3).toUpperCase() })); }); wrap.appendChild(hd);
         d.slots.forEach(function (sl, i) {
@@ -1853,7 +1856,7 @@
           d.dias.forEach(function (x) {
             var gs = d.grade.filter(function (g) { return g.d === x && g.s === sl && filtro(g); }), g = gs[0];
             if (!g) { linha.appendChild(el('span', { cls: 'hr-c0', txt: '' })); return; }
-            var sub = g.c === 'ELETIVA' ? '' : (mostraTurma ? gs.map(function (z) { return z.t; }).join(' · ') : (g.p ? 'Prof. ' + g.p.charAt(0) + g.p.slice(1).toLowerCase() : ''));
+            var sub = g.c === 'ELETIVA' ? '' : (mostraTurma ? gs.map(function (z) { return z.t; }).join(' · ') : String(g.p || (g.pn ? g.pn.split(' ')[0] : '')).toUpperCase());
             var c = el('span', { cls: 'hr-c1' + (x === hoje ? ' hj' : ''), style: '--c:' + horCor(g.c), title: nomeComp(g.c) + (g.pn ? ' · ' + g.pn : '') }, [el('b', { txt: g.c, style: g.c.length > 5 ? 'font-size:9.5px' : '' }), el('small', { txt: sub })]); linha.appendChild(c);
           });
           wrap.appendChild(linha);
