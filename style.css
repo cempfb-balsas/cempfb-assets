@@ -871,3 +871,28 @@ button.qz-link{display:block;width:auto;margin:4px auto 0;padding:4px 8px;border
 .qz-ind{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}.qz-ind div{background:rgba(255,255,255,.1);border-radius:12px;padding:10px 12px}.qz-ind b{display:block;font-size:20px}.qz-ind small{display:block;font-size:11px;color:#cfe3f5;margin-top:2px}
 .qz-motivo{text-align:center;font-size:13px;color:#cfe3f5;margin:0 6px 12px}
 .qz-pt2{font-size:11px;color:#cfe3f5;min-width:34px;text-align:right}
+
+/* v46: rotina da escola + ranking */
+.as-box .as-ok.az{color:#0066b3;font-weight:600}
+.qz-rk{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font-style:normal;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}.qz-rk.um{background:#16a34a}
+.qz-hn.t{min-width:96px;width:auto;white-space:nowrap}
+.qz-ind div:last-child:nth-child(odd){grid-column:1/-1}
+.trl-bim{background:#fff;border:1px solid #e5e5ea;border-radius:12px;padding:12px 14px;margin:8px 0 4px}.trl-bt{display:flex;justify-content:space-between;align-items:baseline}.trl-bt b{font-size:15px;color:#0f2942}.trl-bt small{color:#6c6c70;font-size:12px}
+.trl-barra{height:8px;border-radius:6px;background:#e4e9f7;margin-top:8px;overflow:hidden}.trl-barra i{display:block;height:100%;background:#2563EB;border-radius:6px}
+.ter-wrap .trl-row{position:relative;display:flex;align-items:center;gap:10px;padding:11px 14px 11px 34px;border-bottom:1px solid var(--line);min-height:48px}.ter-wrap .trl-row:last-child{border-bottom:none}
+.trl-row::before{content:'';position:absolute;left:17px;top:0;bottom:0;width:2px;background:#e5e5ea}.trl-row:first-child::before{top:50%}.trl-row:last-child::before{bottom:50%}.trl-row:only-child::before{display:none}
+.trl-dot{position:absolute;left:12px;top:50%;margin-top:-6px;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #e5e5ea}
+.ter-wrap .trl-row .tx{flex:1}.trl-q{font-size:12px;font-weight:700;color:#6c6c70;white-space:nowrap}.trl-q.urg{color:#dc2626}.trl-row.passou{opacity:.55}
+.esp-th{width:44px;height:44px;border-radius:10px;background:#eef6ea;color:#4D7C0F;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}.esp-th img{width:100%;height:100%;object-fit:cover}
+.esp-foto{width:100%;height:auto;border-radius:14px;margin:6px 0 4px;display:block}
+.ter-wrap button.row .tx small{font-weight:400}
+
+/* v46: gabarito revelado com destaque */
+.qz-gab{display:flex;align-items:center;gap:12px;background:#ecfdf3;border:1px solid #b7ebc9;border-radius:14px;padding:10px 14px;margin:8px 0}
+.qz-gab i{width:42px;height:42px;border-radius:50%;background:#16a34a;color:#fff;font-style:normal;font-size:22px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+.qz-gab span{display:flex;flex-direction:column}.qz-gab small{font-size:11px;font-weight:700;color:#15803d;text-transform:uppercase;letter-spacing:.04em}.qz-gab b{font-size:15px;color:#0f2942}
+.qz-gab.errou{background:#fff7ed;border-color:#fed7aa}.qz-gab.errou small{color:#c2410c}
+.qz-gab.grande{justify-content:center;padding:14px 24px;margin:10px auto;width:max-content;max-width:100%;background:rgba(22,163,74,.16);border-color:rgba(74,222,128,.5)}
+.qz-gab.grande i{width:64px;height:64px;font-size:34px}.qz-gab.grande small{color:#86efac;font-size:13px}.qz-gab.grande b{color:#fff;font-size:24px}
+.qz-alt .qz-ok{color:#15803d;font-weight:700;font-style:normal}
+.qz-hr.cert .qz-hn{background:#16a34a;color:#fff;border-radius:50%}
