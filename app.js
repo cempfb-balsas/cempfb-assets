@@ -1281,7 +1281,7 @@
     else if (S.perfil === 'prof' && pp === 'DIRECAO') { var D = [['hj', '📊 Hoje', telaHoje], ['mu', '📌 Mural', telaMural], ['dr', '📘 Diário', telaDiario], ['es', '📟 Estação', function () { telaEstacao('D'); }], ['en', '✍ Manual', telaPortaria], ['fd', '📅 Sáb/Dom', telaFds], ['rf', '🍽 Refeição', telaRefeicao], ['pd', '🍴 Pedidos', telaPedidos], ['gs', '⚙ Gestão', telaGestao], ['ch', '🛠 Chamados', telaChamados], ['av', '📢 Avisos', telaAvisos]]; D[0][2](); abas(D, 'hj'); }
     else if (S.perfil === 'prof') { var L = [['dr', '📘 Diário', telaDiario], ['mu', '📌 Mural', telaMural], ['pd', '🍴 Minha refeição', telaPedidoRef], ['ca', '🍽 Cardápio', telaCardapio], ['av', '📢 Avisos', telaAvisos]]; L[0][2](); abas(L, 'dr'); }
     else { var A = [['dr', '📘 Diário', telaDiarioAluno], ['rg', '📲 Registrar', telaRegistrar], ['qr', '▣ Meu QR', telaQR], ['ca', '🍽 Cardápio', telaCardapio]]; A[0][2](); abas(A, 'dr'); }
-    sincronizarFila(); badgeAvisos(); if (S.perfil === 'prof') { try { api('murallista').then(function (d) { badgeMural(d.naoLidos); }).catch(function () { }); } catch (e) { } }
+    sincronizarFila(); badgeAvisos(); avisoHorario(); if (S.perfil === 'prof') { try { api('murallista').then(function (d) { badgeMural(d.naoLidos); }).catch(function () { }); } catch (e) { } }
   }
 
   // ---------- v18.4: visita as telas do aluno (somente leitura, 60 min) ----------
@@ -1820,6 +1820,13 @@
     lista();
   }
   // ---------- v20: horario escolar ----------
+  /** v47: mudancas de horario (aluno da turma e professores envolvidos) */
+  function hrVisto() { try { return Number(localStorage.getItem('hr_visto_' + (S.nome || ''))) || 0; } catch (e) { return 0; } }
+  function hrMarca(itens) { var m = 0; itens.forEach(function (x) { if (x.ts > m) m = x.ts; }); try { if (m) localStorage.setItem('hr_visto_' + (S.nome || ''), String(m)); } catch (e) { } }
+  function hrNovos(itens) { var v = hrVisto(); return (itens || []).filter(function (x) { return x.ts > v; }); }
+  function avisoHorario() {
+    api('horariomud').then(function (d) { var n = hrNovos(d.itens); if (!n.length) return; var k = 'hr_av_' + n[0].ts; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { } toast(S.perfil === 'aluno' ? 'O horário da sua turma mudou. Veja em Horário da semana.' : 'Houve mudança no seu horário. Veja em Horário.'); }).catch(function () { });
+  }
   function horHoje(d) { var i = new Date().getDay(); return (i >= 1 && i <= 5 && d.dias[i - 1]) || d.dias[0]; }
   function horCelula(g) { return g ? (g.c === 'ELETIVA' ? 'ELETIVA' : g.c + (g.p ? '-' + g.p : '')) : '—'; }
   var HOR_FIXOS = { '09:00': 'LANCHE', '11:50': 'ALMOÇO', '15:00': 'LANCHE' };
@@ -1858,11 +1865,12 @@
           d.turmas.forEach(function (t) {
             var g = d.grade.filter(function (x) { return x.d === dia && x.s === s && x.t === t; })[0], td = el('td', { txt: horCelula(g), title: g && g.pn ? nomeComp(g.c) + ' · ' + g.pn : '' });
             if (g && d.meus.filter(function (m) { return m.d === g.d && m.s === g.s && m.t === g.t; }).length) td.className = 'meu';
-            if (d.podeEditar) td.onclick = function () { editar(g, t, s); };
+            if (d.confCels && d.confCels.indexOf(dia + '|' + s + '|' + t) >= 0) td.className += ' conf';
+            if (d.podeEditar) td.onclick = function () { if (!horEdita()) { toast(d.confCels && td.className.indexOf('conf') >= 0 ? 'Há conflito aqui. Abra “Conferir a grade” para resolver.' : 'Ligue o “Modo edição” para alterar.'); return; } editar(g, t, s); };
             tr.appendChild(td);
           }); tb.appendChild(tr);
         }); wrap.appendChild(tb); box.appendChild(wrap);
-        if (d.podeEditar) box.appendChild(el('div', { cls: 'muted', style: 'margin-top:6px', txt: 'Toque numa célula para alterar a aula.' }));
+        if (d.podeEditar) box.appendChild(el('div', { cls: 'muted', style: 'margin-top:6px', txt: horEdita() ? 'Modo edição ligado: toque numa célula para alterar a aula.' : 'Modo edição desligado: a grade está protegida contra toques sem querer.' }));
       }
       function editar(g, t, s) {
         var w = janela('Alterar aula'), mt = el('div', { cls: 'msg' }), ic = el('input', { cls: 'fi', value: g ? g.c : '', placeholder: 'Sigla da disciplina (ex.: MAT)', maxlength: '12', list: 'hr-comps' }), ip = el('input', { cls: 'fi', value: g ? g.p : '', placeholder: 'Sigla do professor (ex.: ALVES)', maxlength: '20', list: 'hr-profs' }), go = el('button', { cls: 'prim', txt: 'Salvar' }), dl = el('datalist', { id: 'hr-comps' }), dp = el('datalist', { id: 'hr-profs' }), vp = {};
@@ -1995,13 +2003,19 @@
         if (!prof && !d.turmaHor) { box.textContent = ''; box.appendChild(el('div', { cls: 'muted', txt: 'Ainda não há horário cadastrado para a sua turma.' })); }
         if (prof && modo === 'turma') bar.appendChild(selectTurma());
         bar.appendChild(seg(d.dias.map(function (x) { return [x, d.diasNome[x].slice(0, 3)]; }), dia, function (v) { dia = v; desenha(); }));
+        if (prof && d.gestao) {
+          var nc = (d.confCels || []).length, linhasG = [rotLinha('Conferir a grade', nc ? 'Professor em duas turmas ao mesmo tempo' : 'Nenhum professor em duas turmas ao mesmo tempo', [rotChip(nc ? 'Conflitos' : 'Sem conflitos', nc ? 'st-pendente' : 'st-devolveu'), el('i', { cls: 'chev', txt: '›' })], function () { telaConferir(d); })];
+          if (d.podeEditar) { var sw = iosSw(horEdita(), function (v) { try { localStorage.setItem('hr_edit', v ? '1' : '0'); } catch (e) { } desenha(); }); linhasG.push(el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Modo edição' }), el('small', { txt: 'Liga para tocar numa célula e alterar a aula' })]), sw.box])); }
+          bar.appendChild(el('div', { cls: 'ter-wrap', style: 'margin-top:8px' }, [teGrupo(linhasG)]));
+        }
         var acoes = el('div', { cls: 'au-scan-b', style: 'margin-top:8px' });
         var b1 = el('button', { cls: 'sec', txt: '⬇ Semana em 1 folha' }); b1.onclick = escolhePdf; if (prof || d.turmaHor) acoes.appendChild(b1);
         if (prof) { var bp = el('button', { cls: 'sec', txt: '⬇ PDF da grade inteira' }); bp.onclick = pdfGrade; acoes.appendChild(bp); if (d.podeEditar) { var ba = el('button', { cls: 'sec', txt: 'Ajustes' }); ba.onclick = ajustes; acoes.appendChild(ba); } }
         bar.appendChild(acoes);
       }
       function selectTurma() { var s = selectOf(d.turmas.map(function (t) { return [t, 'Turma ' + t]; }), turma); s.onchange = function () { turma = s.value; desenha(); }; return s; }
-      cx.textContent = ''; cx.appendChild(bar); cx.appendChild(box); barra(); if (prof || d.turmaHor) desenha();
+      var mud = el('div', { cls: 'ter-wrap' }); cx.textContent = ''; cx.appendChild(mud); cx.appendChild(bar); cx.appendChild(box); barra(); if (prof || d.turmaHor) desenha();
+      api('horariomud').then(function (m) { if (!m.itens.length) return; var nv = hrNovos(m.itens).length; mud.appendChild(teSec('Mudou no horário · últimos 7 dias')); mud.appendChild(teGrupo(m.itens.slice(0, 6).map(function (x) { var r = rotLinha(x.texto, x.quando + (prof ? ' · turma ' + x.turma : ''), x.ts > hrVisto() ? [rotChip('novo', 'st-enviado')] : []); r.style.cursor = 'default'; return r; }))); hrMarca(m.itens); if (nv) setTimeout(function () { badgeAvisos(); }, 0); }).catch(function () { });
     }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
   }
   // ---------- v28: Delegacoes e Conselho de Classe ----------
@@ -3672,6 +3686,60 @@
   }
   function rotChip(txt, cls) { return el('span', { cls: 'status-chip ' + cls, txt: txt }); }
   /* ---- Trilha do bimestre ---- */
+  /* ================= v47: CONFERENCIA DA GRADE ================= */
+  function horEdita() { try { return localStorage.getItem('hr_edit') === '1'; } catch (e) { return false; } }
+  function hrFolha(titulo, msg, opcoes) {
+    var ov = el('div', { cls: 'as-ov' }), fe = function () { ov.remove(); }, no = el('button', { cls: 'as-no', txt: 'Fechar' });
+    var card = el('div', { cls: 'as-card' }, [el('div', { cls: 'as-t' }, [el('b', { txt: titulo }), el('small', { txt: msg })])]);
+    opcoes.forEach(function (o) { var b = el('button', { cls: 'as-ok az', txt: o.t }); if (o.sub) b.appendChild(el('small', { cls: 'as-sub', txt: o.sub })); b.onclick = function () { fe(); o.fn(); }; card.appendChild(b); });
+    no.onclick = fe; ov.onclick = function (e) { if (e.target === ov) fe(); }; ov.appendChild(el('div', { cls: 'as-box' }, [card, no])); document.body.appendChild(ov);
+  }
+  function telaConferir(d0) {
+    var cx = rotJanela('Conferência da grade'), aba = 'conf', D = null;
+    function carrega() { cx.textContent = ''; cx.appendChild(el('div', { cls: 'hr-status', style: 'background:#eef1f8;color:#475569' }, [el('i', { cls: 'hr-spin' }), el('b', { txt: 'Analisando a grade…' })])); api('horarioconf').then(function (r) { D = r; des(); }).catch(function () { cx.textContent = 'Sem conexão.'; }); }
+    function nm(t) { return (D.siglas.filter(function (x) { return x.c === t; })[0] || {}).nome || t; }
+    function des() {
+      cx.textContent = ''; var ok = !D.total;
+      cx.appendChild(el('div', { cls: 'hr-status ' + (ok ? 'ok' : 'ruim') }, [el('b', { txt: ok ? '✓ Grade sem conflitos' : '⚠ ' + D.total + (D.total === 1 ? ' conflito' : ' conflitos') }), el('small', { txt: ok ? 'Nenhum professor está em duas turmas ao mesmo tempo.' : 'Toque num conflito para ver as trocas sugeridas.' })]));
+      var sg = el('div', { cls: 'segmented', style: 'margin:10px 0 4px' }); [['conf', 'Conflitos'], ['regras', 'Regras']].forEach(function (a) { var b = el('button', { cls: aba === a[0] ? 'active' : '', txt: a[1] }); b.onclick = function () { aba = a[0]; des(); }; sg.appendChild(b); }); cx.appendChild(sg);
+      if (aba === 'regras') return regras();
+      if (!D.conflitos.length) cx.appendChild(el('div', { cls: 'ter-nota', style: 'margin-top:14px', txt: 'Tudo certo. A conferência roda de novo sempre que você abrir esta tela.' }));
+      var dias = []; D.conflitos.forEach(function (c) { if (dias.indexOf(c.diaNome) < 0) dias.push(c.diaNome); });
+      dias.forEach(function (dn) {
+        cx.appendChild(teSec(dn)); cx.appendChild(teGrupo(D.conflitos.filter(function (c) { return c.diaNome === dn; }).map(function (c) {
+          var who = (c.profNome || c.prof), tt = c.itens.map(function (i) { return i.t + ' (' + i.c + ')'; }).join(' e ');
+          return rotLinha(c.slot + ' · ' + who, tt, [rotChip(c.sug.length ? c.sug.length + (c.sug.length === 1 ? ' troca' : ' trocas') : 'manual', 'st-pendente'), el('i', { cls: 'chev', txt: '›' })], function () { abre(c); });
+        })));
+      });
+      if (D.nSemProf) { cx.appendChild(teSec('Avisos')); cx.appendChild(teGrupo([rotLinha('Aulas sem professor', D.nSemProf + (D.nSemProf === 1 ? ' aula tem' : ' aulas têm') + ' disciplina e nenhuma sigla de professor', [rotChip(String(D.nSemProf), 'st-leu')], D.semProf.length ? function () { hrFolha('Aulas sem professor', 'Corrija em Horário > Modo edição.', D.semProf.slice(0, 8).map(function (x) { return { t: d0.diasNome[x.dia].slice(0, 3) + ' ' + x.slot + ' · ' + x.t + ' · ' + x.c, fn: function () { } }; })); } : null)])); }
+      if (!D.editar) cx.appendChild(el('div', { cls: 'ter-nota', txt: 'Você acompanha a conferência. As trocas são feitas por quem edita o horário.' }));
+    }
+    function abre(c) {
+      var ops = []; c.sug.forEach(function (x) {
+        var quando = x.a.dia === x.b.dia ? (d0.diasNome[x.b.dia].slice(0, 3) + ' ' + x.b.slot) : (d0.diasNome[x.b.dia].slice(0, 3) + ' ' + x.b.slot);
+        ops.push({ t: 'Turma ' + x.a.turma + ': trocar com ' + quando, sub: nm(x.a.comp) + ' ↔ ' + nm(x.b.comp) + ' · sem novo conflito', fn: function () { aplica(x); } });
+      });
+      if (!c.sug.length) ops.push({ t: 'Sem troca automática segura', sub: 'Altere a célula em Horário > Modo edição.', fn: function () { } });
+      hrFolha(c.slot + ' · ' + (c.profNome || c.prof), d0.diasNome[c.dia] + ' · ' + c.itens.map(function (i) { return i.t; }).join(' e '), D.editar ? ops : [{ t: 'Só quem edita o horário aplica trocas', fn: function () { } }]);
+    }
+    function aplica(x) {
+      api('horariotrocar', { a: x.a, b: x.b }).then(function (r) {
+        if (!r.ok) { toast(r.msg || 'Não foi possível trocar.'); return; }
+        qzDesfazer('Troca feita. Aluno e professor foram avisados.', function () { api('horariotrocar', { a: { dia: x.b.dia, slot: x.b.slot, turma: x.b.turma }, b: { dia: x.a.dia, slot: x.a.slot, turma: x.a.turma }, forcar: true }).then(function () { toast('Troca desfeita'); carrega(); }); });
+        carrega();
+      }).catch(function () { toast('Sem conexão.'); });
+    }
+    function regras() {
+      cx.appendChild(teSec('Pode ficar em várias turmas ao mesmo tempo'));
+      var multi = D.multi.slice(), ls = D.siglas.slice().sort(function (a, b) { var x = D.padrao.indexOf(a.c) >= 0 || multi.indexOf(a.c) >= 0 ? 0 : 1, y = D.padrao.indexOf(b.c) >= 0 || multi.indexOf(b.c) >= 0 ? 0 : 1; return x - y || (a.c < b.c ? -1 : 1); });
+      cx.appendChild(teGrupo(ls.map(function (g) {
+        var on = multi.indexOf(g.c) >= 0, sw = iosSw(on, function (v) { if (!D.editar) { sw.input.checked = !v; toast('Só quem edita o horário muda as regras.'); return; } multi = multi.filter(function (x) { return x !== g.c; }); if (v) multi.push(g.c); api('horarioconfig', { multi: multi }).then(function () { carrega(); }).catch(function () { toast('Sem conexão.'); }); });
+        return el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: g.c + (g.nome ? ' · ' + g.nome : '') }), el('small', { txt: g.n + (g.n === 1 ? ' aula' : ' aulas') })]), sw.box]);
+      })));
+      cx.appendChild(el('div', { cls: 'ter-nota', txt: 'Ligado: a sigla não conta como conflito (ex.: EOA e Eletiva ocupam a escola toda; Tutoria e PV podem juntar turmas). Desligado: o mesmo professor em duas turmas no mesmo horário vira conflito. EOA e Eletiva também nunca entram em troca.' }));
+    }
+    carrega();
+  }
   function telaTrilha() {
     var cx = rotJanela('Trilha do bimestre'); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
     api('trilha').then(function (d) {
@@ -3964,7 +4032,7 @@
       tile('aviso', '#7A1F2B', 'Conselho de Classe', 'Decisões da escola em vigor', telaConselhoAluno),
       tile('camisaM', '#0F766E', 'Eventos', 'Camisa, rifas, trabalhos', function () { subDe(telaEventos, telaDiarioAluno); }),
       tile('doc', '#0288D1', 'Meus trabalhos', 'Enviar ao professor', telaTrabAluno, 'tr'),
-      tile('chamada', '#0B1F4B', 'Horário da semana', 'Suas aulas de cada dia', telaHorario),
+      tile('chamada', '#0B1F4B', 'Horário da semana', 'Suas aulas de cada dia', telaHorario, 'hr'),
       tile('chamada', '#C62828', 'Calendário da turma', 'Provas, trabalhos e entregas', telaCalAluno),
       tile('trilha', '#2563EB', 'Trilha do bimestre', 'Seus marcos, semana a semana', telaTrilha),
       tile('plantao', '#0E7490', 'Plantão com professor', 'Reserve um horário para tirar dúvida', telaPlantao),
@@ -3975,11 +4043,12 @@
       tile('pesquisa', '#BE185D', 'Pesquisa', 'Dê a sua opinião', function () { subDe(telaPesqAluno, telaDiarioAluno); }),
       tile('som', '#475569', 'Teste de rede', 'Velocidade do app', telaRede)]));
     $app.appendChild(p);
-    Promise.all([api('avisos').catch(function () { return { itens: [] }; }), api('trabalunolista').catch(function () { return { itens: [] }; }), api('murallista').catch(function () { return { naoLidos: 0 }; })]).then(function (rs) {
-      selo('mu', rs[2].naoLidos || 0);
+    Promise.all([api('avisos').catch(function () { return { itens: [] }; }), api('trabalunolista').catch(function () { return { itens: [] }; }), api('murallista').catch(function () { return { naoLidos: 0 }; }), api('horariomud').catch(function () { return { itens: [] }; })]).then(function (rs) {
+      selo('mu', rs[2].naoLidos || 0); var nH = hrNovos(rs[3].itens).length; selo('hr', nH);
       var v = avVisto(), nA = rs[0].itens.filter(function (a) { return a.ts > v; }).length, dev = rs[1].itens.filter(function (t) { return t.status === 'DEVOLVIDO'; }).length, ag = rs[1].itens.filter(function (t) { return t.status === 'ENVIADO'; }).length, l = hoje.querySelector('.hj-l'); l.textContent = '';
       selo('av', nA); selo('tr', dev);
       function chip(t, c, fn) { var b = el('button', { cls: 'hj-c ' + c, txt: t }); b.onclick = fn; l.appendChild(b); }
+      if (nH) chip(nH === 1 ? 'O horário da sua turma mudou' : nH + ' mudanças no horário da sua turma', 'a', telaHorario);
       if (dev) chip(dev + (dev === 1 ? ' trabalho devolvido para refazer' : ' trabalhos devolvidos para refazer'), 'rec', telaTrabAluno);
       var mE = rs[2].naoLidosEscola || 0, mT = rs[2].naoLidosTurma || 0;
       if (mE) chip(mE + (mE === 1 ? ' card novo no mural da escola' : ' cards novos no mural da escola'), 'a', function () { murEstado.pasta = 'escola'; subDe(telaMural, telaDiarioAluno); });

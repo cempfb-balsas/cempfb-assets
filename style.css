@@ -896,3 +896,10 @@ button.qz-link{display:block;width:auto;margin:4px auto 0;padding:4px 8px;border
 .qz-gab.grande i{width:64px;height:64px;font-size:34px}.qz-gab.grande small{color:#86efac;font-size:13px}.qz-gab.grande b{color:#fff;font-size:24px}
 .qz-alt .qz-ok{color:#15803d;font-weight:700;font-style:normal}
 .qz-hr.cert .qz-hn{background:#16a34a;color:#fff;border-radius:50%}
+
+/* v47: conferencia da grade */
+.hr-status{border-radius:14px;padding:12px 14px;margin:8px 0;display:flex;flex-direction:column;gap:2px}.hr-status b{font-size:16px}.hr-status small{font-size:13px;opacity:.85}
+.hr-status.ok{background:#ecfdf3;color:#15803d;border:1px solid #b7ebc9}.hr-status.ruim{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+.hr-spin{width:14px;height:14px;border:2px solid #94a3b8;border-top-color:transparent;border-radius:50%;display:inline-block;animation:hrs .8s linear infinite;margin-bottom:2px}@keyframes hrs{to{transform:rotate(360deg)}}
+.hr-t td.conf{background:#fee2e2;color:#991b1b;font-weight:800;position:relative;outline:2px solid #ef4444;outline-offset:-2px}.hr-t td.conf::after{content:'!';position:absolute;top:1px;right:2px;background:#dc2626;color:#fff;border-radius:50%;width:12px;height:12px;font-size:9px;line-height:12px}
+.as-box button .as-sub{display:block;font-size:12px;color:#6c6c70;font-weight:400;margin-top:2px}
