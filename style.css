@@ -866,3 +866,8 @@ button.qz-link{display:block;width:auto;margin:4px auto 0;padding:4px 8px;border
 .qz-undo{position:fixed;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:99998;background:#1c1c1e;color:#fff;border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font-size:14px}
 .qz-undo button{width:auto;margin:0;border:0;background:none;color:#FFD41F;font-weight:700;font-size:14px;min-height:0;padding:0 4px}
 .qz-rel.fim{font-size:34px;color:#cfe3f5}.qz-rel.acerto{color:#4ade80;font-size:44px}
+
+/* v45 */
+.qz-ind{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}.qz-ind div{background:rgba(255,255,255,.1);border-radius:12px;padding:10px 12px}.qz-ind b{display:block;font-size:20px}.qz-ind small{display:block;font-size:11px;color:#cfe3f5;margin-top:2px}
+.qz-motivo{text-align:center;font-size:13px;color:#cfe3f5;margin:0 6px 12px}
+.qz-pt2{font-size:11px;color:#cfe3f5;min-width:34px;text-align:right}
