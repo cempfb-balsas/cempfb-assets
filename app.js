@@ -1828,16 +1828,37 @@
     api('horariomud').then(function (d) { var n = hrNovos(d.itens); if (!n.length) return; var k = 'hr_av_' + n[0].ts; try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { } toast(S.perfil === 'aluno' ? 'O horário da sua turma mudou. Veja em Horário da semana.' : 'Houve mudança no seu horário. Veja em Horário.'); }).catch(function () { });
   }
   function horHoje(d) { var i = new Date().getDay(); return (i >= 1 && i <= 5 && d.dias[i - 1]) || d.dias[0]; }
+  /** v47: uma cor por sigla (grade colorida) */
+  var HOR_COR = { MAT: '#7C3AED', LP: '#2563EB', LI: '#0EA5E9', LE: '#0891B2', LEM: '#0891B2', FIS: '#DC2626', QUI: '#EA580C', BIO: '#16A34A', GEO: '#CA8A04', HIST: '#92400E', SOC: '#B45309', FIL: '#4F46E5', EDF: '#0D9488', ART: '#DB2777', EDG: '#65A30D', PV: '#9333EA', TUT: '#0284C7', EOA: '#0B1F4B', ELETIVA: '#64748B', CIE: '#059669', PROG: '#0F766E', API: '#6D28D9', EMP: '#C2410C', LOGIS: '#1D4ED8' };
+  var HOR_EXTRA = ['#BE185D', '#047857', '#B91C1C', '#1E40AF', '#A21CAF', '#0E7490', '#9A3412', '#3F6212'];
+  function horCor(c) { c = String(c || '').toUpperCase(); if (HOR_COR[c]) return HOR_COR[c]; var h = 0; for (var i = 0; i < c.length; i++) h = (h * 31 + c.charCodeAt(i)) % 997; return c ? HOR_EXTRA[h % HOR_EXTRA.length] : '#94A3B8'; }
   function horCelula(g) { return g ? (g.c === 'ELETIVA' ? 'ELETIVA' : g.c + (g.p ? '-' + g.p : '')) : '—'; }
   var HOR_FIXOS = { '09:00': 'LANCHE', '11:50': 'ALMOÇO', '15:00': 'LANCHE' };
   function telaHorario() {
-    var sh = janelaCheia('Horário escolar'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+    var sh = janelaCheia('Horário escolar'), cx = el('div'); sh.appendChild(cx);
+    var __tp = sh.querySelector('.sh-top'), __fc = __tp && __tp.querySelector('button'); if (__tp) __tp.insertBefore(el('img', { cls: 'hr-logo', src: 'icons/logo-cempfb.png', alt: 'CEMPFB' }), __fc || null); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
     api('horariover').then(function (d) {
-      var prof = !!d.turmas, modo = prof ? 'meus' : 'turma', dia = horHoje(d), turma = prof ? d.turmas[0] : d.turmaHor, box = el('div'), bar = el('div');
+      var prof = !!d.turmas, modo = prof ? 'meus' : 'turma', dia = horHoje(d), turma = prof ? d.turmas[0] : d.turmaHor, box = el('div'), bar = el('div'), vista = 'dia';
       function nomeComp(c) { return d.comps[c] || c; }
       function aulasDia(dd, filtro) { return d.slots.map(function (s) { var g = d.grade.filter(function (x) { return x.d === dd && x.s === s && filtro(x); }); return { s: s, g: g }; }); }
       function linhaAula(s, g, mostraTurma) {
-        return el('div', { cls: 'au-row hr-row' }, [el('span', { cls: 'hr-h', txt: s }), el('div', { cls: 'au-n' }, [el('b', { txt: g ? (nomeComp(g.c) + (mostraTurma ? ' · ' + g.t : '')) : 'Sem aula' }), el('small', { txt: g && g.c !== 'ELETIVA' ? (g.pn || (g.p ? 'Prof. ' + g.p : '')) : '' })])]);
+        return el('div', { cls: 'au-row hr-row hr-cor', style: g ? ('--c:' + horCor(g.c)) : '' }, [el('span', { cls: 'hr-h', txt: s }), el('span', { cls: 'hr-sg', txt: g ? g.c : '—' }), el('div', { cls: 'au-n' }, [el('b', { txt: g ? (nomeComp(g.c) + (mostraTurma ? ' · ' + g.t : '')) : 'Sem aula' }), el('small', { txt: g && g.c !== 'ELETIVA' ? (g.pn || (g.p ? 'Prof. ' + g.p : '')) : '' })])]);
+      }
+      function semana(filtro, mostraTurma) {
+        var wrap = el('div', { cls: 'hr-sem' }), hoje = horHoje(d), hd = el('div', { cls: 'hr-sh' }, [el('span', { txt: 'HORÁRIO' })]);
+        d.dias.forEach(function (x) { hd.appendChild(el('span', { cls: x === hoje ? 'hj' : '', txt: d.diasNome[x].slice(0, 3).toUpperCase() })); }); wrap.appendChild(hd);
+        d.slots.forEach(function (sl, i) {
+          [[2, 'Lanche 09:00 - 09:20'], [5, 'Almoço 11:50 - 13:20'], [7, 'Lanche 15:00 - 15:20']].forEach(function (f) { if (i === f[0]) wrap.appendChild(el('div', { cls: 'hr-sb' }, [el('i', { cls: 'hr-clk' }), el('span', { txt: f[1] })])); });
+          var linha = el('div', { cls: 'hr-sl' }, [el('span', { cls: 'hr-sh2', txt: sl })]);
+          d.dias.forEach(function (x) {
+            var gs = d.grade.filter(function (g) { return g.d === x && g.s === sl && filtro(g); }), g = gs[0];
+            if (!g) { linha.appendChild(el('span', { cls: 'hr-c0', txt: '' })); return; }
+            var sub = g.c === 'ELETIVA' ? '' : (mostraTurma ? gs.map(function (z) { return z.t; }).join(' · ') : (g.p ? 'Prof. ' + g.p.charAt(0) + g.p.slice(1).toLowerCase() : ''));
+            var c = el('span', { cls: 'hr-c1' + (x === hoje ? ' hj' : ''), style: '--c:' + horCor(g.c), title: nomeComp(g.c) + (g.pn ? ' · ' + g.pn : '') }, [el('b', { txt: g.c, style: g.c.length > 5 ? 'font-size:9.5px' : '' }), el('small', { txt: sub })]); linha.appendChild(c);
+          });
+          wrap.appendChild(linha);
+        });
+        box.appendChild(wrap);
       }
       function desenha() {
         box.textContent = '';
@@ -1845,6 +1866,7 @@
         if (modo === 'geral') { grade(); return; }
         var lista = el('div', { cls: 'au-list' });
         var filtro = modo === 'meus' ? function (x) { return !!d.meus.filter(function (m) { return m.d === x.d && m.s === x.s && m.t === x.t; }).length; } : function (x) { return x.t === turma; };
+        if (vista === 'sem') { semana(filtro, modo === 'meus'); return; }
         var qtd = 0;
         aulasDia(dia, filtro).forEach(function (o) {
           if (HOR_FIXOS[o.s]) return;
@@ -1863,8 +1885,8 @@
           if (i === 7) tb.appendChild(el('tr', {}, [el('td', { cls: 'hr-f', colspan: String(d.turmas.length + 1), txt: '15:00 · LANCHE' })]));
           var tr = el('tr', {}, [el('th', { txt: s })]);
           d.turmas.forEach(function (t) {
-            var g = d.grade.filter(function (x) { return x.d === dia && x.s === s && x.t === t; })[0], td = el('td', { txt: horCelula(g), title: g && g.pn ? nomeComp(g.c) + ' · ' + g.pn : '' });
-            if (g && d.meus.filter(function (m) { return m.d === g.d && m.s === g.s && m.t === g.t; }).length) td.className = 'meu';
+            var g = d.grade.filter(function (x) { return x.d === dia && x.s === s && x.t === t; })[0], td = g ? el('td', { cls: 'hr-c', style: '--c:' + horCor(g.c), title: g.pn ? nomeComp(g.c) + ' · ' + g.pn : '' }, [el('b', { txt: g.c }), el('small', { txt: g.c === 'ELETIVA' ? '' : (g.p || '') })]) : el('td', { txt: '—' });
+            if (g && d.meus.filter(function (m) { return m.d === g.d && m.s === g.s && m.t === g.t; }).length) td.className += ' meu';
             if (d.confCels && d.confCels.indexOf(dia + '|' + s + '|' + t) >= 0) td.className += ' conf';
             if (d.podeEditar) td.onclick = function () { if (!horEdita()) { toast(d.confCels && td.className.indexOf('conf') >= 0 ? 'Há conflito aqui. Abra “Conferir a grade” para resolver.' : 'Ligue o “Modo edição” para alterar.'); return; } editar(g, t, s); };
             tr.appendChild(td);
@@ -2002,7 +2024,8 @@
         if (prof || opts.length > 1) bar.appendChild(seg(opts, modo, function (v) { modo = v; barra(); desenha(); }));
         if (!prof && !d.turmaHor) { box.textContent = ''; box.appendChild(el('div', { cls: 'muted', txt: 'Ainda não há horário cadastrado para a sua turma.' })); }
         if (prof && modo === 'turma') bar.appendChild(selectTurma());
-        bar.appendChild(seg(d.dias.map(function (x) { return [x, d.diasNome[x].slice(0, 3)]; }), dia, function (v) { dia = v; desenha(); }));
+        if (modo !== 'geral') bar.appendChild(seg([['dia', 'Dia'], ['sem', 'Semana']], vista, function (v) { vista = v; barra(); desenha(); }));
+        if (modo === 'geral' || vista === 'dia') bar.appendChild(seg(d.dias.map(function (x) { return [x, d.diasNome[x].slice(0, 3)]; }), dia, function (v) { dia = v; desenha(); }));
         if (prof && d.gestao) {
           var nc = (d.confCels || []).length, linhasG = [rotLinha('Conferir a grade', nc ? 'Professor em duas turmas ao mesmo tempo' : 'Nenhum professor em duas turmas ao mesmo tempo', [rotChip(nc ? 'Conflitos' : 'Sem conflitos', nc ? 'st-pendente' : 'st-devolveu'), el('i', { cls: 'chev', txt: '›' })], function () { telaConferir(d); })];
           if (d.podeEditar) { var sw = iosSw(horEdita(), function (v) { try { localStorage.setItem('hr_edit', v ? '1' : '0'); } catch (e) { } desenha(); }); linhasG.push(el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Modo edição' }), el('small', { txt: 'Liga para tocar numa célula e alterar a aula' })]), sw.box])); }
