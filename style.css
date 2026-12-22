@@ -960,3 +960,37 @@ button.qz-link{display:block;width:auto;margin:4px auto 0;padding:4px 8px;border
 .al-leg .al-c{display:inline-block;min-height:0;width:12px;height:12px;border-radius:3px;margin:0;padding:0}
 .al-leg .al-c.ocup{border-left:1.5px solid transparent}
 .al-leg .al-c.ocup{border:1px solid #94a3b8}
+
+/* ===== v50: ENEM aulao (Auditorio, Lixeira, pausa, revelacao, ENEM em Meus prazos) ===== */
+.logo-cempfb-topo.esq{margin:0;height:26px}
+.enem-wrap .segmented button.tb2{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;gap:1px}
+.tb2a{font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;opacity:.7}.tb2b{font-size:12px}
+.lista-questoes::after{content:'';flex:0 0 14px}
+.q-chip.e-live .q-dot{width:11px;height:11px;animation:none;background:conic-gradient(#16a34a var(--p,0%),rgba(120,130,150,.35) 0)}
+.qz-wrap button.qz-lx{width:auto;margin:0;min-height:0;padding:4px 8px;border:0;background:none;color:#8e8e93;font-size:17px;position:relative;line-height:1}
+.qz-lx i{position:absolute;top:-2px;right:-2px;min-width:15px;height:15px;border-radius:8px;background:#E1141C;color:#fff;font-style:normal;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}.qz-lx i.v{display:none}
+button.qz-mini{width:auto;margin:0 0 0 6px;min-height:0;padding:6px 11px;border-radius:8px;border:0;background:#EAF1FB;color:#0A3BD2;font-size:12.5px;font-weight:600}
+button.qz-mini.ver{background:#fde8e8;color:#E1141C}
+button.qz-lixo{display:block;width:auto;margin:22px auto 6px;padding:6px 10px;border:0;background:none;color:#8e8e93;font-size:12px;min-height:0}
+.qz-senha-bx{padding:0 16px 14px}.qz-senha-bx input{width:100%;box-sizing:border-box}.qz-senha-er{color:#E1141C;font-size:12.5px;min-height:16px;margin-top:6px}
+.qz-nav{display:flex;gap:8px;margin:12px 0 4px}.qz-nav button{margin:0;min-height:42px;border-radius:10px;border:0;background:#EAF1FB;color:#0B2564;font-size:15px;font-weight:600;width:auto}
+.qz-nav button:first-child,.qz-nav button:last-child{flex:0 0 52px;font-size:22px}.qz-nav button.pz{flex:1}.qz-nav button:disabled{opacity:.35}
+.qz-veil{text-align:center;margin:26px auto;padding:26px 16px;border-radius:18px;background:rgba(255,255,255,.1);max-width:420px}.qz-veil b{display:block;font-size:44px;font-weight:800}.qz-veil span{display:block;margin-top:6px;font-size:18px;color:#cfe3f5}
+@keyframes qzGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes qzPop{0%{transform:scale(.94)}55%{transform:scale(1.06)}100%{transform:scale(1)}}
+@keyframes qzFade{to{opacity:.3}}
+@keyframes qzGlow{0%{box-shadow:0 0 0 0 rgba(34,197,94,.55)}100%{box-shadow:0 0 0 14px rgba(34,197,94,0)}}
+.qz-hb.anim .qz-ht i{transform-origin:left center;animation:qzGrow .9s cubic-bezier(.34,1.3,.64,1) both}
+.qz-hb.anim .qz-hr:not(.cert){animation:qzFade .6s .9s both}
+.qz-hb.anim .qz-hr.cert .qz-ht{animation:qzGlow 1s 1s ease-out 1}
+.qz-gab.anim{animation:qzPop .6s .9s cubic-bezier(.34,1.56,.64,1) both}.qz-gab.anim i{animation:qzGlow 1.1s 1.1s ease-out 2}
+.qz-alts.anim .qz-alt.ok{animation:qzPop .6s cubic-bezier(.34,1.56,.64,1) both}.qz-alts.anim .qz-alt:not(.ok){animation:qzFade .5s .1s both}
+@media (prefers-reduced-motion:reduce){.qz-hb.anim .qz-ht i,.qz-hb.anim .qz-hr,.qz-gab.anim,.qz-gab.anim i,.qz-alts.anim .qz-alt{animation:none!important}}
+/* ENEM em Meus prazos */
+.prz-enem{margin:12px 0;border-radius:16px;padding:14px 16px;color:#fff;background:#0B2564;border-left:6px solid #0A3BD2}
+.prz-enem.am{border-left-color:#FFB020}.prz-enem.vm{border-left-color:#E1141C}
+.prz-enem .pe-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.prz-enem small{font-size:12px;font-weight:600;color:#cfe0ff}
+.prz-enem em{font-style:normal;font-size:11px;font-weight:700;padding:3px 9px;border-radius:10px;background:#EAF1FB;color:#0B2564}.prz-enem.vm em{background:#E1141C;color:#fff}.prz-enem.am em{background:#FFE3A6;color:#5a3a00}
+.prz-enem .pe-n{display:flex;align-items:baseline;gap:8px;margin-top:6px}.prz-enem .pe-n b{font-size:42px;font-weight:800;line-height:1}.prz-enem .pe-n span{font-size:16px;color:#cfe0ff}
+.prz-enem .pe-d{font-size:13px;margin-top:2px;color:#cfe0ff}.prz-enem .pe-t{font-size:13.5px;margin-top:8px;line-height:1.4}
+.qz-hr.cert .qz-hn{border-radius:10px!important}
