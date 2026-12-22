@@ -3857,7 +3857,7 @@
   function qzMed(x) { return Number(x).toFixed(1).replace('.', ','); }
   function qzLogoAdd(doc, logo, x, y, h, centro) { if (!logo) return 0; var w = h * logo.w / logo.h; try { doc.addImage(logo.d, 'PNG', centro ? x - w / 2 : x, y, w, h); } catch (e) { return 0; } return w; }
   function qzTrofeuPdf(J, r, esc, top3, logo) {
-    var doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = 297, H = 210, D = esc === 'int' ? r.inteiro : r.sessao, t = D.turmas[0], prev = !(t && t.media > 0);
+    var doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }), W = 297, H = 210, D = esc === 'int' ? r.inteiro : r.sessao, t = D.turmas[0], prev = !(t && t.media > 0);
     doc.setFillColor(QZ_GE[0], QZ_GE[1], QZ_GE[2]); doc.rect(0, 0, W, H, 'F');
     doc.setDrawColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); doc.setLineWidth(2.4); doc.rect(8, 8, W - 16, H - 16); doc.setDrawColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.setLineWidth(0.8); doc.rect(12, 12, W - 24, H - 24);
     qzLogoAdd(doc, logo, W / 2, 18, 22, true);
@@ -3875,7 +3875,7 @@
 
   /** Troféu · modelo "tela vencedora": fundo azul-marinho, logos CEMPFB + ENEM, troféu e média; complementa o troféu claro (que continua) */
   function qzTrofeuTelaPdf(J, r, esc, top3, im) {
-    var doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = 297, H = 210, D = esc === 'int' ? r.inteiro : r.sessao, t = D.turmas[0], prev = !(t && t.media > 0), i, g = function (o) { return new doc.GState({ opacity: o }); };
+    var doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }), W = 297, H = 210, D = esc === 'int' ? r.inteiro : r.sessao, t = D.turmas[0], prev = !(t && t.media > 0), i, g = function (o) { return new doc.GState({ opacity: o }); };
     var C0 = [16, 62, 150], C1 = [4, 13, 36];
     doc.setFillColor(C1[0], C1[1], C1[2]); doc.rect(0, 0, W, H, 'F');
     for (i = 0; i <= 26; i++) { var f = i / 26, rad = 175 * (1 - f) + 14 * f; doc.setFillColor(Math.round(C1[0] + (C0[0] - C1[0]) * f), Math.round(C1[1] + (C0[1] - C1[1]) * f), Math.round(C1[2] + (C0[2] - C1[2]) * f)); doc.circle(W / 2, 92, rad, 'F'); }
@@ -4005,9 +4005,18 @@
       if (!ok) { mur.appendChild(el('div', { cls: 'ter-nota', txt: 'Ainda não há turma vencedora para publicar.' })); return; }
       var bt2 = el('button', { cls: 'row lnk' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Mural da turma ' + t.turma }), el('small', { txt: 'Card de parabéns só para a turma vencedora' })]), el('i', { cls: 'chev', txt: '›' })]); bt2.onclick = function () { publica('TURMA', bt2); }; L.push(bt2);
       if (r0.gestao) { var bt1 = el('button', { cls: 'row lnk' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Mural da Escola' }), el('small', { txt: 'Todos os alunos e professores veem · só a gestão' })]), el('i', { cls: 'chev', txt: '›' })]); bt1.onclick = function () { publica('ESCOLA', bt1); }; L.push(bt1); }
-      mur.appendChild(teGrupo(L)); mur.appendChild(el('div', { cls: 'ter-nota', txt: 'O card traz só a turma e a média, sem nome de aluno. Fica 30 dias no mural.' }));
+      mur.appendChild(teGrupo(L)); mur.appendChild(el('div', { cls: 'ter-nota', txt: 'O card traz a turma, a média e o PDF do troféu, sem nome de aluno. Fica 30 dias no mural.' }));
     }
-    function publica(dest, b) { b.disabled = true; api('quizmural', { id: id, destino: dest }).then(function (r) { b.disabled = false; toast(r.ok ? 'Publicado no mural' : (r.msg || 'Não publicou')); }).catch(function () { b.disabled = false; toast('Sem conexão'); }); }
+    function publica(dest, b) {
+      b.disabled = true; var t = dono();
+      /* anexa o Troféu (tela vencedora), sem nomes de alunos; se não der para gerar, publica só o texto */
+      Promise.all([DocGen.lib(), qzLogoPng(), qzImgPng('icons/logo-enem.png'), qzImgPng('icons/trofeu.png')]).then(function (rs) {
+        try { var d = qzTrofeuTelaPdf(window.jspdf.jsPDF, r0, esc, false, { cempfb: rs[1], enem: rs[2], trofeu: rs[3] }).output('datauristring'); return d.split(',')[1] || ''; } catch (e) { return ''; }
+      }).catch(function () { return ''; }).then(function (b64) {
+        var q = { id: id, destino: dest }; if (b64) { q.dados = b64; }
+        return api('quizmural', q);
+      }).then(function (r) { b.disabled = false; toast(r.ok ? (r.anexo ? 'Publicado no mural com o PDF do troféu' : 'Publicado no mural') : (r.msg || 'Não publicou')); }).catch(function () { b.disabled = false; toast('Sem conexão'); });
+    }
     bt.onclick = function () {
       var t = dono() || { turma: 'previa' }; if (!swT.input.checked && !swA.input.checked && !swV.input.checked) { msg.textContent = 'Marque pelo menos um documento.'; return; }
       msg.textContent = ''; bt.disabled = true; bt.textContent = 'Gerando…';
