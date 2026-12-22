@@ -3907,7 +3907,7 @@
     if (top3 && D.top.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(150, 190, 255); doc.text('DESTAQUES DO AULÃO', W / 2, 171.2, { align: 'center' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(255, 255, 255); D.top.slice(0, 3).forEach(function (a, k) { doc.text((k + 1) + 'º  ' + a.nome + ' · ' + a.turma + ' · ' + a.pts + ' acertos', W / 2, 176.4 + k * 5, { align: 'center' }); }); yq = 192.5; }
     doc.setFont('helvetica', 'italic'); doc.setFontSize(12); doc.setTextColor(225, 234, 255); doc.text('"O que construímos hoje definirá nosso amanhã!"', W / 2, yq, { align: 'center' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(150, 168, 205); doc.text('Centro Educa Mais Padre Fábio Bertagnolli · Balsas, Maranhão · ' + qzDataBR(r.data), W / 2, H - 11.5, { align: 'center' });
-    var cs = [[0, 75, 135], [52, 199, 89], [245, 183, 0], [0, 174, 239], [227, 30, 36]]; cs.forEach(function (c, k) { doc.setFillColor(c[0], c[1], c[2]); doc.rect(W / 2 - 50 + k * 20, H - 5.6, 20, 1.4, 'F'); });
+
     return doc;
   }
   function qzAtaPdf(J, r, esc, logo) {
@@ -3979,11 +3979,11 @@
     ov.appendChild(el('div', { cls: 'vc2-top' }, [el('img', { cls: 'c', src: 'icons/logo-cempfb.png', alt: 'CEMPFB' }), el('span', { cls: 'vc2-enem' }, [el('img', { src: 'icons/logo-enem.png', alt: 'ENEM' })]), el('span', { cls: 'vc2-ed', txt: 'AULÃO ENEM ' + String(r0.data || '').slice(0, 4) }), el('span', { cls: 'vc2-sp' }), el('span', { cls: 'vc2-pill', txt: 'TURMA VENCEDORA' })].concat(bs)));
     var pd = el('div', { cls: 'vc2-pd' }); D.turmas.slice(1, 4).forEach(function (x, i) { if (x.media > 0) pd.appendChild(el('span', { txt: (i + 2) + 'º  ' + x.turma + ' · ' + qzMed(x.media) })); });
     var tl = el('div', { cls: 'vc2-tl' }); ['#0A3BD2', '#fff', '#E1141C'].forEach(function (c) { var q = el('i'); q.style.background = c; tl.appendChild(q); });
-    var bar = el('div', { cls: 'vc2-bar' }); ['#004B87', '#34C759', '#F5B700', '#00AEEF', '#E31E24'].forEach(function (c) { var q = el('i'); q.style.background = c; bar.appendChild(q); });
+
     ov.appendChild(el('div', { cls: 'vc2-main' }, [el('div', { cls: 'vc2-tr' }, [el('img', { src: 'icons/trofeu.png', alt: '' })]), el('div', { cls: 'vc2-n' + (prev ? ' pv' : ''), txt: prev ? 'XXX ADM' : String(t.turma) }), tl,
       el('div', { cls: 'vc2-cd' }, [el('small', { txt: prev ? 'PRÉVIA · SEM RESULTADO' : 'MÉDIA DA TURMA' }), el('b', { txt: prev ? '-- acertos' : qzMed(t.media) + ' acertos' }), el('span', { txt: prev ? 'O nome da turma e a média aparecem aqui quando houver respostas' : 'por aluno, em ' + D.total + ' questões · ' + (esc === 'int' ? 'todas as disciplinas' : r0.area) })]), pd,
       el('div', { cls: 'vc2-q', txt: '“O que construímos hoje definirá nosso amanhã!”' })]));
-    ov.appendChild(el('div', {}, [el('div', { cls: 'vc2-ft', txt: 'Centro Educa Mais Padre Fábio Bertagnolli · Balsas, Maranhão · ' + qzDataBR(r0.data) }), bar]));
+    ov.appendChild(el('div', {}, [el('div', { cls: 'vc2-ft', txt: 'Centro Educa Mais Padre Fábio Bertagnolli · Balsas, Maranhão · ' + qzDataBR(r0.data) })]));
     document.body.appendChild(ov);
   }
   function qzPdfTela(id, r0) {
