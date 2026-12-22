@@ -996,3 +996,12 @@ button.qz-lixo{display:block;width:auto;margin:22px auto 6px;padding:6px 10px;bo
 .qz-hr.cert .qz-hn{border-radius:10px!important}
 .qz-tr{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin-right:4px;border-radius:10px;font-size:16px;color:#8e8e93;opacity:.8}.qz-tr:active{background:#fde8e8}
 .qz-wrap button.qz-rev,button.qz-rev{margin:8px 0 12px}
+/* v54: controles do professor dentro da projeção */
+.qz-ctl{display:flex;flex-direction:column;gap:10px;margin:16px auto 6px;max-width:560px;width:100%}
+.qz-ctl .qz-cm{background:#fff;color:#0B2564;font-size:19px;padding:15px;margin:0;border-radius:14px;font-weight:800}
+.qz-ctl .qz-cp{font-size:16px;padding:12px;background:rgba(255,255,255,.14);color:#fff;margin:0;border-radius:12px}
+.qz-cds{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.qz-cd{min-width:42px;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:13px;font-weight:700;text-align:center}
+.qz-cd.rev{background:#16a34a}.qz-cd.closed,.qz-cd.pausa{background:#f59e0b;color:#1c1400}
+.qz-cd.live{background:linear-gradient(90deg,#3B82F6 var(--p,0%),rgba(255,255,255,.18) var(--p,0%))}
+.qz-cd.cur{outline:2px solid #fff;outline-offset:1px}

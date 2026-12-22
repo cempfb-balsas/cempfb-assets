@@ -3737,7 +3737,7 @@
         api('quizcontrole', { id: id }).then(function (r) {
           if (r && r.ok) {
             if (qzVelho(esp, r)) { pol = setTimeout(consulta, 800); return; } if (esp && Date.now() <= esp.ate) esp.ate = 0; est = r; off = r.agora - Date.now();
-            if (arr === null) { arr = String(r.gab || '').split('').filter(Boolean); if (!arr.length) arr = ['']; if (!v) v = arr.filter(Boolean).length ? 'palco' : 'cad'; if (v === 'palco' && !x0.qAtiva) sel = r.p.qAtiva || 1; }
+            if (arr === null) { arr = String(r.gab || '').split('').filter(Boolean); if (!arr.length) arr = ['']; if (!v) v = arr.filter(Boolean).length ? 'palco' : 'cad'; if (v === 'palco') sel = qzAtual(r.p); }
             var kk = r.p.status + '|' + r.p.qAtiva + '|' + r.p.rev.join(',') + '|' + (r.podeApagar ? 1 : 0); if (v === 'cad' && kk === kCad) { /* gabarito: nada se redesenha sozinho */ } else { kCad = kk; des(); }
           } pol = setTimeout(consulta, 3000);
         }).catch(function () { pol = setTimeout(consulta, 5000); });
@@ -3776,7 +3776,7 @@
         var gr = el('div', { cls: 'gabarito-grid' }); ALT.forEach(function (a) { var b = el('button', { cls: 'btn-alt' + (arr[sel - 1] === a ? ' correta' : ''), txt: a }); b.onclick = function () { define(a); }; gr.appendChild(b); });
         caixa.appendChild(el('div', { cls: 'group', style: 'padding:12px' }, [gr, el('div', { cls: 'gabarito-status', txt: aviso || ('Questão ' + sel + ' · visível só para você') })]));
         var ir = el('button', { cls: 'btn-submit', txt: enc ? 'Ver resultado e ranking' : 'Ir para o aulão ›' }); ir.disabled = !enc && !nq();
-        ir.onclick = function () { if (enc) { telaProjecao(id, true); return; } v = 'palco'; sel = Math.min(est.p.qAtiva || 1, nq()) || 1; des(); }; caixa.appendChild(ir);
+        ir.onclick = function () { if (enc) { telaProjecao(id, true); return; } v = 'palco'; sel = Math.min(qzAtual(est.p), nq()) || 1; des(); }; caixa.appendChild(ir);
       }
       function define(letra) {
         if (est.p.status === 'ENCERRADA') { toast('Sessão encerrada.'); return; }
@@ -3786,8 +3786,9 @@
       /* ---------- tela 2: aulao (liberar -> projetar -> revelar -> proxima) ---------- */
       function rest() { return est.p.fim - (Date.now() + off); }
       function estadoQ(n) { var p = est.p; if (p.status === 'PAUSADA' && p.qAtiva === n) return 'pausa'; if (p.rev.indexOf(n) >= 0) return 'rev'; if (p.qAtiva === n) return rest() > 0 ? 'live' : 'closed'; return 'idle'; }
-      function liberar() {
-        var p = est.p; esp = { n: sel, antFim: p.fim, ate: Date.now() + 12000 }; p.qAtiva = sel; p.fim = Date.now() + off + seg * 1000; p.rev = p.rev.filter(function (x) { return x !== sel; }); est.cont = { A: 0, B: 0, C: 0, D: 0, E: 0 }; est.n = 0; brilho = true; des(); if (projAuto()) telaProjecao(id, false, { r: est, off: off, esp: esp });
+      function ctlObj() { return { est: function () { return est; }, off: function () { return off; }, esp: function () { return esp; }, seg: function () { return seg; }, libera: function (n) { sel = n; liberar(true); }, pausa: pausar, retoma: retomar, revela: function () { sel = est.p.qAtiva || sel; revelar(); } }; }
+      function liberar(semProj) {
+        var p = est.p; esp = { n: sel, antFim: p.fim, ate: Date.now() + 12000 }; p.qAtiva = sel; p.fim = Date.now() + off + seg * 1000; p.rev = p.rev.filter(function (x) { return x !== sel; }); est.cont = { A: 0, B: 0, C: 0, D: 0, E: 0 }; est.n = 0; brilho = true; des(); if (!semProj && projAuto()) telaProjecao(id, false, { r: est, off: off, esp: esp, ctl: ctlObj() });
         api('quizabrir', { id: id, n: sel, seg: seg }).then(function (r) { if (r && r.ok === false) { esp = null; toast(r.msg || 'Não liberou.'); } consulta(); }).catch(function () { esp = null; toast('Sem conexão.'); consulta(); });
       }
       function pausar() { api('quizpausar', { id: id }).then(function (r) { if (r && r.ok === false && r.msg) toast(r.msg); consulta(); }).catch(function () { toast('Sem conexão.'); }); }
@@ -3841,7 +3842,7 @@
           [bt, fq, pend, chG, nav, barG, passos, gAu].forEach(function (nd) { if (nd) caixa.appendChild(nd); }); caixa.appendChild(pdfBtn());
           pinta(); brilho = false; tmr = setInterval(pinta, 300);
         }
-        var pj = el('button', { cls: 'btn-submit sec', style: 'flex:1;margin:0', txt: 'Abrir projeção' }); pj.onclick = function () { telaProjecao(id, false, { r: est, off: off, esp: esp }); };
+        var pj = el('button', { cls: 'btn-submit sec', style: 'flex:1;margin:0', txt: 'Abrir projeção' }); pj.onclick = function () { telaProjecao(id, false, { r: est, off: off, esp: esp, ctl: ctlObj() }); };
         var vivo = !enc && p.qAtiva && rest() > 0, est1 = enc ? ['Encerrada', 'qz-st cinza'] : (p.status === 'PAUSADA' ? ['Em pausa', 'qz-st ambar'] : (vivo ? ['Ao vivo', 'qz-st verde'] : (p.qAtiva ? ['Questão encerrada', 'qz-st cinza'] : ['Aguardando liberação', 'qz-st ambar'])));
         var rkb = el('button', { cls: 'btn-submit sec', style: 'flex:1;margin:0', txt: 'Ver ranking' }); rkb.onclick = function () { telaProjecao(id, true); };
         caixa.appendChild(el('div', { cls: 'qz-linha' }, [pj, rkb, el('span', { cls: est1[1], txt: '● ' + est1[0] })]));
@@ -3949,7 +3950,9 @@
     document.body.appendChild(ov); setTimeout(function () { try { inp.focus(); } catch (x) { } }, 50);
   }
   /** barra de aviso com Desfazer (acao destrutiva sem confirmacao previa) */
-  function projAuto() { try { return localStorage.getItem('qz_proj_auto') === '1'; } catch (x) { return false; } }
+  function projAuto() { try { return localStorage.getItem('qz_proj_auto') !== '0'; } catch (x) { return true; } }
+  /** questão em andamento: a ao vivo/encerrada sem revelar, senão a primeira ainda não revelada */
+  function qzAtual(p) { var N = p.nq || 1, a = p.qAtiva; if (a && p.rev.indexOf(a) < 0) return a; for (var n = (a || 0) + 1; n <= N; n++) if (p.rev.indexOf(n) < 0) return n; for (var m = 1; m <= N; m++) if (p.rev.indexOf(m) < 0) return m; return N; }
   function qzDesfazer(msg, fn) {
     var old = document.querySelector('.qz-undo'); if (old) old.remove();
     var b = el('button', { txt: 'Desfazer' }), bar = el('div', { cls: 'qz-undo' }, [el('span', { txt: msg }), b]), t = setTimeout(function () { bar.remove(); }, 5000);
@@ -3981,6 +3984,30 @@
     var animKey = '', animAte = 0, lastRes = null, pol = null, modo = resultado ? 'res' : 'ao', auto = !resultado, aba = 'ses', off = est0 ? est0.off : 0, last = est0 ? est0.r : null, desk = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
     function fs() { try { if (document.fullscreenElement) { document.exitFullscreen(); } else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); } catch (x) { } }
     function live() { return document.body.contains(wrap); }
+    function espAtual() { return est0 ? (est0.ctl ? est0.ctl.esp() : est0.esp) : null; }
+    var mainFn = null;
+    function qEst(r, n) { var p = r.p; if (p.status === 'PAUSADA' && p.qAtiva === n) return 'pausa'; if (p.rev.indexOf(n) >= 0) return 'rev'; if (p.qAtiva === n) return (p.fim - (Date.now() + off)) > 0 ? 'live' : 'closed'; return 'idle'; }
+    function toque(b, fn) { var t = 0; b.addEventListener('pointerdown', function (ev) { t = Date.now(); ev.preventDefault(); fn(); }); b.addEventListener('click', function () { if (Date.now() - t > 800) fn(); }); }
+    function apos() { var c = est0.ctl; last = c.est() || last; off = c.off(); desAo(); clearTimeout(pol); pol = setTimeout(tick, 450); }
+    /* controles do professor dentro da projeção: Revelar/Liberar/Próxima, bolinhas das questões e Pausa */
+    function faixaCtl(r) {
+      var c = est0 && est0.ctl; mainFn = null; if (!c || r.p.status === 'ENCERRADA') return null;
+      var p = r.p, N = p.nq || 0, a = p.qAtiva || 0, e = a ? qEst(r, a) : 'idle', prox = 0, n;
+      for (n = a + 1; n <= N && !prox; n++) if (qEst(r, n) === 'idle') prox = n; for (n = 1; n <= N && !prox; n++) if (qEst(r, n) === 'idle') prox = n;
+      var main = el('button', { cls: 'btn-submit qz-cm' }), fn;
+      if (e === 'live') { main.textContent = 'Revelar agora'; fn = function () { c.revela(); apos(); }; }
+      else if (e === 'closed') { main.textContent = 'Revelar resposta'; fn = function () { c.revela(); apos(); }; }
+      else if (e === 'pausa') { main.textContent = 'Retomar'; fn = function () { c.retoma(); clearTimeout(pol); pol = setTimeout(tick, 350); }; }
+      else if (prox) { main.textContent = (e === 'rev' ? 'Próxima questão ' + prox + ' ›' : 'Liberar questão ' + prox) + ' · ' + c.seg() + ' s'; fn = function () { c.libera(prox); apos(); }; }
+      else { main.textContent = 'Ver ranking'; fn = function () { auto = false; modo = 'res'; tick(); }; }
+      mainFn = fn; if (document.fullscreenElement) return null;
+      toque(main, fn); var box = el('div', { cls: 'qz-ctl' }, [main]), ds = el('div', { cls: 'qz-cds' });
+      for (n = 1; n <= N; n++) { var st = qEst(r, n), d = el('span', { cls: 'qz-cd ' + st + (n === a ? ' cur' : ''), txt: 'Q' + n }); if (st === 'live') d.style.setProperty('--p', Math.max(0, Math.min(100, 100 * (1 - (p.fim - (Date.now() + off)) / ((p.seg || 60) * 1000)))) + '%'); ds.appendChild(d); }
+      box.appendChild(ds);
+      if (e !== 'pausa') { var pz = el('button', { cls: 'btn-submit sec qz-cp', txt: 'Pausa' }); toque(pz, function () { c.pausa(); clearTimeout(pol); pol = setTimeout(tick, 350); }); box.appendChild(pz); }
+      return box;
+    }
+    document.addEventListener('keydown', function kd(ev) { if (!live()) { document.removeEventListener('keydown', kd); return; } if (modo !== 'ao' || !est0 || !est0.ctl || ev.target !== document.body) return; if ((ev.key === ' ' || ev.key === 'Enter') && mainFn) { ev.preventDefault(); mainFn(); } else if ((ev.key === 'p' || ev.key === 'P') && last && last.p.status !== 'PAUSADA') { est0.ctl.pausa(); clearTimeout(pol); pol = setTimeout(tick, 350); } });
     function cabeca(tit) {
       var v = el('button', { cls: 'qz-fs', txt: modo === 'res' ? 'Voltar ao vivo' : 'Ver ranking' }); v.onclick = function () { auto = false; modo = modo === 'res' ? 'ao' : 'res'; tick(); };
       var bs = [v]; if (modo === 'res' && lastRes && lastRes.ok && lastRes.pdf) { var bpdf = el('button', { cls: 'qz-fs', txt: 'Gerar PDF' }); bpdf.onclick = function () { qzPdfTela(id, lastRes); }; bs.push(bpdf); }
@@ -4016,7 +4043,7 @@
       clearTimeout(pol); if (!live()) return;
       if (modo === 'res') { if (!wrap.firstChild) wrap.appendChild(el('div', { cls: 'qz-vazio', txt: 'Carregando…' })); res(); return; }
       api('quizcontrole', { id: id }).then(function (r) {
-        if (!live()) return; if (r && r.ok && qzVelho(est0 && est0.esp, r)) { pol = setTimeout(tick, 700); return; } if (r && r.ok) { if (est0 && est0.esp && Date.now() <= est0.esp.ate) est0.esp.ate = 0; last = r; off = r.agora - Date.now(); if (auto && r.p.status === 'ENCERRADA') { modo = 'res'; tick(); return; } }
+        if (!live()) return; if (r && r.ok && qzVelho(espAtual(), r)) { pol = setTimeout(tick, 700); return; } if (r && r.ok) { var e1 = espAtual(); if (e1 && Date.now() <= e1.ate) e1.ate = 0; last = r; off = r.agora - Date.now(); if (auto && r.p.status === 'ENCERRADA') { modo = 'res'; tick(); return; } }
         if (modo === 'ao' && last) desAo(); pol = setTimeout(tick, 1500);
       }).catch(function () { pol = setTimeout(tick, 3000); });
     }
@@ -4024,18 +4051,21 @@
       var r = last, p = r.p, chv0 = p.qAtiva ? p.id + '_' + p.qAtiva : '';
       if (chv0 && p.rev.indexOf(p.qAtiva) >= 0 && animKey === chv0 && Date.now() < animAte && wrap.getAttribute('data-anim') === chv0) return;
       wrap.textContent = ''; wrap.appendChild(cabeca(p.titulo + ' · ' + p.area));
-      if (p.status === 'PAUSADA') { wrap.setAttribute('data-anim', ''); wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: 'Pausa' }), el('span', { txt: 'O aulão volta em instantes' })])); return; }
-      if (!p.qAtiva) { wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: p.nq ? 'Sessão pronta!' : 'Falta o gabarito' }), el('span', { txt: p.nq ? 'Toque em Liberar questão 1 no Controle ao vivo para iniciar' : 'Toque nas letras do gabarito no Controle ao vivo' })])); return; }
+      var fx = faixaCtl(r);
+      if (p.status === 'PAUSADA') { wrap.setAttribute('data-anim', ''); wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: 'Pausa' }), el('span', { txt: 'O aulão volta em instantes' })])); if (fx) wrap.appendChild(fx); return; }
+      if (!p.qAtiva) { wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: p.nq ? 'Sessão pronta!' : 'Falta o gabarito' }), el('span', { txt: p.nq ? (fx ? 'Toque em Liberar questão 1 abaixo para iniciar' : 'Toque em Liberar questão 1 no Controle ao vivo para iniciar') : 'Toque nas letras do gabarito no Controle ao vivo' })])); if (fx) wrap.appendChild(fx); return; }
       var rest = p.fim - (Date.now() + off), rev = p.rev.indexOf(p.qAtiva) >= 0, n = r.n || 0, chv = p.id + '_' + p.qAtiva;
       if (rev && animKey !== chv) { animKey = chv; animAte = Date.now() + 1800; }
       var anim = rev && Date.now() < animAte; wrap.setAttribute('data-anim', rev ? chv : '');
       wrap.appendChild(el('div', { cls: 'qz-qn', txt: 'Questão ' + p.qAtiva }));
       if (rev) wrap.appendChild(el('div', { cls: 'qz-gab grande' + (anim ? ' anim' : '') }, [el('i', { txt: r.correta }), el('span', {}, [el('small', { txt: 'Resposta correta' }), el('b', { txt: 'Alternativa ' + r.correta })])]));
       if (!rev) wrap.appendChild(el('div', { cls: 'qz-rel ' + (rest <= 0 ? 'fim' : (rest <= 10000 ? 'verm' : (rest <= 15000 ? 'ambar' : ''))), txt: rest > 0 ? qzFmt(rest) : 'Tempo encerrado' }));
-      else if (n) wrap.appendChild(el('div', { cls: 'qz-rel acerto', txt: Math.round(100 * r.cont[r.correta] / n) + '% acertaram' }));
+      if (!rev && fx) wrap.appendChild(fx);
+      if (rev && n) wrap.appendChild(el('div', { cls: 'qz-rel acerto', txt: Math.round(100 * r.cont[r.correta] / n) + '% acertaram' }));
       var cx = el('div', { cls: 'qz-hb esc grande' + (anim ? ' anim' : '') }); 'ABCDE'.split('').forEach(function (a) { var pc = n ? Math.round(100 * r.cont[a] / n) : 0, c = rev ? (r.correta === a ? '#16a34a' : '#3B82F6') : '#3B82F6'; cx.appendChild(el('div', { cls: 'qz-hr' + (rev && r.correta === a ? ' cert' : '') }, [el('span', { cls: 'qz-hn', txt: a }), el('div', { cls: 'qz-ht' }, [el('i', { style: 'width:' + Math.max(2, pc) + '%;background:' + c })]), el('b', { txt: pc + '%' })])); });
       if (rev) wrap.appendChild(cx); else wrap.appendChild(el('div', { cls: 'qz-veil' }, [el('b', { txt: n + ' de ' + r.total }), el('span', { txt: 'responderam' })]));
       wrap.appendChild(el('div', { cls: 'qz-sec', txt: n + ' de ' + r.total + ' responderam' + (Object.keys(r.por || {}).length ? ' · ' + Object.keys(r.por).sort().map(function (t) { return t + ': ' + r.por[t]; }).join(' · ') : '') }));
+      if (rev && fx) wrap.appendChild(fx);
     }
     function fim() { document.body.classList.remove('proj'); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (x) { } }
     document.addEventListener('fullscreenchange', function fc() { if (!live()) { document.removeEventListener('fullscreenchange', fc); return; } if (modo === 'ao' && last) desAo(); });
