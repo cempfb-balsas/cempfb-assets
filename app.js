@@ -3851,6 +3851,7 @@
   }
   /* ================= v50: PDFs do resultado do aulao (troféu para o mural, ata para o diretor) ================= */
   var QZ_AZ = [11, 37, 100], QZ_RY = [10, 59, 210], QZ_VM = [225, 20, 28], QZ_GE = [234, 241, 251];
+  function qzImgPng(src) { return new Promise(function (ok) { try { var im = new Image(); im.onload = function () { try { var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); ok({ d: c.toDataURL('image/png'), w: im.naturalWidth, h: im.naturalHeight }); } catch (e) { ok(null); } }; im.onerror = function () { ok(null); }; im.src = src; } catch (e) { ok(null); } }); }
   function qzLogoPng() { return new Promise(function (ok) { try { var im = new Image(); im.onload = function () { try { var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); ok({ d: c.toDataURL('image/png'), w: im.naturalWidth, h: im.naturalHeight }); } catch (e) { ok(null); } }; im.onerror = function () { ok(null); }; im.src = 'icons/logo-cempfb.png'; } catch (e) { ok(null); } }); }
   function qzDataBR(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; }
   function qzMed(x) { return Number(x).toFixed(1).replace('.', ','); }
@@ -3869,6 +3870,44 @@
     if (top3 && D.top.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.text('DESTAQUES DO AULÃO', W / 2, y, { align: 'center' }); y += 7; doc.setFont('helvetica', 'normal'); doc.setFontSize(13); doc.setTextColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); D.top.slice(0, 3).forEach(function (a, i) { doc.text((i + 1) + 'º  ' + a.nome + ' · ' + a.turma + ' · ' + a.pts + ' acertos', W / 2, y, { align: 'center' }); y += 7; }); }
     doc.setFont('helvetica', 'italic'); doc.setFontSize(12); doc.setTextColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); doc.text('O que construímos hoje definirá nosso amanhã!', W / 2, 184, { align: 'center' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90, 100, 130); doc.text('Centro Educa Mais Padre Fábio Bertagnolli · Balsas, Maranhão · ' + qzDataBR(r.data), W / 2, 192, { align: 'center' });
+    return doc;
+  }
+
+  /** Troféu · modelo "tela vencedora": fundo azul-marinho, logos CEMPFB + ENEM, troféu e média; complementa o troféu claro (que continua) */
+  function qzTrofeuTelaPdf(J, r, esc, top3, im) {
+    var doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = 297, H = 210, D = esc === 'int' ? r.inteiro : r.sessao, t = D.turmas[0], prev = !(t && t.media > 0), i, g = function (o) { return new doc.GState({ opacity: o }); };
+    var C0 = [16, 62, 150], C1 = [4, 13, 36];
+    doc.setFillColor(C1[0], C1[1], C1[2]); doc.rect(0, 0, W, H, 'F');
+    for (i = 0; i <= 26; i++) { var f = i / 26, rad = 175 * (1 - f) + 14 * f; doc.setFillColor(Math.round(C1[0] + (C0[0] - C1[0]) * f), Math.round(C1[1] + (C0[1] - C1[1]) * f), Math.round(C1[2] + (C0[2] - C1[2]) * f)); doc.circle(W / 2, 92, rad, 'F'); }
+    doc.setFillColor(4, 13, 36); doc.setGState(g(0.55)); doc.rect(0, 0, W, 12, 'F'); doc.rect(0, H - 12, W, 12, 'F'); doc.setGState(g(1));
+    var sd = 7; doc.setFillColor(190, 210, 255); doc.setGState(g(0.28)); for (i = 0; i < 70; i++) { sd = (sd * 9301 + 49297) % 233280; var px = 8 + (sd / 233280) * (W - 16); sd = (sd * 9301 + 49297) % 233280; var py = 8 + (sd / 233280) * (H - 16); doc.circle(px, py, i % 5 === 0 ? 0.7 : 0.4, 'F'); } doc.setGState(g(1));
+    doc.setDrawColor(255, 255, 255); doc.setGState(g(0.16)); doc.setLineWidth(0.4); doc.roundedRect(8, 8, W - 16, H - 16, 3, 3); doc.setGState(g(1));
+    /* cabeçalho */
+    doc.setFillColor(255, 255, 255); doc.setGState(g(0.09)); doc.roundedRect(14, 14, W - 28, 21, 4, 4, 'F'); doc.setGState(g(1));
+    var wl = qzLogoAdd(doc, im.cempfb, 20, 18, 13);
+    doc.setDrawColor(255, 255, 255); doc.setGState(g(0.35)); doc.setLineWidth(0.3); doc.line(20 + wl + 5, 19, 20 + wl + 5, 31); doc.setGState(g(1));
+    var ex = 20 + wl + 10, ew = im.enem ? 12.4 * im.enem.w / im.enem.h : 0;
+    if (im.enem) { doc.setFillColor(255, 255, 255); doc.roundedRect(ex, 17.5, ew + 6, 14.6, 3, 3, 'F'); qzLogoAdd(doc, im.enem, ex + 3, 18.6, 12.4); }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(255, 255, 255); doc.text('AULÃO ENEM ' + String(r.data || '').slice(0, 4), ex + ew + 11, 26.6);
+    var pw = 58; doc.setFillColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.roundedRect(W - 20 - pw, 19.5, pw, 11.5, 5.75, 5.75, 'F'); doc.setFontSize(11); doc.setTextColor(255, 255, 255); doc.text('TURMA VENCEDORA', W - 20 - pw / 2, 26.9, { align: 'center' });
+    if (prev) { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(255, 214, 90); doc.setDrawColor(255, 214, 90); doc.setLineWidth(0.3); doc.roundedRect(W / 2 - 25, 38.5, 50, 6.4, 3.2, 3.2); doc.text('PRÉVIA · SEM RESULTADO', W / 2, 42.9, { align: 'center' }); }
+    /* brilho + troféu */
+    doc.setFillColor(255, 214, 90); for (i = 0; i < 4; i++) { doc.setGState(g(0.05)); doc.circle(W / 2, 76, 46 - i * 9, 'F'); } doc.setGState(g(1));
+    if (im.trofeu) { var th = 54, tw = th * im.trofeu.w / im.trofeu.h; doc.addImage(im.trofeu.d, 'PNG', W / 2 - tw / 2, 46, tw, th); }
+    /* turma */
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(78); if (prev) doc.setTextColor(122, 145, 200); else doc.setTextColor(255, 255, 255); doc.text(prev ? 'XXX ADM' : String(t.turma), W / 2, 124, { align: 'center' });
+    doc.setFillColor(10, 59, 210); doc.rect(W / 2 - 24, 129.4, 16, 1.6, 'F'); doc.setFillColor(255, 255, 255); doc.rect(W / 2 - 8, 129.4, 16, 1.6, 'F'); doc.setFillColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.rect(W / 2 + 8, 129.4, 16, 1.6, 'F');
+    /* cartão da média */
+    doc.setFillColor(255, 255, 255); doc.setGState(g(0.1)); doc.roundedRect(W / 2 - 82, 136, 164, 29, 5, 5, 'F'); doc.setGState(g(1)); doc.setDrawColor(150, 185, 255); doc.setGState(g(0.55)); doc.setLineWidth(0.35); doc.roundedRect(W / 2 - 82, 136, 164, 29, 5, 5); doc.setGState(g(1));
+    doc.setFontSize(9); doc.setTextColor(150, 190, 255); doc.text('MÉDIA DA TURMA', W / 2, 143, { align: 'center' });
+    doc.setFontSize(21); doc.setTextColor(255, 255, 255); doc.text(prev ? '-- acertos' : qzMed(t.media) + ' acertos', W / 2, 153, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(185, 200, 230);
+    doc.text(prev ? 'O nome da turma e a média aparecem aqui quando houver respostas' : 'por aluno, em ' + D.total + ' questões · ' + (esc === 'int' ? 'todas as disciplinas' : r.area), W / 2, 160.5, { align: 'center' });
+    var yq = 177;
+    if (top3 && D.top.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(150, 190, 255); doc.text('DESTAQUES DO AULÃO', W / 2, 171.2, { align: 'center' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(255, 255, 255); D.top.slice(0, 3).forEach(function (a, k) { doc.text((k + 1) + 'º  ' + a.nome + ' · ' + a.turma + ' · ' + a.pts + ' acertos', W / 2, 176.4 + k * 5, { align: 'center' }); }); yq = 192.5; }
+    doc.setFont('helvetica', 'italic'); doc.setFontSize(12); doc.setTextColor(225, 234, 255); doc.text('"O que construímos hoje definirá nosso amanhã!"', W / 2, yq, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(150, 168, 205); doc.text('Centro Educa Mais Padre Fábio Bertagnolli · Balsas, Maranhão · ' + qzDataBR(r.data), W / 2, H - 11.5, { align: 'center' });
+    var cs = [[0, 75, 135], [52, 199, 89], [245, 183, 0], [0, 174, 239], [227, 30, 36]]; cs.forEach(function (c, k) { doc.setFillColor(c[0], c[1], c[2]); doc.rect(W / 2 - 50 + k * 20, H - 5.6, 20, 1.4, 'F'); });
     return doc;
   }
   function qzAtaPdf(J, r, esc, logo) {
@@ -3904,17 +3943,61 @@
     doc.setFontSize(8); doc.setTextColor(120, 130, 150); doc.text('Documento interno com nomes de alunos. Guarde com a direção e apague o arquivo depois do uso.', W / 2, 285, { align: 'center' });
     return doc;
   }
+
+  /** Tela da turma vencedora (para o telão na premiação) */
+  function qzVencedora(r0, esc) {
+    var D = esc === 'int' ? r0.inteiro : r0.sessao, t = D.turmas[0], prev = !(t && t.media > 0), ov = el('div', { cls: 'vc2' });
+    if (!document.getElementById('vc2css')) {
+      var st = document.createElement('style'); st.id = 'vc2css';
+      st.textContent = '.vc2{position:fixed;inset:0;z-index:99990;overflow:auto;color:#fff;background:radial-gradient(circle at 50% 38%,#0f3f96 0,#08224f 45%,#040d24 100%);display:flex;flex-direction:column;align-items:center;padding:18px 22px 20px}'
+        + '.vc2::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(190,210,255,.22) 1px,transparent 1.2px),radial-gradient(rgba(190,210,255,.12) 1.5px,transparent 1.8px);background-size:42px 42px,67px 67px;pointer-events:none}'
+        + '.vc2>*{position:relative;z-index:2}.vc2-top{width:100%;max-width:1240px;display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:18px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);flex-wrap:wrap}'
+        + '.vc2-top img.c{height:38px;width:auto}.vc2-enem{background:#fff;border-radius:10px;padding:3px 10px;display:flex}.vc2-enem img{height:34px;width:auto}.vc2-ed{font-weight:800;font-size:16px;letter-spacing:.04em}'
+        + '.vc2-sp{flex:1}.vc2-pill{background:#E1141C;color:#fff;font-weight:800;font-size:15px;letter-spacing:.08em;padding:9px 22px;border-radius:999px;box-shadow:0 6px 20px rgba(225,20,28,.45)}'
+        + '.vc2-b{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;font-weight:700;font-size:14px;padding:9px 16px;border-radius:12px;cursor:pointer;margin:0;width:auto}'
+        + '.vc2-main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;width:100%;max-width:900px;padding:10px 0}'
+        + '.vc2-tr{position:relative;margin-top:4px;animation:vc2f 3.6s ease-in-out infinite}.vc2-tr::before{content:"";position:absolute;left:50%;top:50%;width:360px;height:360px;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(255,214,90,.42) 0,rgba(255,214,90,0) 65%);animation:vc2g 3.6s ease-in-out infinite}'
+        + '.vc2-tr img{position:relative;height:min(30vh,270px);width:auto;filter:drop-shadow(0 10px 26px rgba(0,0,0,.5))}'
+        + '@keyframes vc2f{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}@keyframes vc2g{0%,100%{opacity:.75}50%{opacity:1}}'
+        + '.vc2-n{font-size:clamp(54px,11vw,128px);font-weight:900;letter-spacing:-.02em;line-height:1.05;margin:8px 0 2px;background:linear-gradient(135deg,#fff 40%,#bcd4ff);-webkit-background-clip:text;background-clip:text;color:transparent;animation:vc2p .9s cubic-bezier(.2,1.4,.4,1) both}'
+        + '@keyframes vc2p{0%{transform:scale(.6);opacity:0}100%{transform:none;opacity:1}}.vc2-n.pv{background:none;color:#7a91c8}'
+        + '.vc2-tl{display:flex;height:6px;width:200px;border-radius:3px;overflow:hidden;margin:6px 0 16px}.vc2-tl i{flex:1}'
+        + '.vc2-cd{background:rgba(255,255,255,.1);border:1px solid rgba(150,185,255,.5);border-radius:20px;padding:16px 44px;min-width:min(540px,92vw);backdrop-filter:blur(8px)}.vc2-cd small{display:block;color:#9cc0ff;font-weight:800;letter-spacing:.14em;font-size:13px}.vc2-cd b{display:block;font-size:44px;font-weight:900;margin:2px 0}.vc2-cd span{color:#c3d2ee;font-size:14px}'
+        + '.vc2-pd{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;justify-content:center}.vc2-pd span{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:7px 16px;font-weight:700;font-size:15px}'
+        + '.vc2-q{font-style:italic;font-size:19px;color:#e1eaff;margin-top:18px}.vc2-ft{text-align:center;font-size:13px;color:#9aaccc;margin-top:6px}.vc2-bar{display:flex;width:min(500px,80vw);height:4px;border-radius:2px;overflow:hidden;margin:10px auto 0}.vc2-bar i{flex:1}'
+        + '.vc2-cf{pointer-events:none;position:absolute!important;top:-24px;width:9px;height:16px;border-radius:2px;opacity:.9;z-index:1!important;animation:vc2c linear infinite}@keyframes vc2c{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(112vh) rotate(720deg)}}'
+        + '@media(prefers-reduced-motion:reduce){.vc2-tr,.vc2-tr::before,.vc2-n{animation:none}.vc2-cf{display:none}}';
+      document.head.appendChild(st);
+    }
+    function fecha() { document.removeEventListener('keydown', kd); ov.remove(); }
+    function kd(e) { if (e.key === 'Escape') fecha(); }
+    document.addEventListener('keydown', kd);
+    var cor = ['#E1141C', '#0A3BD2', '#ffffff', '#ffd54a', '#22c55e', '#38bdf8'];
+    if (!prev) for (var k = 0; k < 46; k++) { var cf = el('i', { cls: 'vc2-cf' }); cf.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;background:' + cor[k % cor.length] + ';animation-duration:' + (4 + Math.random() * 4).toFixed(1) + 's;animation-delay:' + (-Math.random() * 6).toFixed(1) + 's;width:' + (6 + Math.random() * 6).toFixed(0) + 'px'; ov.appendChild(cf); }
+    var bf = el('button', { cls: 'vc2-b', txt: 'Fechar' }); bf.onclick = fecha; var bs = [bf];
+    if (r0.pdf) { var bp = el('button', { cls: 'vc2-b', txt: 'Gerar PDF' }); bp.onclick = function () { qzPdfTela(r0.id || null, r0); }; bs.unshift(bp); }
+    ov.appendChild(el('div', { cls: 'vc2-top' }, [el('img', { cls: 'c', src: 'icons/logo-cempfb.png', alt: 'CEMPFB' }), el('span', { cls: 'vc2-enem' }, [el('img', { src: 'icons/logo-enem.png', alt: 'ENEM' })]), el('span', { cls: 'vc2-ed', txt: 'AULÃO ENEM ' + String(r0.data || '').slice(0, 4) }), el('span', { cls: 'vc2-sp' }), el('span', { cls: 'vc2-pill', txt: 'TURMA VENCEDORA' })].concat(bs)));
+    var pd = el('div', { cls: 'vc2-pd' }); D.turmas.slice(1, 4).forEach(function (x, i) { if (x.media > 0) pd.appendChild(el('span', { txt: (i + 2) + 'º  ' + x.turma + ' · ' + qzMed(x.media) })); });
+    var tl = el('div', { cls: 'vc2-tl' }); ['#0A3BD2', '#fff', '#E1141C'].forEach(function (c) { var q = el('i'); q.style.background = c; tl.appendChild(q); });
+    var bar = el('div', { cls: 'vc2-bar' }); ['#004B87', '#34C759', '#F5B700', '#00AEEF', '#E31E24'].forEach(function (c) { var q = el('i'); q.style.background = c; bar.appendChild(q); });
+    ov.appendChild(el('div', { cls: 'vc2-main' }, [el('div', { cls: 'vc2-tr' }, [el('img', { src: 'icons/trofeu.png', alt: '' })]), el('div', { cls: 'vc2-n' + (prev ? ' pv' : ''), txt: prev ? 'XXX ADM' : String(t.turma) }), tl,
+      el('div', { cls: 'vc2-cd' }, [el('small', { txt: prev ? 'PRÉVIA · SEM RESULTADO' : 'MÉDIA DA TURMA' }), el('b', { txt: prev ? '-- acertos' : qzMed(t.media) + ' acertos' }), el('span', { txt: prev ? 'O nome da turma e a média aparecem aqui quando houver respostas' : 'por aluno, em ' + D.total + ' questões · ' + (esc === 'int' ? 'todas as disciplinas' : r0.area) })]), pd,
+      el('div', { cls: 'vc2-q', txt: '“O que construímos hoje definirá nosso amanhã!”' })]));
+    ov.appendChild(el('div', {}, [el('div', { cls: 'vc2-ft', txt: 'Centro Educa Mais Padre Fábio Bertagnolli · Balsas, Maranhão · ' + qzDataBR(r0.data) }), bar]));
+    document.body.appendChild(ov);
+  }
   function qzPdfTela(id, r0) {
     var sh = janelaCheia('Gerar PDF do resultado'), cx = el('div', { cls: 'ter-wrap' }); sh.classList.add('ter-sheet'); sh.appendChild(cx);
     cx.appendChild(iosTop('Gerar PDF do resultado', voltaCamada));
     var esc = r0.nSess > 1 ? 'int' : 'ses', sw = el('div', { cls: 'segmented' }), bt = el('button', { cls: 'btn-submit', txt: 'Gerar PDFs' }), msg = el('div', { cls: 'msg' }), mur = el('div');
-    var swT = iosSw(true, function () { }), swA = iosSw(true, function () { }), sw3 = iosSw(false, function () { });
+    var swT = iosSw(true, function () { }), swA = iosSw(true, function () { }), swV = iosSw(true, function () { }), sw3 = iosSw(false, function () { });
     [['int', 'Aulão inteiro'], ['ses', 'Só esta sessão']].forEach(function (a) { var b = el('button', { cls: a[0] === esc ? 'active' : '', txt: a[1] }); b.onclick = function () { esc = a[0]; Array.prototype.forEach.call(sw.children, function (c) { c.classList.remove('active'); }); b.classList.add('active'); desMural(); }; sw.appendChild(b); });
     cx.appendChild(sw);
     function dono() { return (esc === 'int' ? r0.inteiro : r0.sessao).turmas[0]; }
     cx.appendChild(teSec('Documentos'));
-    cx.appendChild(teGrupo([el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Troféu da turma' }), el('small', { txt: 'Para o mural · A4 deitado' })]), swT.box]), el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Ata do resultado' }), el('small', { txt: 'Para o diretor assinar · A4 em pé' })]), swA.box])]));
+    cx.appendChild(teGrupo([el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Troféu da turma' }), el('small', { txt: 'Para o mural · A4 deitado · fundo claro' })]), swT.box]), el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Troféu · tela vencedora' }), el('small', { txt: 'Modelo escuro com logos CEMPFB e ENEM · A4 deitado' })]), swV.box]), el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Ata do resultado' }), el('small', { txt: 'Para o diretor assinar · A4 em pé' })]), swA.box])]));
     cx.appendChild(teSec('No troféu')); cx.appendChild(teGrupo([teRow('Mostrar Top 3 alunos', sw3.box)]));
+    var bvc = el('button', { cls: 'row lnk' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Ver a tela da turma vencedora' }), el('small', { txt: 'Para projetar no telão na hora da premiação' })]), el('i', { cls: 'chev', txt: '›' })]); bvc.onclick = function () { qzVencedora(r0, esc); }; cx.appendChild(teGrupo([bvc]));
     cx.appendChild(bt); cx.appendChild(msg);
     cx.appendChild(teSec('Publicar no mural')); cx.appendChild(mur);
     function desMural() {
@@ -3926,12 +4009,13 @@
     }
     function publica(dest, b) { b.disabled = true; api('quizmural', { id: id, destino: dest }).then(function (r) { b.disabled = false; toast(r.ok ? 'Publicado no mural' : (r.msg || 'Não publicou')); }).catch(function () { b.disabled = false; toast('Sem conexão'); }); }
     bt.onclick = function () {
-      var t = dono() || { turma: 'previa' }; if (!swT.input.checked && !swA.input.checked) { msg.textContent = 'Marque pelo menos um documento.'; return; }
+      var t = dono() || { turma: 'previa' }; if (!swT.input.checked && !swA.input.checked && !swV.input.checked) { msg.textContent = 'Marque pelo menos um documento.'; return; }
       msg.textContent = ''; bt.disabled = true; bt.textContent = 'Gerando…';
-      Promise.all([DocGen.lib(), qzLogoPng()]).then(function (rs) {
-        var J = window.jspdf.jsPDF, nome = String(t.turma).replace(/[^\w]+/g, '_');
-        if (swT.input.checked) baixar(qzTrofeuPdf(J, r0, esc, sw3.input.checked, rs[1]).output('blob'), 'Trofeu_Aulao_ENEM_' + nome + '.pdf');
-        if (swA.input.checked) setTimeout(function () { baixar(qzAtaPdf(J, r0, esc, rs[1]).output('blob'), 'Ata_Aulao_ENEM.pdf'); }, 400);
+      Promise.all([DocGen.lib(), qzLogoPng(), qzImgPng('icons/logo-enem.png'), qzImgPng('icons/trofeu.png')]).then(function (rs) {
+        var J = window.jspdf.jsPDF, nome = String(t.turma).replace(/[^\w]+/g, '_'), dl = 0;
+        if (swT.input.checked) { baixar(qzTrofeuPdf(J, r0, esc, sw3.input.checked, rs[1]).output('blob'), 'Trofeu_Aulao_ENEM_' + nome + '.pdf'); dl++; }
+        if (swV.input.checked) setTimeout(function () { baixar(qzTrofeuTelaPdf(J, r0, esc, sw3.input.checked, { cempfb: rs[1], enem: rs[2], trofeu: rs[3] }).output('blob'), 'Trofeu_Tela_Vencedora_' + nome + '.pdf'); }, 400 * dl++);
+        if (swA.input.checked) setTimeout(function () { baixar(qzAtaPdf(J, r0, esc, rs[1]).output('blob'), 'Ata_Aulao_ENEM.pdf'); }, 400 * dl);
         bt.disabled = false; bt.textContent = 'Gerar PDFs'; toast(t.media > 0 ? 'PDF salvo em Downloads' : 'Prévia salva em Downloads (sem resultado)');
       }).catch(function () { bt.disabled = false; bt.textContent = 'Gerar PDFs'; msg.textContent = 'Não foi possível gerar. Tente de novo.'; });
     };
@@ -4056,6 +4140,7 @@
     function cabeca(tit) {
       var v = el('button', { cls: 'qz-fs', txt: modo === 'res' ? 'Voltar ao vivo' : 'Ver ranking' }); v.onclick = function () { auto = false; modo = modo === 'res' ? 'ao' : 'res'; tick(); };
       var bs = [v]; if (modo === 'res' && lastRes && lastRes.ok && lastRes.pdf) { var bpdf = el('button', { cls: 'qz-fs', txt: 'Gerar PDF' }); bpdf.onclick = function () { qzPdfTela(id, lastRes); }; bs.push(bpdf); }
+      if (modo === 'res' && lastRes && lastRes.ok && lastRes.sessao) { var bvc = el('button', { cls: 'qz-fs', txt: 'Turma vencedora' }); bvc.onclick = function () { qzVencedora(lastRes, lastRes.nSess > 1 ? 'int' : 'ses'); }; bs.push(bvc); }
       if (desk) { var f = el('button', { cls: 'qz-fs', txt: document.fullscreenElement ? 'Sair da tela cheia' : '⛶ Tela cheia' }); f.onclick = fs; bs.push(f); }
       return el('div', { cls: 'qz-pt' }, [el('b', { txt: tit }), el('span', {}, bs)]);
     }
