@@ -3797,7 +3797,7 @@
       function revelar() { var p = est.p; esp = { rev: sel, ate: Date.now() + 12000 }; if (p.rev.indexOf(sel) < 0) p.rev.push(sel); des(); api('quizrevelar', { id: id }).then(function () { consulta(); }).catch(function () { toast('Sem conexão.'); consulta(); }); }
       function desPalco() {
         var p = est.p, enc = p.status === 'ENCERRADA', N = nq(); cabeca();
-        if (!enc) { var vg = el('button', { cls: 'qz-volta', txt: '‹ Gabarito' }); vg.onclick = function () { v = 'cad'; sel = Math.min(sel, arr.length) || 1; des(); }; caixa.appendChild(vg); }
+        if (!enc) { var vg = el('button', { cls: 'qz-volta', txt: '‹ Gabarito' }); vg.onclick = function () { pedeSenha('Voltar ao Gabarito', 'Digite a sua senha para editar o gabarito. Evita alterações acidentais durante o aulão.', 'Entrar', function (senha, fim) { api('quizsenha', { senha: senha }).then(function (r) { if (!r || !r.ok) { fim((r && r.msg) || 'Senha incorreta.'); return; } fim(); v = 'cad'; sel = Math.min(sel, arr.length) || 1; des(); }).catch(function () { fim('Sem conexão.'); }); }); }; caixa.appendChild(vg); }
         var ch = el('div', { cls: 'lista-questoes' });
         for (var n = 1; n <= N; n++) (function (n) { var e = estadoQ(n), b = el('button', { cls: 'q-chip' + (n === sel ? ' active' : '') + ' e-' + e, txt: 'Q' + n }); b.appendChild(el('i', { cls: 'q-dot' })); b.onclick = function () { sel = n; des(); }; ch.appendChild(b); })(n);
         var chG = el('div', { cls: 'group', style: 'padding:10px 12px 8px' }, [ch]); caixa.appendChild(chG);
@@ -3817,7 +3817,7 @@
         function pdfBtn() { var pdb = el('button', { cls: 'btn-submit sec', txt: enc ? 'Gerar PDF (troféu e ata)' : 'Ver o PDF (prévia sem resultado)' }); pdb.onclick = function () { pdb.disabled = true; api('quizresultado', { id: id }).then(function (r) { pdb.disabled = false; if (!r.ok || !r.pdf) { toast(r.msg || 'Atualize o Apps Script para gerar o PDF.'); return; } qzPdfTela(id, r); }).catch(function () { pdb.disabled = false; toast('Sem conexão'); }); }; return pdb; }
         if (enc) { var rs = el('button', { cls: 'btn-submit', txt: 'Ver resultado e ranking' }); rs.onclick = function () { telaProjecao(id, true); }; caixa.appendChild(rs); caixa.appendChild(pdfBtn()); }
         else {
-          if (e0 === 'idle') { var sg = el('select', { cls: 'pill' }); [30, 60, 90, 120].forEach(function (x) { sg.appendChild(el('option', { value: String(x), txt: x + ' s' })); }); sg.value = String(seg); sg.onchange = function () { seg = Number(sg.value); }; var sw = iosSw(projAuto(), function (on) { try { localStorage.setItem('qz_proj_auto', on ? '1' : '0'); } catch (x) { } }); caixa.appendChild(teGrupo([teRow('Cronômetro', sg), teRow('Projetar ao liberar', sw.box)])); }
+          { var sg = el('select', { cls: 'pill' }); [30, 60, 90, 120].forEach(function (x) { sg.appendChild(el('option', { value: String(x), txt: x + ' s' })); }); sg.value = String(seg); sg.onchange = function () { seg = Number(sg.value); }; var grT = teGrupo([teRow('Cronômetro', sg)]); caixa.appendChild(grT); if (e0 === 'idle') { var sw = iosSw(projAuto(), function (on) { try { localStorage.setItem('qz_proj_auto', on ? '1' : '0'); } catch (x) { } }); caixa.appendChild(teGrupo([teRow('Projetar ao liberar', sw.box)])); } }
           if (e0 !== 'idle') {
             var nvz = est.n || 0, barras = el('div', { cls: 'qz-hb' });
             ALT.forEach(function (a) { var pc = nvz ? Math.round(100 * est.cont[a] / nvz) : 0; barras.appendChild(el('div', { cls: 'qz-hr' }, [el('span', { cls: 'qz-hn', txt: a }), el('div', { cls: 'qz-ht' }, [el('i', { style: 'width:' + Math.max(2, pc) + '%;background:' + (e0 === 'rev' && est.correta === a ? '#16a34a' : '#3B82F6') })]), el('b', { txt: pc + '%' })])); });
@@ -3826,19 +3826,18 @@
           }
           bt.onclick = function () {
             var e = estadoQ(sel);
-            if (e === 'idle') liberar(); else if (e === 'closed') telaProjecao(id, false, { r: est, off: off, esp: esp, ctl: ctlObj() }); else if (e === 'pausa') retomar();
+            if (e === 'idle') { if (projAuto()) qzTelaCheia(); liberar(); } else if (e === 'closed') telaProjecao(id, false, { r: est, off: off, esp: esp, ctl: ctlObj() }); else if (e === 'pausa') retomar();
             else if (e === 'rev') { if (sel < N) { sel++; des(); } else qzSheet('Encerrar o aulão?', 'Os alunos passam a ver o resultado.', 'Encerrar aulão', function () { acao('quizencerrar'); }); }
           };
           caixa.appendChild(bt); pintaPassos(e0); caixa.appendChild(passos);
-          var nav = el('div', { cls: 'qz-nav' }), bp = el('button', { txt: '‹', 'aria-label': 'Questão anterior' }), bn = el('button', { txt: '›', 'aria-label': 'Próxima questão' }), bz = el('button', { cls: 'pz', txt: p.status === 'PAUSADA' ? 'Retomar' : 'Pausa' });
+          var nav = el('div', { cls: 'qz-nav' }), bp = el('button', { txt: '‹ Anterior', 'aria-label': 'Questão anterior' }), bn = el('button', { txt: 'Próxima ›', 'aria-label': 'Próxima questão' }), bz = null;
           bp.disabled = sel <= 1; bn.disabled = sel >= N; bp.onclick = function () { sel--; des(); }; bn.onclick = function () { sel++; des(); };
-          bz.onclick = function () { if (p.status === 'PAUSADA') retomar(); else if (p.status === 'ABERTA') pausar(); else toast('Libere a primeira questão para poder pausar.'); };
-          nav.appendChild(bp); nav.appendChild(bz); nav.appendChild(bn); caixa.appendChild(nav);
+          nav.setAttribute('style', 'display:grid;grid-template-columns:1fr 1fr;gap:10px'); nav.appendChild(bp); nav.appendChild(bn); caixa.appendChild(nav);
           /* ordem planejada: tempo, revelar, bolinhas das questões, barra ‹ Pausa ›, barras de votos, passos */
-          var pend = null;
+          var pend = null, grT0 = typeof grT === 'undefined' ? null : grT;
           var swAu = iosSw(autoOn, function (v2) { autoOn = v2; try { localStorage.setItem('qzAutoRev', v2 ? '1' : '0'); } catch (e2) { } pinta(); });
           var gAu = el('div', null, [teGrupo([el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Revelar sozinho' }), el('small', { txt: 'Desligado: só você revela, no botão. Ligado: revela assim que o tempo zera (você ainda avança manualmente).' })]), swAu.box])])]);
-          [bt, fq, pend, chG, nav, barG, passos, gAu].forEach(function (nd) { if (nd) caixa.appendChild(nd); }); caixa.appendChild(pdfBtn());
+          [grT0, bt, fq, pend, chG, nav, barG, passos, gAu].forEach(function (nd) { if (nd) caixa.appendChild(nd); }); caixa.appendChild(pdfBtn());
           pinta(); brilho = false; tmr = setInterval(pinta, 300);
         }
         var pj = el('button', { cls: 'btn-submit sec', style: 'flex:1;margin:0', txt: 'Abrir projeção' }); pj.onclick = function () { telaProjecao(id, false, { r: est, off: off, esp: esp, ctl: ctlObj() }); };
@@ -3949,6 +3948,7 @@
     document.body.appendChild(ov); setTimeout(function () { try { inp.focus(); } catch (x) { } }, 50);
   }
   /** barra de aviso com Desfazer (acao destrutiva sem confirmacao previa) */
+  function qzTelaCheia() { try { if (window.innerWidth >= 900 && !document.fullscreenElement && document.documentElement.requestFullscreen) { var pr = document.documentElement.requestFullscreen(); if (pr && pr.catch) pr.catch(function () { }); } } catch (x) { } }
   function projAuto() { try { return localStorage.getItem('qz_proj_auto') !== '0'; } catch (x) { return true; } }
   /** questão em andamento: a ao vivo/encerrada sem revelar, senão a primeira ainda não revelada */
   function qzAtual(p) { var N = p.nq || 1, a = p.qAtiva; if (a && p.rev.indexOf(a) < 0) return a; for (var n = (a || 0) + 1; n <= N; n++) if (p.rev.indexOf(n) < 0) return n; for (var m = 1; m <= N; m++) if (p.rev.indexOf(m) < 0) return m; return N; }
@@ -3998,9 +3998,9 @@
       if (e === 'live') { main.textContent = 'Revelar agora'; fn = function () { c.revela(); apos(); }; }
       else if (e === 'closed') { main.textContent = 'Revelar resposta'; fn = function () { c.revela(); apos(); }; }
       else if (e === 'pausa') { main.textContent = 'Retomar'; fn = function () { c.retoma(); clearTimeout(pol); pol = setTimeout(tick, 350); }; }
-      else if (prox) { main.textContent = (e === 'rev' ? 'Próxima questão ' + prox + ' ›' : 'Liberar questão ' + prox) + ' · ' + c.seg() + ' s'; fn = function () { c.libera(prox); apos(); }; }
+      else if (prox) { main.textContent = (e === 'rev' ? 'Próxima questão ' + prox + ' ›' : 'Liberar questão ' + prox) + ' · ' + c.seg() + ' s'; fn = function () { qzTelaCheia(); c.libera(prox); apos(); }; }
       else { main.textContent = 'Ver ranking'; fn = function () { auto = false; modo = 'res'; tick(); }; }
-      mainFn = fn; if (document.fullscreenElement) return null;
+      mainFn = fn;
       main.setAttribute('style', 'display:block;width:auto;min-width:230px;align-self:center;background:#fff;color:#0b1f33;font-size:19px;font-weight:800;padding:13px 28px;margin:0;border:0;border-radius:12px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)');
       toque(main, fn); var box = el('div', { cls: 'qz-ctl', style: 'display:flex;flex-direction:column;align-items:center;gap:16px;margin:12px auto 8px;max-width:760px;width:100%' + (a && p.rev.indexOf(a) >= 0 ? ';position:sticky;bottom:0;background:rgba(8,33,59,.94);border-radius:16px;padding:12px 0 8px;z-index:3' : '') }, [main]), ds = el('div', { cls: 'qz-cds', style: 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap' });
       for (n = 1; n <= N; n++) (function (n) {
@@ -4050,8 +4050,8 @@
       var p = r.p, b0 = el('button', { cls: 'pj2-btn', txt: '← Voltar ao controle' }); toque(b0, function () { voltaCamada(); });
       var rk = el('button', { cls: 'pj2-btn', txt: 'Ver ranking' }); toque(rk, function () { auto = false; modo = 'res'; tick(); });
       var bs = [rk]; if (desk) { var f = el('button', { cls: 'pj2-btn', txt: document.fullscreenElement ? 'Sair da tela cheia' : 'Tela cheia' }); toque(f, fs); bs.push(f); }
-      if (r.dono && !document.fullscreenElement) { var z = el('button', { cls: 'pj2-btn pj2-zerar', txt: 'Zerar' }); toque(z, zerarModal); bs.push(z); }
-      return el('div', { cls: 'pj2-top' }, [b0, el('img', { cls: 'pj2-logo', src: 'icons/logo-cempfb.png', alt: 'CEMPFB' }), el('span', { cls: 'pj2-tit', txt: 'Aulão ENEM · ' + p.titulo }), el('span', { cls: 'pj2-pill', txt: p.status === 'PAUSADA' ? 'PAUSADO' : (p.status === 'ENCERRADA' ? 'ENCERRADO' : 'AULÃO AO VIVO') }), el('span', { cls: 'pj2-sp' })].concat(bs));
+      if (r.dono) { var z = el('button', { cls: 'pj2-btn pj2-zerar', txt: 'Zerar' }); toque(z, zerarModal); bs.push(z); }
+      return el('div', { cls: 'pj2-top' }, [b0, el('img', { cls: 'pj2-logo', src: 'icons/logo-cempfb.png', alt: 'CEMPFB' }), el('img', { cls: 'pj2-logo', src: ENM_IMG, alt: 'ENEM', style: 'height:30px;border-radius:5px' }), el('span', { cls: 'pj2-tit', txt: p.qAtiva ? 'Questão ' + p.qAtiva : 'Aulão ENEM' }), el('span', { cls: 'pj2-pill', txt: p.status === 'PAUSADA' ? 'PAUSADO' : (p.status === 'ENCERRADA' ? 'ENCERRADO' : 'AULÃO AO VIVO') }), el('span', { cls: 'pj2-sp' })].concat(bs));
     }
     function cabeca(tit) {
       var v = el('button', { cls: 'qz-fs', txt: modo === 'res' ? 'Voltar ao vivo' : 'Ver ranking' }); v.onclick = function () { auto = false; modo = modo === 'res' ? 'ao' : 'res'; tick(); };
@@ -4107,9 +4107,12 @@
       }
       if (c0 && !rev && rest <= 0 && c0.auto() && p.status === 'ABERTA') { var ak = chv + '_' + p.fim; if (!autoDone[ak]) { autoDone[ak] = 1; c0.revela(); apos(); return; } }
       if (c0 && !rev) {
-        var pct = Math.max(0, Math.min(100, 100 * (1 - rest / ((p.seg || 60) * 1000)))), ab = el('button', { cls: 'pj2-btn', txt: 'Revelar ao fim do tempo: ' + (c0.auto() ? 'ON' : 'OFF'), style: 'font-size:14px' }); toque(ab, function () { c0.setAuto(!c0.auto()); desAo(); });
-        var esq = el('div', {}, [el('div', { cls: 'pj2-q', txt: 'Questão ' + p.qAtiva }), el('div', { cls: 'pj2-t' + (rest <= 0 ? ' fim' : (rest <= 10000 ? ' verm' : '')), txt: rest > 0 ? qzFmt(rest) : 'Tempo encerrado' }), el('div', { cls: 'pj2-bar', style: 'color:' + (rest <= 10000 ? '#ef4444' : '#facc15') }, [el('i', { style: 'width:' + pct + '%' })]), ab]);
-        wrap.setAttribute('data-anim', ''); wrap.appendChild(el('div', { cls: 'pj2-corpo' }, fx ? [esq, fx] : [esq])); wrap.appendChild(el('div', { cls: 'pj2-resp' }, [el('b', { txt: n + ' de ' + r.total }), el('span', { txt: 'responderam' })])); return;
+        var tot = Math.max(1, (p.seg || 60) * 1000), pct = Math.max(0, Math.min(100, 100 * rest / tot)), sc = Math.ceil(Math.max(0, rest) / 1000), cb = sc <= 10 ? '#ef4444' : (sc <= 30 ? '#f59e0b' : '#10b981'), ct = sc <= 10 ? '#ef4444' : (sc <= 30 ? '#facc15' : '#ffffff');
+        var ab = el('button', { cls: 'pj2-btn', txt: 'Revelar ao fim do tempo: ' + (c0.auto() ? 'ON' : 'OFF'), style: 'font-size:14px' }); toque(ab, function () { c0.setAuto(!c0.auto()); desAo(); });
+        var esq = el('div', {}, [el('div', { style: 'color:#cbd5e1;font-weight:700;font-size:16px;margin-bottom:4px', txt: p.titulo }), el('div', { cls: 'pj2-t' + (rest <= 0 ? ' fim' : (rest <= 10000 ? ' verm' : '')), txt: rest > 0 ? qzFmt(rest) : 'Tempo encerrado' }), el('div', { style: 'height:14px' }), ab]);
+        wrap.setAttribute('data-anim', ''); wrap.appendChild(el('div', { cls: 'pj2-corpo' }, fx ? [esq, fx] : [esq]));
+        wrap.appendChild(el('div', { style: 'width:100%;max-width:1200px;margin:26px auto 0' }, [el('div', { style: 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px' }, [el('span', { txt: 'Q' + p.qAtiva, style: 'background:#0066b3;color:#fff;font-size:14px;font-weight:800;padding:4px 14px;border-radius:999px;border:2px solid #fff' }), el('span', { txt: rest > 0 ? qzFmt(rest) : '0:00', style: 'font-size:26px;font-weight:800;color:' + ct })]), el('div', { style: 'width:100%;height:14px;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden' }, [el('div', { style: 'height:100%;border-radius:999px;transition:width .9s linear,background-color .3s;width:' + pct + '%;background:' + cb })])]));
+        wrap.appendChild(el('div', { cls: 'pj2-resp' }, [el('b', { txt: n + ' de ' + r.total }), el('span', { txt: 'responderam' })])); return;
       }
       if (rev && animKey !== chv) { animKey = chv; animAte = Date.now() + 1800; }
       var anim = rev && Date.now() < animAte; wrap.setAttribute('data-anim', rev ? chv : '');
