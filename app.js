@@ -3721,7 +3721,7 @@
     }
     /** Controle do aulao em 2 telas: (1) Gabarito (cadastro, manual) e (2) Aulao (liberar -> projetar -> revelar -> proxima) */
     function controle(x0, vista) {
-      var id = x0.id, est = null, off = 0, pol = null, tmr = null, sel = x0.qAtiva || 1, seg = [30, 60, 90, 120].indexOf(x0.seg) >= 0 ? x0.seg : 60, chScroll = 0, kCad = '', revAuto = {}, arr = null, aviso = '', v = vista || null, brilho = false, kAnt = '', caixa = el('div'), ALT = ['A', 'B', 'C', 'D', 'E'];
+      var id = x0.id, est = null, off = 0, pol = null, tmr = null, sel = x0.qAtiva || 1, seg = [30, 60, 90, 120].indexOf(x0.seg) >= 0 ? x0.seg : 60, chScroll = 0, kCad = '', revAuto = {}, autoOn = false, arr = null, aviso = '', v = vista || null, brilho = false, kAnt = '', caixa = el('div'), ALT = ['A', 'B', 'C', 'D', 'E'];
       wrap.textContent = '';
       var eb = el('button', { cls: 'btn-encerrar-topo', txt: 'Encerrar' });
       var tp = top('Controle ao vivo', function () { parar(); lista(); }); tp.replaceChild(eb, tp.lastChild); wrap.appendChild(tp); wrap.appendChild(caixa);
@@ -3792,6 +3792,7 @@
       }
       function pausar() { api('quizpausar', { id: id }).then(function (r) { if (r && r.ok === false && r.msg) toast(r.msg); consulta(); }).catch(function () { toast('Sem conexão.'); }); }
       function retomar() { api('quizretomar', { id: id }).then(function (r) { if (r && r.ok === false && r.msg) toast(r.msg); consulta(); }).catch(function () { toast('Sem conexão.'); }); }
+      try { autoOn = localStorage.getItem('qzAutoRev') === '1'; } catch (e1) { }
       function revelar() { var p = est.p; esp = { rev: sel, ate: Date.now() + 12000 }; if (p.rev.indexOf(sel) < 0) p.rev.push(sel); des(); api('quizrevelar', { id: id }).then(function () { consulta(); }).catch(function () { toast('Sem conexão.'); consulta(); }); }
       function desPalco() {
         var p = est.p, enc = p.status === 'ENCERRADA', N = nq(); cabeca();
@@ -3808,11 +3809,12 @@
           if (e === 'idle') bt.textContent = 'Liberar questão ' + sel;
           else if (e === 'live') bt.textContent = '● Ao vivo · ' + qzFmt(rest());
           else if (e === 'pausa') bt.textContent = 'Retomar' + (p.resto ? ' · restam ' + qzFmt(p.resto) : '');
-          else if (e === 'closed') { var dec = Date.now() + off - p.fim; bt.textContent = dec < 5000 && dec >= 0 ? 'Revelar agora · automático em ' + Math.max(1, Math.ceil((5000 - dec) / 1000)) + ' s' : 'Revelar agora'; var ck = id + '_' + sel + '_' + p.fim; if (dec >= 5000 && dec < 120000 && !revAuto[ck]) { revAuto[ck] = 1; revelar(); } }
+          else if (e === 'closed') { var dec = Date.now() + off - p.fim; bt.textContent = autoOn && dec < 5000 && dec >= 0 ? 'Revelar agora · automático em ' + Math.max(1, Math.ceil((5000 - dec) / 1000)) + ' s' : 'Revelar agora'; var ck = id + '_' + sel + '_' + p.fim; if (autoOn && dec >= 5000 && dec < 120000 && !revAuto[ck]) { revAuto[ck] = 1; revelar(); } }
           else bt.textContent = sel < N ? 'Próxima questão ' + (sel + 1) + ' ›' : 'Encerrar aulão';
           var dot = ch.querySelector('.q-chip.e-live .q-dot'); if (dot) dot.style.setProperty('--p', Math.max(0, Math.min(100, 100 * (1 - rest() / ((p.seg || 60) * 1000)))) + '%');
         }
-        if (enc) { var rs = el('button', { cls: 'btn-submit', txt: 'Ver resultado e ranking' }); rs.onclick = function () { telaProjecao(id, true); }; caixa.appendChild(rs); var pdb = el('button', { cls: 'btn-submit sec', txt: 'Gerar PDF (troféu e ata)' }); pdb.onclick = function () { pdb.disabled = true; api('quizresultado', { id: id }).then(function (r) { pdb.disabled = false; if (!r.ok || !r.pdf) { toast(r.msg || 'Atualize o Apps Script para gerar o PDF.'); return; } qzPdfTela(id, r); }).catch(function () { pdb.disabled = false; toast('Sem conexão'); }); }; caixa.appendChild(pdb); }
+        function pdfBtn() { var pdb = el('button', { cls: 'btn-submit sec', txt: enc ? 'Gerar PDF (troféu e ata)' : 'Ver o PDF (prévia sem resultado)' }); pdb.onclick = function () { pdb.disabled = true; api('quizresultado', { id: id }).then(function (r) { pdb.disabled = false; if (!r.ok || !r.pdf) { toast(r.msg || 'Atualize o Apps Script para gerar o PDF.'); return; } qzPdfTela(id, r); }).catch(function () { pdb.disabled = false; toast('Sem conexão'); }); }; return pdb; }
+        if (enc) { var rs = el('button', { cls: 'btn-submit', txt: 'Ver resultado e ranking' }); rs.onclick = function () { telaProjecao(id, true); }; caixa.appendChild(rs); caixa.appendChild(pdfBtn()); }
         else {
           if (e0 === 'idle') { var sg = el('select', { cls: 'pill' }); [30, 60, 90, 120].forEach(function (x) { sg.appendChild(el('option', { value: String(x), txt: x + ' s' })); }); sg.value = String(seg); sg.onchange = function () { seg = Number(sg.value); }; var sw = iosSw(projAuto(), function (on) { try { localStorage.setItem('qz_proj_auto', on ? '1' : '0'); } catch (x) { } }); caixa.appendChild(teGrupo([teRow('Cronômetro', sg), teRow('Projetar ao liberar', sw.box)])); }
           if (e0 !== 'idle') {
@@ -3833,7 +3835,10 @@
           bz.onclick = function () { if (p.status === 'PAUSADA') retomar(); else if (p.status === 'ABERTA') pausar(); else toast('Libere a primeira questão para poder pausar.'); };
           nav.appendChild(bp); nav.appendChild(bz); nav.appendChild(bn); caixa.appendChild(nav);
           /* ordem planejada: tempo, revelar, bolinhas das questões, barra ‹ Pausa ›, barras de votos, passos */
-          [bt, fq, chG, nav, barG, passos].forEach(function (nd) { if (nd) caixa.appendChild(nd); });
+          var pend = null; for (var pn = 1; pn <= N; pn++) if (pn !== sel && estadoQ(pn) === 'closed') { pend = el('button', { cls: 'btn-submit sec qz-rev', txt: 'Questão ' + pn + ' aguarda a revelação · Revelar agora' }); (function (q) { pend.onclick = function () { sel = q; revelar(); }; })(pn); break; }
+          var swAu = iosSw(autoOn, function (v2) { autoOn = v2; try { localStorage.setItem('qzAutoRev', v2 ? '1' : '0'); } catch (e2) { } pinta(); });
+          var gAu = el('div', null, [teGrupo([el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Revelar sozinho' }), el('small', { txt: 'Desligado: só você revela, no botão. Ligado: 5 s depois do tempo.' })]), swAu.box])])]);
+          [bt, fq, pend, chG, nav, barG, passos, gAu].forEach(function (nd) { if (nd) caixa.appendChild(nd); }); caixa.appendChild(pdfBtn());
           pinta(); brilho = false; tmr = setInterval(pinta, 300);
         }
         var pj = el('button', { cls: 'btn-submit sec', style: 'flex:1;margin:0', txt: 'Abrir projeção' }); pj.onclick = function () { telaProjecao(id, false, { r: est, off: off, esp: esp }); };
@@ -3852,15 +3857,15 @@
   function qzMed(x) { return Number(x).toFixed(1).replace('.', ','); }
   function qzLogoAdd(doc, logo, x, y, h, centro) { if (!logo) return 0; var w = h * logo.w / logo.h; try { doc.addImage(logo.d, 'PNG', centro ? x - w / 2 : x, y, w, h); } catch (e) { return 0; } return w; }
   function qzTrofeuPdf(J, r, esc, top3, logo) {
-    var doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = 297, H = 210, D = esc === 'int' ? r.inteiro : r.sessao, t = D.turmas[0];
+    var doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = 297, H = 210, D = esc === 'int' ? r.inteiro : r.sessao, t = D.turmas[0], prev = !(t && t.media > 0);
     doc.setFillColor(QZ_GE[0], QZ_GE[1], QZ_GE[2]); doc.rect(0, 0, W, H, 'F');
     doc.setDrawColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); doc.setLineWidth(2.4); doc.rect(8, 8, W - 16, H - 16); doc.setDrawColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.setLineWidth(0.8); doc.rect(12, 12, W - 24, H - 24);
     qzLogoAdd(doc, logo, W / 2, 18, 22, true);
     doc.setTextColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text('AULÃO ENEM ' + String(r.data || '').slice(0, 4), W / 2, 53, { align: 'center' });
     doc.setTextColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); doc.setFontSize(34); doc.text('TURMA VENCEDORA', W / 2, 70, { align: 'center' });
-    doc.setTextColor(QZ_RY[0], QZ_RY[1], QZ_RY[2]); doc.setFontSize(86); doc.text(String(t.turma), W / 2, 112, { align: 'center' });
+    doc.setTextColor(QZ_RY[0], QZ_RY[1], QZ_RY[2]); doc.setFontSize(86); if (prev) doc.setTextColor(170, 180, 200); doc.text(prev ? 'XXX ADM' : String(t.turma), W / 2, 112, { align: 'center' }); if (prev) { doc.setFontSize(20); doc.setTextColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.text('PRÉVIA · MODELO SEM RESULTADO', W / 2, 82, { align: 'center' }); }
     doc.setTextColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); doc.setFont('helvetica', 'normal'); doc.setFontSize(15);
-    doc.text('Média de ' + qzMed(t.media) + ' acertos em ' + D.total + ' questões por aluno · ' + (esc === 'int' ? 'todas as disciplinas' : r.area), W / 2, 126, { align: 'center' });
+    doc.text(prev ? 'O nome da turma e a média aparecem aqui quando houver respostas' : 'Média de ' + qzMed(t.media) + ' acertos em ' + D.total + ' questões por aluno · ' + (esc === 'int' ? 'todas as disciplinas' : r.area), W / 2, 126, { align: 'center' });
     var y = 140;
     if (top3 && D.top.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.text('DESTAQUES DO AULÃO', W / 2, y, { align: 'center' }); y += 7; doc.setFont('helvetica', 'normal'); doc.setFontSize(13); doc.setTextColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); D.top.slice(0, 3).forEach(function (a, i) { doc.text((i + 1) + 'º  ' + a.nome + ' · ' + a.turma + ' · ' + a.pts + ' acertos', W / 2, y, { align: 'center' }); y += 7; }); }
     doc.setFont('helvetica', 'italic'); doc.setFontSize(12); doc.setTextColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); doc.text('O que construímos hoje definirá nosso amanhã!', W / 2, 184, { align: 'center' });
@@ -3872,7 +3877,7 @@
     function cab() {
       doc.setFillColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); doc.rect(0, 0, W, 30, 'F'); doc.setFillColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.rect(0, 30, W, 1.6, 'F');
       var tx = M, lw = 0; if (logo) { doc.setFillColor(255, 255, 255); doc.roundedRect(M - 3, 5.5, 58, 19, 2, 2, 'F'); lw = qzLogoAdd(doc, logo, M, 9.2, 11.6); tx = M + 62; }
-      doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI', tx, 14); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.text('Ata do resultado · Aulão ENEM', tx, 20);
+      doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI', tx, 14); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.text('Ata do resultado · Aulão ENEM' + (S && !(D.turmas[0] && D.turmas[0].media > 0) ? ' · PRÉVIA SEM RESULTADO' : ''), tx, 20);
     }
     function quebra(n) { if (y + n > 275) { doc.addPage(); cab(); y = 42; } }
     cab(); y = 44;
@@ -3922,13 +3927,13 @@
     }
     function publica(dest, b) { b.disabled = true; api('quizmural', { id: id, destino: dest }).then(function (r) { b.disabled = false; toast(r.ok ? 'Publicado no mural' : (r.msg || 'Não publicou')); }).catch(function () { b.disabled = false; toast('Sem conexão'); }); }
     bt.onclick = function () {
-      var t = dono(); if (!t || !(t.media > 0)) { msg.textContent = 'Ainda não há turma vencedora.'; return; } if (!swT.input.checked && !swA.input.checked) { msg.textContent = 'Marque pelo menos um documento.'; return; }
+      var t = dono() || { turma: 'previa' }; if (!swT.input.checked && !swA.input.checked) { msg.textContent = 'Marque pelo menos um documento.'; return; }
       msg.textContent = ''; bt.disabled = true; bt.textContent = 'Gerando…';
       Promise.all([DocGen.lib(), qzLogoPng()]).then(function (rs) {
         var J = window.jspdf.jsPDF, nome = String(t.turma).replace(/[^\w]+/g, '_');
         if (swT.input.checked) baixar(qzTrofeuPdf(J, r0, esc, sw3.input.checked, rs[1]).output('blob'), 'Trofeu_Aulao_ENEM_' + nome + '.pdf');
         if (swA.input.checked) setTimeout(function () { baixar(qzAtaPdf(J, r0, esc, rs[1]).output('blob'), 'Ata_Aulao_ENEM.pdf'); }, 400);
-        bt.disabled = false; bt.textContent = 'Gerar PDFs'; toast('PDF salvo em Downloads');
+        bt.disabled = false; bt.textContent = 'Gerar PDFs'; toast(t.media > 0 ? 'PDF salvo em Downloads' : 'Prévia salva em Downloads (sem resultado)');
       }).catch(function () { bt.disabled = false; bt.textContent = 'Gerar PDFs'; msg.textContent = 'Não foi possível gerar. Tente de novo.'; });
     };
     desMural();
