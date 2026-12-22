@@ -3686,15 +3686,47 @@
       + '.qz3-en input{width:100%;box-sizing:border-box;border:1px solid #d1d1d6;border-radius:10px;padding:10px;font:inherit;font-size:14px}.qz3-en small{color:#6c6c70;font-size:12px}.qz3-en .ok{color:#15803d;font-weight:600}'
       + '.pj3-en{width:100%;max-width:1200px;margin:18px auto 0;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:16px 22px;box-sizing:border-box;color:#f1f5f9;text-align:left}'
       + '.pj3-en .pj3-t{white-space:pre-wrap;line-height:1.4;font-weight:500}.pj3-en .pj3-i{display:block;max-width:100%;max-height:30vh;margin:12px auto 0;border-radius:10px;background:#fff}'
-      + '.qz3-div{background:#fff;border:1px solid #e5e5ea;border-radius:16px;overflow:hidden;margin:6px 0 12px}.qz3-div .hd{font-size:12px;font-weight:800;letter-spacing:.08em;color:#6c6c70;padding:12px 14px 0}'
+      + '.qz3-div{background:#f3f7ff;border:1.5px solid #9db8f5;border-radius:16px;overflow:hidden;margin:6px 0 12px;box-shadow:0 2px 10px rgba(10,59,210,.10)}.qz3-div .hd{font-size:12px;font-weight:800;letter-spacing:.08em;color:#0A3BD2;padding:12px 14px 0}.qz3-div .hd::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#E1141C;margin-right:7px;vertical-align:1px}'
       + '.qz3-lin{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px}.qz3-lin.bloq{opacity:.72}.qz3-lin strong{display:block;font-size:15px;color:#1c1c1e}.qz3-lin small{display:block;font-size:12.5px;color:#6c6c70;margin-top:2px}'
       + '.qz3-bd{font-size:12px;font-weight:700;padding:5px 10px;border-radius:10px;background:#f2f2f7;color:#6c6c70;white-space:nowrap}'
       + '.qz3-btn{border:0;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;background:#0A3BD2;color:#fff;cursor:pointer;white-space:nowrap;margin:0;width:auto}.qz3-btn:disabled{opacity:.5}'
       + '.qz3-pv{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #e5e5ea;background:linear-gradient(135deg,#0B2564,#0A3BD2);color:#fff}.qz3-pv img{height:46px;width:auto}.qz3-pv b{display:block;font-size:20px}.qz3-pv small{opacity:.85;font-size:12.5px}'
-      + '.qz3-lin+.qz3-lin{border-top:1px solid #e5e5ea}';
+      + '.qz3-lin+.qz3-lin{border-top:1px solid #d6e0f5}.qz3-btn.sec{background:#fff;color:#0A3BD2;border:1px solid #9db8f5}';
     document.head.appendChild(st);
   }
 
+
+  /** Importar questões: lê texto colado, tabela do Excel (colar células) ou CSV. Aceita "1) C" + enunciado, "1 C", "CADBE" e colunas Nº / Gabarito / Enunciado / Imagem */
+  function qzParse(txt) {
+    var out = { itens: [], avisos: [] }, bruto = String(txt || '').replace(/^\uFEFF/, '').replace(/\r/g, '');
+    if (!bruto.trim()) return out;
+    function add(n, g, t, i) { n = parseInt(n, 10); g = String(g || '').toUpperCase(); if (!(n >= 1 && n <= 60) || 'ABCDE'.indexOf(g) < 0 || g.length !== 1) return; var dup = out.itens.filter(function (x) { return x.n === n; })[0]; if (dup) { out.avisos.push('Q' + n + ' apareceu mais de uma vez; vale a última.'); out.itens.splice(out.itens.indexOf(dup), 1); } out.itens.push({ n: n, g: g, t: String(t || '').trim(), i: String(i || '').trim() }); }
+    /* 1) so letras: CADBE, "C A D B E", "C, A, D" */
+    if (/^[A-Ea-e\s,;\-]+$/.test(bruto)) { var ls = bruto.replace(/[^A-Ea-e]/g, '').split(''); ls.forEach(function (c, k) { add(k + 1, c, '', ''); }); return out; }
+    /* 2) pares "1 C 2 A 3 D" (uma ou varias linhas), sem enunciado */
+    if (/^(?:\s*\d{1,2}\s*[\)\.\-:–]?\s*[A-Ea-e]\s*[,;]?)+$/.test(bruto)) { var re = /(\d{1,2})\s*[\)\.\-:–]?\s*([A-Ea-e])/g, m; while ((m = re.exec(bruto))) add(m[1], m[2], '', ''); return out; }
+    /* 3) tabela (colar do Excel = TAB; CSV brasileiro = ;) */
+    var dl = bruto.indexOf('\t') >= 0 ? '\t' : (/^\s*"?\d{1,2}"?\s*;\s*"?[A-Ea-e]"?\s*(;|$)/m.test(bruto) ? ';' : '');
+    if (dl) {
+      var rows = [], row = [], cur = '', q = false, k;
+      for (k = 0; k < bruto.length; k++) { var c = bruto.charAt(k); if (q) { if (c === '"') { if (bruto.charAt(k + 1) === '"') { cur += '"'; k++; } else q = false; } else cur += c; } else if (c === '"' && !cur) q = true; else if (c === dl) { row.push(cur); cur = ''; } else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; } else cur += c; }
+      row.push(cur); rows.push(row);
+      rows.forEach(function (r) { if (r.length >= 2 && /^\s*\d{1,2}\s*$/.test(r[0]) && /^\s*[A-Ea-e]\s*$/.test(r[1])) add(r[0], r[1].trim(), r[2], r[3]); else if (r.join('').trim() && !/^\s*(n|nº|n°|n\.|questão|num)/i.test(r[0])) out.avisos.push('Linha ignorada: ' + r.join(' ').trim().slice(0, 40)); });
+      return out;
+    }
+    /* 4) texto corrido: "1) C" numa linha, enunciado nas linhas seguintes, "[img] link" opcional */
+    var H = /^\s*(?:q(?:uest[ãa]o)?\s*)?(\d{1,2})\s*[\)\.\-:–]?\s*\(?([A-Ea-e])\)?\s*$/i, cur2 = null, ign = 0;
+    bruto.split('\n').forEach(function (ln) {
+      var h = H.exec(ln); if (h) { cur2 = { n: h[1], g: h[2], t: [], i: '' }; out.itens.push(cur2); return; }
+      if (!cur2) { if (ln.trim()) ign++; return; }
+      var im = /^\s*\[img\]\s*(\S+)/i.exec(ln); if (im) { cur2.i = im[1]; return; }
+      cur2.t.push(ln);
+    });
+    var bs = out.itens; out.itens = []; bs.forEach(function (x) { add(x.n, x.g, x.t.join('\n'), x.i); });
+    if (ign) out.avisos.push(ign + ' linha(s) antes da primeira questão foram ignoradas.');
+    return out;
+  }
+  var QZ_EXEMPLO = '1) C\nO gráfico mostra o consumo de energia elétrica no Brasil entre 2000 e 2020. A matriz energética brasileira se caracteriza por qual das alternativas?\n\n2) A\nSegundo o texto, a Revolução Industrial alterou a relação entre campo e cidade principalmente porque:\n\n3) D\nEm uma loja de Balsas, o preço de um produto subiu de R$ 80,00 para R$ 100,00. O aumento percentual foi de:\n\n4) B\nA figura representa a divisão política do Brasil em 1822.\n[img] https://exemplo.com/mapa.png\n\n5) E\nO trecho de Machado de Assis apresenta um narrador que:';
   function qz3DescModo(m) { return m === 'COM' ? 'Mostra o texto da questão e a imagem na tela de projeção, junto do cronômetro e das barras.' : 'Você lê a questão no PDF ou no quadro; o app funciona como cartão-resposta e telão.'; }
   /** seletor segmentado Sem enunciado | Com enunciado */
   function qz3Seg(atual, fn) {
@@ -3808,8 +3840,9 @@
         caixa.appendChild(el('div', { cls: 'section-label', txt: 'Gabarito rápido (toque na correta)' }));
         var gr = el('div', { cls: 'gabarito-grid' }); ALT.forEach(function (a) { var b = el('button', { cls: 'btn-alt' + (arr[sel - 1] === a ? ' correta' : ''), txt: a }); b.onclick = function () { define(a); }; gr.appendChild(b); });
         caixa.appendChild(el('div', { cls: 'group', style: 'padding:12px' }, [gr, el('div', { cls: 'gabarito-status', txt: aviso || ('Questão ' + sel + ' · visível só para você') })]));
-        /* modo do aulão + enunciado da questão (mesmo JSON de questões, cronômetro e ranking) */
         var com = p.modo === 'COM';
+        if (!enc) { var bi = el('button', { cls: 'row lnk', type: 'button' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Importar questões' }), el('small', { txt: 'Cole várias de uma vez: gabarito e enunciados' })]), el('i', { cls: 'chev', txt: '›' })]); bi.onclick = abreImportar; caixa.appendChild(el('div', { cls: 'section-label', txt: 'Várias questões de uma vez' })); caixa.appendChild(teGrupo([bi])); }
+        /* modo do aulão + enunciado da questão (mesmo JSON de questões, cronômetro e ranking) */
         if (!enc) {
           caixa.appendChild(el('div', { cls: 'section-label', txt: 'Modo do aulão' }));
           caixa.appendChild(el('div', { cls: 'group', style: 'padding:12px 14px' }, [qz3Seg(p.modo || 'SEM', function (m) { var ant = p.modo; p.modo = m; api('quizmodo', { id: id, modo: m }).then(function (r) { if (!r || !r.ok) { p.modo = ant; toast((r && r.msg) || 'Não mudou o modo.'); } else if (m === 'COM') carregaEnun(); des(); }).catch(function () { p.modo = ant; toast('Sem conexão.'); des(); }); }), el('small', { cls: 'qz3-desc', txt: qz3DescModo(p.modo || 'SEM') })]));
@@ -3826,6 +3859,45 @@
         }
         var ir = el('button', { cls: 'btn-submit', txt: enc ? 'Ver resultado e ranking' : 'Ir para o aulão ›' }); ir.disabled = !enc && !nq();
         ir.onclick = function () { if (enc) { telaProjecao(id, true); return; } v = 'palco'; sel = Math.min(qzAtual(est.p), nq()) || 1; des(); }; caixa.appendChild(ir);
+      }
+      /* ---------- importar várias questões (texto colado, Excel ou CSV) ---------- */
+      function abreImportar() {
+        var sh = janelaCheia('Importar questões'), bx = el('div', { cls: 'ter-wrap' }); sh.appendChild(bx);
+        var ta = el('textarea', { placeholder: 'Cole aqui as questões…', style: 'width:100%;box-sizing:border-box;min-height:200px;border:1px solid #d1d1d6;border-radius:12px;padding:12px;font:13.5px/1.4 ui-monospace,Menlo,Consolas,monospace;resize:vertical' }), pv = el('div'), msg = el('div', { cls: 'msg' });
+        bx.appendChild(teSec('Como escrever'));
+        bx.appendChild(el('div', { cls: 'group', style: 'padding:12px 14px;font-size:13.5px;line-height:1.45;color:#3a3a3c' }, [
+          el('div', { txt: 'Número e letra da resposta certa na primeira linha; o enunciado vem nas linhas de baixo. Para imagem, uma linha [img] com o link https. Você não precisa tocar nas bolinhas: o app já marca o gabarito de cada questão.' }),
+          el('pre', { style: 'background:#f2f2f7;border-radius:10px;padding:10px;margin:10px 0 0;font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap', txt: '1) C\nTexto do enunciado da questão 1\n\n2) A\nTexto da questão 2\n[img] https://site.com/figura.png' }),
+          el('div', { style: 'margin-top:8px', txt: 'Só o gabarito? Escreva CADBE, ou 1 C, 2 A, 3 D. Vindo de uma planilha: cole as colunas Nº, Gabarito, Enunciado e Imagem. Questão com o mesmo número é atualizada; questão já liberada aos alunos não muda.' })]));
+        var bm = el('button', { cls: 'qz3-btn', type: 'button', style: 'background:#1D6F42', txt: 'Baixar modelo Excel' }), be = el('button', { cls: 'qz3-btn', type: 'button', style: 'background:#6b7280', txt: 'Inserir exemplo' }), ar = el('input', { type: 'file', accept: '.csv,.txt,text/csv,text/plain', style: 'display:none' }), ba = el('button', { cls: 'qz3-btn', type: 'button', style: 'background:#6b7280', txt: 'Abrir arquivo' });
+        bm.onclick = function () { try { baixar(XL.xlsx([{ nome: 'Questões', cols: ['Nº', 'Gabarito', 'Enunciado', 'Imagem (link https)'], rows: [[1, 'C', 'Texto do enunciado da questão 1', ''], [2, 'A', 'Texto do enunciado da questão 2', 'https://site.com/figura.png'], [3, 'D', 'Texto do enunciado da questão 3', '']], larg: [6, 12, 70, 40] }]), 'Modelo_Importar_Questoes.xlsx'); toast('Modelo salvo em Downloads'); } catch (e) { toast('Não consegui gerar o modelo.'); } };
+        be.onclick = function () { ta.value = QZ_EXEMPLO; le(); };
+        ba.onclick = function () { ar.click(); }; ar.onchange = function () { var f = ar.files && ar.files[0]; if (!f) return; var fr = new FileReader(); fr.onload = function () { ta.value = String(fr.result || ''); le(); }; fr.readAsText(f, 'utf-8'); };
+        bx.appendChild(el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:12px 0' }, [bm, be, ba, ar]));
+        bx.appendChild(teSec('Texto das questões')); bx.appendChild(ta);
+        var lb = el('button', { cls: 'btn-submit', txt: 'Ler e conferir' }); lb.onclick = le; bx.appendChild(lb); bx.appendChild(pv); bx.appendChild(msg);
+        function le() {
+          pv.textContent = ''; msg.textContent = ''; var o = qzParse(ta.value), p = est.p, lib = Math.max(p.qAtiva || 0, p.rev.length ? Math.max.apply(null, p.rev) : 0), nova = arr.filter(Boolean).slice(), erros = [], pul = [];
+          if (!o.itens.length) { msg.textContent = 'Não encontrei nenhuma questão. Veja o modelo acima: número, letra e o enunciado embaixo.'; return; }
+          o.itens.sort(function (a, b) { return a.n - b.n; }).forEach(function (x) { if (x.n <= lib && nova[x.n - 1] !== x.g) { pul.push(x); return; } nova[x.n - 1] = x.g; });
+          var faltam = []; for (var k = 0; k < nova.length; k++) if (!nova[k]) faltam.push(k + 1);
+          if (faltam.length) erros.push('Faltam as questões ' + faltam.slice(0, 8).join(', ') + (faltam.length > 8 ? '…' : '') + '. A numeração precisa seguir sem buracos.');
+          var okI = o.itens.filter(function (x) { return pul.indexOf(x) < 0; }), cE = okI.filter(function (x) { return x.t; }).length, cI = okI.filter(function (x) { return x.i; }).length;
+          pv.appendChild(teSec('Conferência'));
+          pv.appendChild(el('div', { cls: 'group', style: 'padding:12px 14px;font-weight:700', txt: okI.length + ' questão(ões) lida(s) · ' + cE + ' com enunciado · ' + cI + ' com imagem' + (pul.length ? ' · ' + pul.length + ' já liberada(s), não muda' : '') }));
+          pv.appendChild(teGrupo(okI.slice(0, 60).map(function (x) { return el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Q' + x.n + ' · ' + x.g }), el('small', { txt: (x.t || 'sem enunciado').replace(/\s+/g, ' ').slice(0, 70) + (x.i ? ' · imagem' : '') })])]); })));
+          o.avisos.concat(erros).forEach(function (a) { pv.appendChild(el('div', { cls: 'ter-nota', style: 'color:' + (erros.indexOf(a) >= 0 ? '#c00' : '#92400e'), txt: a })); });
+          if (cE && p.modo !== 'COM') pv.appendChild(el('div', { cls: 'ter-nota', txt: 'Os enunciados serão guardados, mas só aparecem na projeção no modo "Com enunciado".' }));
+          var go = el('button', { cls: 'btn-submit', txt: 'Importar ' + okI.length + ' questão(ões)' }); go.disabled = !!erros.length || !okI.length;
+          go.onclick = function () {
+            go.disabled = true; go.textContent = 'Importando…';
+            api('quizimportar', { id: id, gab: nova.join(''), enun: okI.filter(function (x) { return x.t || x.i; }).map(function (x) { return { n: x.n, t: x.t, i: x.i }; }) }).then(function (r) {
+              if (!r || !r.ok) { go.disabled = false; go.textContent = 'Importar ' + okI.length + ' questão(ões)'; msg.textContent = (r && r.msg) || 'Não importou.'; return; }
+              arr = nova.slice(); if (!arr.length) arr = ['']; enunL = null; if (est.p.modo === 'COM') carregaEnun(); sel = okI[0].n; toast(okI.length + ' questões importadas' + (r.avisos && r.avisos.length ? ' · ' + r.avisos[0] : '')); voltaCamada(); consulta(); des();
+            }).catch(function () { go.disabled = false; go.textContent = 'Importar ' + okI.length + ' questão(ões)'; msg.textContent = 'Sem conexão.'; });
+          };
+          pv.appendChild(go);
+        }
       }
       function define(letra) {
         if (est.p.status === 'ENCERRADA') { toast('Sessão encerrada.'); return; }
@@ -4060,17 +4132,19 @@
         card.appendChild(el('div', { cls: 'qz3-lin' }, [el('div', { cls: 'mi' }, [el('strong', { txt: 'Mural da turma ' + t.turma }), el('small', { txt: 'Parabéns só para a turma vencedora, com o PDF do troféu' })]), b2]));
         if (r0.gestao) { var b1 = el('button', { cls: 'qz3-btn', type: 'button', txt: 'Publicar' }); b1.onclick = function () { publica('ESCOLA', b1); }; card.appendChild(el('div', { cls: 'qz3-lin' }, [el('div', { cls: 'mi' }, [el('strong', { txt: 'Mural da Escola' }), el('small', { txt: 'Todos os alunos e professores veem · só a gestão' })]), b1])); }
       }
+      var bt3 = el('button', { cls: 'qz3-btn sec', type: 'button', txt: 'Testar' }); bt3.onclick = function () { publica('TURMA', bt3, true); };
+      if (r0.gestao || true) card.appendChild(el('div', { cls: 'qz3-lin' }, [el('div', { cls: 'mi' }, [el('strong', { txt: 'Testar a publicação' }), el('small', { txt: 'Fase de teste · publica um card [TESTE] que só você vê, mesmo sem resultado' })]), bt3]));
       mur.appendChild(card); mur.appendChild(el('div', { cls: 'ter-nota', txt: 'O card traz a turma, a média e o PDF do troféu, sem nome de aluno. Fica 30 dias no mural.' }));
     }
-    function publica(dest, b) {
+    function publica(dest, b, teste) {
       b.disabled = true; var t = dono();
       /* anexa o Troféu (tela vencedora), sem nomes de alunos; se não der para gerar, publica só o texto */
       Promise.all([DocGen.lib(), qzLogoPng(), qzImgPng('icons/logo-enem.png'), qzImgPng('icons/trofeu.png')]).then(function (rs) {
         try { var d = qzTrofeuTelaPdf(window.jspdf.jsPDF, r0, esc, false, { cempfb: rs[1], enem: rs[2], trofeu: rs[3] }).output('datauristring'); return d.split(',')[1] || ''; } catch (e) { return ''; }
       }).catch(function () { return ''; }).then(function (b64) {
-        var q = { id: id, destino: dest }; if (b64) { q.dados = b64; }
+        var q = { id: id, destino: dest }; if (teste) q.teste = true; if (b64) { q.dados = b64; }
         return api('quizmural', q);
-      }).then(function (r) { b.disabled = false; toast(r.ok ? (r.anexo ? 'Publicado no mural com o PDF do troféu' : 'Publicado no mural') : (r.msg || 'Não publicou')); }).catch(function () { b.disabled = false; toast('Sem conexão'); });
+      }).then(function (r) { b.disabled = false; toast(r.ok ? (teste ? 'Card de teste publicado: só você vê no Mural' : (r.anexo ? 'Publicado no mural com o PDF do troféu' : 'Publicado no mural')) : (r.msg || 'Não publicou')); }).catch(function () { b.disabled = false; toast('Sem conexão'); });
     }
     bt.onclick = function () {
       var t = dono() || { turma: 'previa' }; if (!swT.input.checked && !swA.input.checked && !swV.input.checked) { msg.textContent = 'Marque pelo menos um documento.'; return; }
