@@ -941,3 +941,22 @@ button.qz-link{display:block;width:auto;margin:4px auto 0;padding:4px 8px;border
 .hr-sh,.hr-sl{grid-template-columns:15% repeat(5,1fr)}
 .hr-c1 small{font-size:8.6px;font-weight:700;letter-spacing:0;color:#64748b;text-transform:uppercase}
 .hr-t td.hr-c small{font-size:9.5px;font-weight:600;text-transform:uppercase}
+
+/* v48: alocar professor / substituir / copiar */
+.al-passo{display:flex;gap:6px;margin:6px 4px 10px}.al-passo i{flex:1;height:4px;border-radius:2px;background:#d1d5db}.al-passo i.on{background:#0066b3}
+.al-tit{margin:0 4px 8px}.al-tit b{display:block;font-size:20px;font-weight:700;color:#1c1c1e}.al-tit small{color:#6c6c70;font-size:13px}
+.al-res{display:flex;align-items:center;gap:10px;margin:0 4px 6px;font-size:14px;font-weight:600;color:#1c1c1e}
+.al-sg{font-size:12px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 14%,#fff);border-radius:8px;padding:4px 8px;border-left:3px solid var(--c)}
+.al-v{font-size:13px;font-weight:700;color:#0b2545;background:#eef1f8;border-radius:8px;padding:3px 8px}
+.al-sem{margin-top:6px}.al-sem .hr-sh span:first-child{font-size:10px;color:#0b2545;font-weight:800}
+.al-c{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:46px;padding:3px 1px;border-radius:9px;border:1.5px solid transparent;margin:1.5px;width:auto;font-family:inherit;cursor:pointer}
+.al-c b{font-size:11px;font-weight:800;line-height:1.1}.al-c small{font-size:8.5px;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-c.livre{background:#fff;border:1.5px dashed #cbd5e1;color:#94a3b8}
+.al-c.ocup{background:#eef2f7;color:#64748b;border-left:3px solid #94a3b8}
+.al-c.sel{background:#FFF8CC;border:2px solid #FFD41F;color:#0b2545}
+.al-c.conf{background:#fee2e2;border:1.5px solid #dc2626;color:#b91c1c}
+.al-c.lock{background:#f1f5f9;color:#94a3b8;opacity:.8}
+.al-leg{display:flex;flex-wrap:wrap;gap:10px;margin:8px 4px 4px;font-size:11px;color:#6c6c70}.al-leg span{display:inline-flex;align-items:center;gap:5px}
+.al-leg .al-c{display:inline-block;min-height:0;width:12px;height:12px;border-radius:3px;margin:0;padding:0}
+.al-leg .al-c.ocup{border-left:1.5px solid transparent}
+.al-leg .al-c.ocup{border:1px solid #94a3b8}

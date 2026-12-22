@@ -1904,6 +1904,186 @@
         function salvar(forcar) { go.disabled = true; api('horariosalvar', { dia: dia, slot: s, turma: t, comp: ic.value, prof: ip.value, forcar: !!forcar }).then(function (r) { go.disabled = false; if (r.conflito) { if (confirm(r.msg)) salvar(true); return; } if (!r.ok) { alerta(mt, r.msg); return; } toast('Horário atualizado'); w.querySelector('.fechar').click(); sh.querySelector('.fechar').click(); telaHorario(); }).catch(function (e) { go.disabled = false; alerta(mt, erroTxt(e)); }); }
         go.onclick = function () { if (!ic.value.trim()) { alerta(mt, 'Informe a disciplina.', ic); return; } salvar(false); };
       }
+
+      /* ================= v48: ALOCAR / SUBSTITUIR / COPIAR ================= */
+      function hrN(x) { return String(x || '').toUpperCase().replace(/[ÀÁÂÃÄ]/g, 'A').replace(/[ÉÈÊË]/g, 'E').replace(/[ÍÌÎÏ]/g, 'I').replace(/[ÓÒÔÕÖ]/g, 'O').replace(/[ÚÙÛÜ]/g, 'U').replace(/Ç/g, 'C').replace(/[^A-Z0-9]/g, ''); }
+      function refresca(vol) { if (vol) voltaCamada(); setTimeout(function () { sh.querySelector('.fechar').click(); telaHorario(); }, vol ? 250 : 0); }
+      function siglasDe(cod) { var m = {}; d.grade.forEach(function (g) { if (g.pc && g.pc.toLowerCase() === String(cod).toLowerCase() && g.p) m[g.p] = 1; }); return Object.keys(m); }
+      function passoTopo(cx, n, tot, tit) { var b = el('div', { cls: 'al-passo' }); for (var i = 1; i <= tot; i++) b.appendChild(el('i', { cls: i <= n ? 'on' : '' })); cx.appendChild(b); cx.appendChild(el('div', { cls: 'al-tit' }, [el('b', { txt: tit }), el('small', { txt: 'Passo ' + n + ' de ' + tot })])); }
+      /** escolhe professor: cadastro, "aguardando cadastro" ou novo; devolve {cod,nome,abrev} */
+      function escolheProf(cx, ini, cb, rot) {
+        var q = el('input', { cls: 'field-full', placeholder: 'Buscar professor pelo nome', type: 'search' }), lista = el('div'), painel = el('div'), sel = ini || null, novo = false;
+        cx.appendChild(teGrupo([el('div', { cls: 'row' }, [q])])); cx.appendChild(lista); cx.appendChild(painel);
+        function sugSigla(nome) { var w = String(nome || '').trim().split(/\s+/)[0] || ''; return hrN(w).slice(0, 14); }
+        function confirma() {
+          painel.textContent = ''; if (!sel && !novo) return;
+          var nome = el('input', { cls: 'field-full', placeholder: 'Nome completo', value: sel ? sel.nome : '' }), sg = el('input', { cls: 'field-full', placeholder: 'Sigla na grade (ex.: ALVES)', maxlength: '20', value: sel ? sel.abrev : '' }), ls = [];
+          if (novo) ls.push(el('div', { cls: 'row' }, [nome]));
+          ls.push(el('div', { cls: 'row' }, [el('span', { txt: 'Sigla na grade' }), sg]));
+          painel.appendChild(teSec(novo ? 'Professor novo' : 'Escolhido: ' + sel.nome)); painel.appendChild(teGrupo(ls));
+          painel.appendChild(el('div', { cls: 'ter-nota', txt: novo ? 'Ele aparece na grade já. Quando o cadastro dele for criado, a sigla se liga ao nome sozinha.' : 'A sigla fica ligada ao cadastro de ' + sel.nome + '. Isso alimenta “Minhas aulas” e os avisos.' }));
+          var ok = el('button', { cls: 'btn-submit', txt: rot || 'Continuar' }); ok.onclick = function () {
+            var ab = hrN(sg.value).slice(0, 20); if (!ab) { toast('Informe a sigla.'); return; } if (novo && !String(nome.value).trim()) { toast('Informe o nome.'); return; }
+            cb({ cod: novo ? '' : sel.cod, nome: novo ? String(nome.value).trim() : sel.nome, abrev: ab });
+          }; painel.appendChild(ok); try { painel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { }
+        }
+        function des() {
+          lista.textContent = ''; var t = hrN(q.value), cad = (d.profs || []).filter(function (p) { return !t || hrN(p.nome).indexOf(t) >= 0; }), linhas = [];
+          linhas.push(rotLinha('Novo professor', 'Ainda sem cadastro: só nome e sigla', [el('i', { cls: 'chev', txt: '＋' })], function () { novo = true; sel = null; confirma(); }));
+          (d.profsNovos || []).filter(function (p) { return !t || hrN(p.nome).indexOf(t) >= 0 || hrN(p.ab).indexOf(t) >= 0; }).forEach(function (p) { linhas.push(rotLinha(p.nome, 'Sigla ' + p.ab, [rotChip('aguardando cadastro', 'st-leu')], function () { novo = true; sel = null; confirma(); setTimeout(function () { var i = painel.querySelectorAll('input'); if (i[0]) i[0].value = p.nome; if (i[1]) i[1].value = p.ab; }, 0); })); });
+          cad.slice(0, 40).forEach(function (p) { var sg = siglasDe(p.cod); linhas.push(rotLinha(p.nome, sg.length ? 'Na grade como ' + sg.join(', ') : 'Ainda sem aulas na grade', [sel && sel.cod === p.cod ? rotChip('✓', 'st-devolveu') : el('i', { cls: 'chev', txt: '›' })], function () { novo = false; sel = { cod: p.cod, nome: p.nome, abrev: sg[0] || sugSigla(p.nome) }; des(); confirma(); })); });
+          if (cad.length > 40) linhas.push(el('div', { cls: 'ter-nota', txt: 'Mostrando 40. Digite mais letras para filtrar.' }));
+          lista.appendChild(teGrupo(linhas));
+        }
+        q.oninput = des; des(); if (sel) confirma();
+      }
+      /** previa do servidor em linguagem simples */
+      function blocoPrevia(cx, r) {
+        var ls = [], nc = (r.conflitos || []).length;
+        ls.push(el('div', { cls: 'hr-status ' + (nc ? 'ruim' : 'ok') }, [el('b', { txt: (nc ? '⚠ ' : '✓ ') + r.n + (r.n === 1 ? ' aula' : ' aulas') + ' · ' + nc + (nc === 1 ? ' conflito' : ' conflitos') }), el('small', { txt: nc ? 'Confira abaixo antes de aplicar.' : 'Nenhum professor fica em duas turmas ao mesmo tempo.' })]));
+        if (r.pulados) ls.push(el('div', { cls: 'ter-nota', txt: r.pulados + (r.pulados === 1 ? ' horário foi pulado' : ' horários foram pulados') + ' por conflito.' }));
+        cx.appendChild(ls[0]); if (ls[1]) cx.appendChild(ls[1]);
+        if (nc) cx.appendChild(teGrupo(r.conflitos.map(function (c) { return rotLinha(c.prof + ' · ' + d.diasNome[c.dia].slice(0, 3) + ' ' + c.slot, 'Já está em ' + c.turmas.join(' e '), [rotChip('conflito', 'st-pendente')]); })));
+      }
+      function aplicaFinal(rota, pay, cx, msg, fim) {
+        function vai(forcar) {
+          var p = {}; Object.keys(pay).forEach(function (k) { p[k] = pay[k]; }); p.forcar = !!forcar;
+          api(rota, p).then(function (r) {
+            if (r.conflito) { qzSheet('Aplicar com conflito?', 'Há professor em duas turmas ao mesmo tempo. Você pode resolver depois em “Conferir a grade”.', 'Aplicar mesmo assim', function () { vai(true); }, true); return; }
+            if (!r.ok) { toast(r.msg || 'Não foi possível aplicar.'); return; }
+            refresca(true); setTimeout(function () { qzDesfazer(msg + ' ' + r.n + (r.n === 1 ? ' aula' : ' aulas') + '. Aluno e professor foram avisados.', function () { api('horariorestaurar', { cels: r.desfazer }).then(function () { toast('Desfeito'); refresca(false); }).catch(function () { toast('Sem conexão.'); }); }); }, 400);
+          }).catch(function (e) { toast(erroTxt(e)); });
+        }
+        vai(false);
+      }
+      function alocar() {
+        var cx = rotJanela('Alocar professor'), S = { prof: null, comp: '', turmas: [], cels: {}, foco: '' }, passo = 1, multi = d.multi || ['TUT', 'PV', 'EOA', 'ELETIVA'];
+        function chave(dia, s, t) { return dia + '|' + s + '|' + t; }
+        function p1() {
+          cx.textContent = ''; passoTopo(cx, 1, 4, 'Quem vai dar a aula?');
+          escolheProf(cx, S.prof, function (p) { S.prof = p; passo = 2; p2(); });
+        }
+        function p2() {
+          cx.textContent = ''; passoTopo(cx, 2, 4, 'Qual disciplina?');
+          var q = el('input', { cls: 'field-full', placeholder: 'Buscar disciplina', type: 'search' }), lista = el('div');
+          cx.appendChild(teGrupo([el('div', { cls: 'row' }, [q])])); cx.appendChild(lista);
+          function des() {
+            lista.textContent = ''; var t = hrN(q.value), cs = Object.keys(d.comps).filter(function (c) { return c !== 'EOA' && c !== 'ELETIVA' && (!t || hrN(c).indexOf(t) >= 0 || hrN(d.comps[c]).indexOf(t) >= 0); }).sort(function (a, b) { return d.comps[a] < d.comps[b] ? -1 : 1; });
+            lista.appendChild(teGrupo(cs.map(function (c) { var r = rotLinha(d.comps[c], c, [el('i', { cls: 'chev', txt: '›' })], function () { S.comp = c; passo = 3; p3(); }); r.style.borderLeft = '4px solid ' + horCor(c); return r; })));
+            var ns = el('input', { cls: 'field-full', placeholder: 'Sigla (ex.: CONT)', maxlength: '12' }), nn = el('input', { cls: 'field-full', placeholder: 'Nome da disciplina' }), nb = el('button', { cls: 'btn-submit sec', txt: 'Criar disciplina' });
+            nb.onclick = function () { var ab = hrN(ns.value).slice(0, 12), nm = String(nn.value).trim(); if (!ab || !nm) { toast('Informe sigla e nome.'); return; } api('horarioconfig', { compNome: { abrev: ab, nome: nm } }).then(function (r) { if (r.ok === false) { toast(r.msg); return; } d.comps[ab] = nm; S.comp = ab; passo = 3; p3(); }).catch(function (e) { toast(erroTxt(e)); }); };
+            lista.appendChild(teSec('Disciplina nova')); lista.appendChild(teGrupo([el('div', { cls: 'row' }, [ns]), el('div', { cls: 'row' }, [nn])])); lista.appendChild(nb);
+          }
+          q.oninput = des; des(); voltar(1);
+        }
+        function voltar(n) { var b = el('button', { cls: 'btn-submit sec', txt: '‹ Voltar' }); b.onclick = function () { passo = n; ({ 1: p1, 2: p2, 3: p3 })[n](); }; cx.appendChild(b); }
+        function estado(dia, s, t) {
+          var g = d.grade.filter(function (x) { return x.d === dia && x.s === s && x.t === t; })[0], k = chave(dia, s, t);
+          if (g && (g.c === 'EOA' || g.c === 'ELETIVA')) return { e: 'lock', g: g };
+          if (multi.indexOf(S.comp) < 0) {
+            var ab = hrN(S.prof.abrev), outro = d.grade.filter(function (x) { return x.d === dia && x.s === s && x.t !== t && hrN(x.p) === ab && multi.indexOf(x.c) < 0; })[0];
+            if (outro) return { e: 'conf', g: g, why: S.prof.abrev + ' já está na turma ' + outro.t + ' neste horário.' };
+            var dup = Object.keys(S.cels).filter(function (z) { var p = z.split('|'); return p[0] === dia && p[1] === s && p[2] !== t; })[0];
+            if (dup) return { e: 'conf', g: g, why: S.prof.abrev + ' já foi marcado na turma ' + dup.split('|')[2] + ' neste horário.' };
+          }
+          if (S.cels[k]) return { e: 'sel', g: g };
+          return { e: g && (g.c || g.p) ? 'ocup' : 'livre', g: g };
+        }
+        function p3() {
+          cx.textContent = ''; passoTopo(cx, 3, 4, 'Turmas e horários');
+          cx.appendChild(el('div', { cls: 'al-res' }, [el('span', { cls: 'al-sg', style: '--c:' + horCor(S.comp), txt: S.comp }), el('span', { txt: d.comps[S.comp] + ' · ' + S.prof.abrev })]));
+          cx.appendChild(teSec('Turmas')); var fl = el('div', { cls: 'filters' });
+          d.turmas.forEach(function (t) { var b = el('button', { cls: 'filter-pill' + (S.turmas.indexOf(t) >= 0 ? ' on' : ''), txt: t }); b.onclick = function () { var i = S.turmas.indexOf(t); if (i >= 0) { S.turmas.splice(i, 1); Object.keys(S.cels).forEach(function (k) { if (k.split('|')[2] === t) delete S.cels[k]; }); if (S.foco === t) S.foco = S.turmas[0] || ''; } else { S.turmas.push(t); S.foco = t; } p3(); }; fl.appendChild(b); });
+          cx.appendChild(fl);
+          var nsel = Object.keys(S.cels).length;
+          if (!S.turmas.length) cx.appendChild(el('div', { cls: 'ter-nota', txt: 'Escolha uma ou mais turmas para ver os horários.' }));
+          else {
+            if (S.turmas.length > 1) cx.appendChild(seg(S.turmas.map(function (t) { return [t, t]; }), S.foco || S.turmas[0], function (v) { S.foco = v; grade3(); }));
+            cx.appendChild(el('div', { cls: 'al-box' })); grade3();
+            cx.appendChild(el('div', { cls: 'al-leg' }, [['livre', 'livre'], ['ocup', 'tem aula (toque para trocar)'], ['sel', 'marcada'], ['conf', 'conflito']].map(function (z) { return el('span', {}, [el('i', { cls: 'al-c ' + z[0] }), document.createTextNode(z[1])]); })));
+          }
+          var go = el('button', { cls: 'btn-submit', txt: 'Revisar' + (nsel ? ' (' + nsel + ')' : '') }); go.disabled = !nsel; go.onclick = function () { passo = 4; p4(); }; cx.appendChild(go); S.btn = go; voltar(2);
+        }
+        function grade3() {
+          var t = S.foco || S.turmas[0], box = cx.querySelector('.al-box'); if (!box) return; box.textContent = '';
+          var wrap = el('div', { cls: 'hr-sem al-sem' }), hd = el('div', { cls: 'hr-sh' }, [el('span', { txt: t })]); d.dias.forEach(function (x) { hd.appendChild(el('span', { txt: d.diasNome[x].slice(0, 3).toUpperCase() })); }); wrap.appendChild(hd);
+          d.slots.forEach(function (sl) {
+            var li = el('div', { cls: 'hr-sl' }, [el('span', { cls: 'hr-sh2', txt: sl })]);
+            d.dias.forEach(function (dia) {
+              var st = estado(dia, sl, t), g = st.g, tx = st.e === 'sel' ? S.comp : (g && g.c ? g.c : ''), sb = st.e === 'sel' ? S.prof.abrev : (g && g.p ? g.p : '');
+              var c = el('button', { cls: 'al-c ' + st.e }, [el('b', { txt: st.e === 'lock' ? '🔒' : (st.e === 'conf' && !tx ? '!' : tx) }), el('small', { txt: st.e === 'lock' ? '' : (st.e === 'conf' && !sb ? 'ocupado' : sb) })]);
+              c.onclick = function () {
+                if (st.e === 'lock') { toast('EOA e Eletiva não mudam por aqui.'); return; } if (st.e === 'conf') { toast(st.why); return; }
+                var k = chave(dia, sl, t); if (S.cels[k]) delete S.cels[k]; else S.cels[k] = { dia: dia, slot: sl, turma: t, subst: st.e === 'ocup' };
+                grade3(); var n = Object.keys(S.cels).length; if (S.btn) { S.btn.disabled = !n; S.btn.textContent = 'Revisar' + (n ? ' (' + n + ')' : ''); }
+              }; li.appendChild(c);
+            }); wrap.appendChild(li);
+          }); box.appendChild(wrap);
+        }
+        function p4() {
+          cx.textContent = ''; passoTopo(cx, 4, 4, 'Revisar e aplicar');
+          var cels = Object.keys(S.cels).map(function (k) { return S.cels[k]; }), nsub = cels.filter(function (c) { return c.subst; }).length;
+          var pay = { prof: S.prof, comp: S.comp, subst: nsub > 0, cels: cels.map(function (c) { return { dia: c.dia, slot: c.slot, turma: c.turma }; }) };
+          cx.appendChild(teGrupo([rotLinha('Professor', S.prof.nome, [el('span', { cls: 'al-v', txt: S.prof.abrev })]), rotLinha('Disciplina', d.comps[S.comp], [el('span', { cls: 'al-v', txt: S.comp })]), rotLinha('Turmas', S.turmas.join(' · '), [el('span', { cls: 'al-v', txt: String(cels.length) + ' aulas' })])]));
+          var pv = el('div'); cx.appendChild(pv); pv.appendChild(el('div', { cls: 'hr-status', style: 'background:#eef1f8;color:#475569' }, [el('i', { cls: 'hr-spin' }), el('b', { txt: 'Conferindo a grade…' })]));
+          var go = el('button', { cls: 'btn-submit', txt: 'Aplicar' }); go.disabled = true; cx.appendChild(go); voltar(3);
+          if (nsub) cx.insertBefore(el('div', { cls: 'ter-nota', txt: nsub + (nsub === 1 ? ' aula existente será substituída.' : ' aulas existentes serão substituídas.') }), go);
+          var pp = {}; Object.keys(pay).forEach(function (k) { pp[k] = pay[k]; }); pp.prever = true;
+          api('horarioaloca', pp).then(function (r) { pv.textContent = ''; if (r.ok === false && !r.conflito) { pv.appendChild(el('div', { cls: 'hr-status ruim' }, [el('b', { txt: '⚠ ' + (r.msg || 'Não foi possível conferir.') })])); return; } blocoPrevia(pv, r); go.disabled = false; if (r.conflito) { go.textContent = 'Aplicar mesmo assim'; go.className = 'btn-submit sec'; } })
+            .catch(function (e) { pv.textContent = ''; pv.appendChild(erroBox(e)); });
+          go.onclick = function () { go.disabled = true; aplicaFinal('horarioaloca', pay, cx, 'Alocado:'); };
+        }
+        p1();
+      }
+      function substituir() {
+        var cx = rotJanela('Substituir professor'), S = {};
+        function p1() {
+          cx.textContent = ''; passoTopo(cx, 1, 3, 'Quem sai?');
+          var mp = {}; d.grade.forEach(function (g) { if (g.p && g.c !== 'EOA' && g.c !== 'ELETIVA') { var o = mp[g.p] = mp[g.p] || { ab: g.p, n: 0, nome: g.pn || '' }; o.n++; } });
+          var ls = Object.keys(mp).sort().map(function (k) { var o = mp[k]; return rotLinha(o.nome || o.ab, 'Sigla ' + o.ab + ' · ' + o.n + (o.n === 1 ? ' aula' : ' aulas'), [el('i', { cls: 'chev', txt: '›' })], function () { S.de = o; p2(); }); });
+          cx.appendChild(teGrupo(ls));
+        }
+        function p2() { cx.textContent = ''; passoTopo(cx, 2, 3, 'Quem entra no lugar de ' + (S.de.nome || S.de.ab) + '?'); escolheProf(cx, null, function (p) { S.para = p; p3(); }, 'Conferir'); var b = el('button', { cls: 'btn-submit sec', txt: '‹ Voltar' }); b.onclick = p1; cx.appendChild(b); }
+        function p3() {
+          cx.textContent = ''; passoTopo(cx, 3, 3, 'Conferir e aplicar');
+          cx.appendChild(teGrupo([rotLinha('Sai', S.de.nome || S.de.ab, [el('span', { cls: 'al-v', txt: S.de.ab })]), rotLinha('Entra', S.para.nome, [el('span', { cls: 'al-v', txt: S.para.abrev })])]));
+          var pv = el('div'); cx.appendChild(pv); pv.appendChild(el('div', { cls: 'hr-status', style: 'background:#eef1f8;color:#475569' }, [el('i', { cls: 'hr-spin' }), el('b', { txt: 'Conferindo a grade…' })]));
+          var go = el('button', { cls: 'btn-submit', txt: 'Aplicar' }); go.disabled = true; cx.appendChild(go); var vb = el('button', { cls: 'btn-submit sec', txt: '‹ Voltar' }); vb.onclick = p2; cx.appendChild(vb);
+          var pay = { de: S.de.ab, para: S.para };
+          api('horariosubst', { de: pay.de, para: pay.para, prever: true }).then(function (r) { pv.textContent = ''; if (r.ok === false && !r.conflito) { pv.appendChild(el('div', { cls: 'hr-status ruim' }, [el('b', { txt: '⚠ ' + (r.msg || 'Não foi possível conferir.') })])); return; } blocoPrevia(pv, r); go.disabled = false; if (r.conflito) { go.textContent = 'Aplicar mesmo assim'; go.className = 'btn-submit sec'; } }).catch(function (e) { pv.textContent = ''; pv.appendChild(erroBox(e)); });
+          go.onclick = function () { go.disabled = true; aplicaFinal('horariosubst', pay, cx, 'Substituído:'); };
+        }
+        p1();
+      }
+      function copiar() {
+        var cx = rotJanela('Copiar de outra turma'), S = { o: d.turmas[0], d: d.turmas[1] || d.turmas[0], prof: '', outro: null, subst: false, pular: true };
+        function des() {
+          cx.textContent = ''; cx.appendChild(el('div', { cls: 'ter-nota', style: 'text-align:left', txt: 'Repete a distribuição de aulas da turma de origem na turma de destino, nos mesmos dias e horários.' }));
+          var so = selectOf(d.turmas.map(function (t) { return [t, t]; }), S.o), sd = selectOf(d.turmas.map(function (t) { return [t, t]; }), S.d);
+          var profs = {}; d.grade.forEach(function (g) { if (g.t === S.o && g.p && g.c !== 'EOA' && g.c !== 'ELETIVA') profs[g.p] = 1; });
+          var sp = selectOf([['', 'Todas as aulas']].concat(Object.keys(profs).sort().map(function (p) { return [p, 'Só de ' + p]; })), S.prof);
+          so.onchange = function () { S.o = so.value; S.prof = ''; des(); }; sd.onchange = function () { S.d = sd.value; S.prev = null; des(); }; sp.onchange = function () { S.prof = sp.value; S.prev = null; };
+          cx.appendChild(teGrupo([el('div', { cls: 'row' }, [el('span', { txt: 'Origem' }), so]), el('div', { cls: 'row' }, [el('span', { txt: 'Destino' }), sd]), el('div', { cls: 'row' }, [el('span', { txt: 'Quais aulas' }), sp])]));
+          cx.appendChild(teSec('Professor no destino'));
+          var sg = seg([['igual', 'O mesmo'], ['outro', 'Outro professor']], S.outro ? 'outro' : 'igual', function (v) { if (v === 'igual') { S.outro = null; des(); } else { p2(); } }); cx.appendChild(sg);
+          if (S.outro) cx.appendChild(el('div', { cls: 'ter-nota', txt: 'Entra: ' + S.outro.nome + ' (' + S.outro.abrev + ')' }));
+          var sw1 = iosSw(S.subst, function (v) { S.subst = v; }), sw2 = iosSw(S.pular, function (v) { S.pular = v; });
+          cx.appendChild(teGrupo([el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Trocar aulas que já existem' }), el('small', { txt: 'Desligado: só preenche horários livres' })]), sw1.box]), el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Pular horários em conflito' }), el('small', { txt: 'Com o mesmo professor, turmas paralelas costumam conflitar' })]), sw2.box])]));
+          var pv = el('div'); cx.appendChild(pv); var cf = el('button', { cls: 'btn-submit sec', txt: 'Conferir' }), go = el('button', { cls: 'btn-submit', txt: 'Aplicar' }); go.disabled = true; cx.appendChild(cf); cx.appendChild(go);
+          function pay() { return { origem: S.o, destino: S.d, prof: S.prof, outro: S.outro, subst: S.subst, pular: S.pular }; }
+          cf.onclick = function () {
+            if (S.o === S.d) { toast('Escolha turmas diferentes.'); return; } pv.textContent = ''; go.disabled = true;
+            var p = pay(); p.prever = true; api('horariocopiar', p).then(function (r) {
+              if (r.ocupado) { pv.appendChild(el('div', { cls: 'hr-status ruim' }, [el('b', { txt: '⚠ ' + r.ocupadas.length + ' horários do destino já têm aula' }), el('small', { txt: 'Ligue “Trocar aulas que já existem” para substituir.' })])); return; }
+              if (r.ok === false && !r.conflito) { pv.appendChild(el('div', { cls: 'hr-status ruim' }, [el('b', { txt: '⚠ ' + (r.msg || 'Não foi possível conferir.') })])); return; }
+              blocoPrevia(pv, r); go.disabled = !r.n && !r.conflito; if (r.conflito) { go.textContent = 'Aplicar mesmo assim'; go.className = 'btn-submit sec'; }
+            }).catch(function (e) { pv.appendChild(erroBox(e)); });
+          };
+          go.onclick = function () { go.disabled = true; aplicaFinal('horariocopiar', pay(), cx, 'Copiado:'); };
+        }
+        function p2() { cx.textContent = ''; passoTopo(cx, 1, 1, 'Quem dá as aulas no destino?'); escolheProf(cx, null, function (p) { S.outro = p; des(); }, 'Usar este professor'); var b = el('button', { cls: 'btn-submit sec', txt: '‹ Voltar' }); b.onclick = function () { S.outro = null; des(); }; cx.appendChild(b); }
+        des();
+      }
       function pdfGrade() {
         DocGen.lib().then(function () {
           var J = window.jspdf.jsPDF, doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = 297, M = 8, nt = d.turmas.length, cw = (W - 2 * M - 14) / nt, rh = 9.4;
@@ -2031,6 +2211,7 @@
         if (modo === 'geral' || vista === 'dia') bar.appendChild(seg(d.dias.map(function (x) { return [x, d.diasNome[x].slice(0, 3)]; }), dia, function (v) { dia = v; desenha(); }));
         if (prof && d.gestao) {
           var nc = (d.confCels || []).length, linhasG = [rotLinha('Conferir a grade', nc ? 'Professor em duas turmas ao mesmo tempo' : 'Nenhum professor em duas turmas ao mesmo tempo', [rotChip(nc ? 'Conflitos' : 'Sem conflitos', nc ? 'st-pendente' : 'st-devolveu'), el('i', { cls: 'chev', txt: '›' })], function () { telaConferir(d); })];
+          if (d.podeEditar) { linhasG.push(rotLinha('Alocar professor', 'Professor, disciplina, turmas e horários em uma tela', [rotChip('novo', 'st-enviado'), el('i', { cls: 'chev', txt: '›' })], alocar)); linhasG.push(rotLinha('Substituir professor', 'Troca um professor por outro em todas as aulas', [el('i', { cls: 'chev', txt: '›' })], substituir)); linhasG.push(rotLinha('Copiar de outra turma', 'Repete a distribuição numa turma paralela', [el('i', { cls: 'chev', txt: '›' })], copiar)); }
           if (d.podeEditar) { var sw = iosSw(horEdita(), function (v) { try { localStorage.setItem('hr_edit', v ? '1' : '0'); } catch (e) { } desenha(); }); linhasG.push(el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Modo edição' }), el('small', { txt: 'Liga para tocar numa célula e alterar a aula' })]), sw.box])); }
           bar.appendChild(el('div', { cls: 'ter-wrap', style: 'margin-top:8px' }, [teGrupo(linhasG)]));
         }
@@ -2041,7 +2222,7 @@
       }
       function selectTurma() { var s = selectOf(d.turmas.map(function (t) { return [t, 'Turma ' + t]; }), turma); s.onchange = function () { turma = s.value; desenha(); }; return s; }
       var mud = el('div', { cls: 'ter-wrap' }); cx.textContent = ''; cx.appendChild(mud); cx.appendChild(bar); cx.appendChild(box); barra(); if (prof || d.turmaHor) desenha();
-      api('horariomud').then(function (m) { if (!m.itens.length) return; var nv = hrNovos(m.itens).length; mud.appendChild(teSec('Mudou no horário · últimos 7 dias')); mud.appendChild(teGrupo(m.itens.slice(0, 6).map(function (x) { var r = rotLinha(x.texto, x.quando + (prof ? ' · turma ' + x.turma : ''), x.ts > hrVisto() ? [rotChip('novo', 'st-enviado')] : []); r.style.cursor = 'default'; return r; }))); hrMarca(m.itens); if (nv) setTimeout(function () { badgeAvisos(); }, 0); }).catch(function () { });
+      api('horariomud').then(function (m) { if (!m.itens.length) return; var nv = hrNovos(m.itens).length; mud.appendChild(teSec('Mudou no horário · últimos 7 dias')); mud.appendChild(teGrupo(m.itens.slice(0, 6).map(function (x) { var r = rotLinha(x.texto, x.quando + (prof && x.turma ? ' · turma ' + x.turma : ''), x.ts > hrVisto() ? [rotChip('novo', 'st-enviado')] : []); r.style.cursor = 'default'; return r; }))); hrMarca(m.itens); if (nv) setTimeout(function () { badgeAvisos(); }, 0); }).catch(function () { });
     }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
   }
   // ---------- v28: Delegacoes e Conselho de Classe ----------
