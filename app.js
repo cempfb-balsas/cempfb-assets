@@ -3786,7 +3786,7 @@
       /* ---------- tela 2: aulao (liberar -> projetar -> revelar -> proxima) ---------- */
       function rest() { return est.p.fim - (Date.now() + off); }
       function estadoQ(n) { var p = est.p; if (p.status === 'PAUSADA' && p.qAtiva === n) return 'pausa'; if (p.rev.indexOf(n) >= 0) return 'rev'; if (p.qAtiva === n) return rest() > 0 ? 'live' : 'closed'; return 'idle'; }
-      function ctlObj() { return { est: function () { return est; }, off: function () { return off; }, esp: function () { return esp; }, seg: function () { return seg; }, libera: function (n) { sel = n; liberar(true); }, pausa: pausar, retoma: retomar, revela: function () { sel = est.p.qAtiva || sel; revelar(); } }; }
+      function ctlObj() { return { est: function () { return est; }, off: function () { return off; }, esp: function () { return esp; }, seg: function () { return seg; }, auto: function () { return autoOn; }, setAuto: function (v2) { autoOn = !!v2; try { localStorage.setItem('qzAutoRev', autoOn ? '1' : '0'); } catch (e3) { } }, libera: function (n) { sel = n; liberar(true); }, pausa: pausar, retoma: retomar, revela: function () { sel = est.p.qAtiva || sel; revelar(); } }; }
       function liberar(semProj) {
         var p = est.p; esp = { n: sel, antFim: p.fim, ate: Date.now() + 12000 }; p.qAtiva = sel; p.fim = Date.now() + off + seg * 1000; p.rev = p.rev.filter(function (x) { return x !== sel; }); est.cont = { A: 0, B: 0, C: 0, D: 0, E: 0 }; est.n = 0; brilho = true; des(); if (!semProj && projAuto()) telaProjecao(id, false, { r: est, off: off, esp: esp, ctl: ctlObj() });
         api('quizabrir', { id: id, n: sel, seg: seg }).then(function (r) { if (r && r.ok === false) { esp = null; toast(r.msg || 'Não liberou.'); } consulta(); }).catch(function () { esp = null; toast('Sem conexão.'); consulta(); });
@@ -3810,7 +3810,7 @@
           if (e === 'idle') bt.textContent = 'Liberar questão ' + sel;
           else if (e === 'live') bt.textContent = '● Ao vivo · ' + qzFmt(rest());
           else if (e === 'pausa') bt.textContent = 'Retomar' + (p.resto ? ' · restam ' + qzFmt(p.resto) : '');
-          else if (e === 'closed') { var dec = Date.now() + off - p.fim; bt.textContent = autoOn && dec < 5000 && dec >= 0 ? 'Revelando na projeção em ' + Math.max(1, Math.ceil((5000 - dec) / 1000)) + ' s' : 'Abrir projeção para revelar'; var ck = id + '_' + sel + '_' + p.fim; if (autoOn && dec >= 5000 && dec < 120000 && !revAuto[ck]) { revAuto[ck] = 1; revelar(); } }
+          else if (e === 'closed') { var dec = Date.now() + off - p.fim; bt.textContent = 'Abrir projeção para revelar'; var ck = id + '_' + sel + '_' + p.fim; if (autoOn && dec >= 0 && dec < 120000 && !revAuto[ck]) { revAuto[ck] = 1; revelar(); } }
           else bt.textContent = sel < N ? 'Próxima questão ' + (sel + 1) + ' ›' : 'Encerrar aulão';
           var dot = ch.querySelector('.q-chip.e-live .q-dot'); if (dot) dot.style.setProperty('--p', Math.max(0, Math.min(100, 100 * (1 - rest() / ((p.seg || 60) * 1000)))) + '%');
         }
@@ -3837,7 +3837,7 @@
           /* ordem planejada: tempo, revelar, bolinhas das questões, barra ‹ Pausa ›, barras de votos, passos */
           var pend = null;
           var swAu = iosSw(autoOn, function (v2) { autoOn = v2; try { localStorage.setItem('qzAutoRev', v2 ? '1' : '0'); } catch (e2) { } pinta(); });
-          var gAu = el('div', null, [teGrupo([el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Revelar sozinho' }), el('small', { txt: 'Desligado: só você revela, no botão. Ligado: 5 s depois do tempo.' })]), swAu.box])])]);
+          var gAu = el('div', null, [teGrupo([el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Revelar sozinho' }), el('small', { txt: 'Desligado: só você revela, no botão. Ligado: revela assim que o tempo zera (você ainda avança manualmente).' })]), swAu.box])])]);
           [bt, fq, pend, chG, nav, barG, passos, gAu].forEach(function (nd) { if (nd) caixa.appendChild(nd); }); caixa.appendChild(pdfBtn());
           pinta(); brilho = false; tmr = setInterval(pinta, 300);
         }
@@ -4001,18 +4001,58 @@
       else if (prox) { main.textContent = (e === 'rev' ? 'Próxima questão ' + prox + ' ›' : 'Liberar questão ' + prox) + ' · ' + c.seg() + ' s'; fn = function () { c.libera(prox); apos(); }; }
       else { main.textContent = 'Ver ranking'; fn = function () { auto = false; modo = 'res'; tick(); }; }
       mainFn = fn; if (document.fullscreenElement) return null;
-      main.setAttribute('style', 'display:block;width:100%;background:#fff;color:#0B2564;font-size:20px;font-weight:800;padding:15px 12px;margin:0;border:0;border-radius:14px;cursor:pointer');
-      toque(main, fn); var box = el('div', { cls: 'qz-ctl', style: 'display:flex;flex-direction:column;gap:10px;margin:16px auto 8px;max-width:640px;width:100%' + (a && p.rev.indexOf(a) >= 0 ? ';position:sticky;bottom:0;background:#0F2942;padding:10px 0 4px;z-index:3' : '') }, [main]), ds = el('div', { cls: 'qz-cds', style: 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap' });
+      main.setAttribute('style', 'display:block;width:auto;min-width:230px;align-self:center;background:#fff;color:#0b1f33;font-size:19px;font-weight:800;padding:13px 28px;margin:0;border:0;border-radius:12px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)');
+      toque(main, fn); var box = el('div', { cls: 'qz-ctl', style: 'display:flex;flex-direction:column;align-items:center;gap:16px;margin:12px auto 8px;max-width:760px;width:100%' + (a && p.rev.indexOf(a) >= 0 ? ';position:sticky;bottom:0;background:rgba(8,33,59,.94);border-radius:16px;padding:12px 0 8px;z-index:3' : '') }, [main]), ds = el('div', { cls: 'qz-cds', style: 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap' });
       for (n = 1; n <= N; n++) (function (n) {
-        var st = qEst(r, n), cor = st === 'rev' ? 'background:#16a34a;color:#fff' : (st === 'closed' || st === 'pausa' ? 'background:#f59e0b;color:#1c1400' : (st === 'live' ? 'background:linear-gradient(90deg,#3B82F6 ' + Math.max(0, Math.min(100, 100 * (1 - (p.fim - (Date.now() + off)) / ((p.seg || 60) * 1000)))) + '%,rgba(255,255,255,.2) 0);color:#fff' : 'background:rgba(255,255,255,' + (n === prox ? '.34' : '.14') + ');color:#fff'));
-        var d = el('button', { cls: 'qz-cd ' + st + (n === a ? ' cur' : ''), txt: String(n), style: 'min-width:' + (N > 10 ? 28 : 34) + 'px;height:' + (N > 10 ? 28 : 32) + 'px;padding:0 6px;border:0;border-radius:999px;font-size:14px;font-weight:700;cursor:' + (st === 'idle' ? 'pointer' : 'default') + ';width:auto;flex:0 0 auto;display:inline-block;' + cor + (n === a ? ';outline:2px solid #fff;outline-offset:1px' : '') });
+        var st = qEst(r, n), big = N <= 12, cor = st === 'rev' ? 'background:#16a34a;border:1px solid #22c55e;color:#fff' : (st === 'closed' || st === 'pausa' ? 'background:#f59e0b;border:1px solid #fbbf24;color:#1c1400' : (st === 'live' ? 'background:linear-gradient(90deg,#0a5cb8 ' + Math.max(0, Math.min(100, 100 * (1 - (p.fim - (Date.now() + off)) / ((p.seg || 60) * 1000)))) + '%,rgba(255,255,255,.14) 0);border:2px solid #fff;color:#fff' : 'background:rgba(255,255,255,' + (n === prox ? '.26' : '.1') + ');border:1px solid rgba(255,255,255,.28);color:#fff'));
+        var d = el('button', { cls: 'qz-cd ' + st + (n === a ? ' cur' : ''), txt: (st === 'rev' ? '\u2713 ' : '') + 'Q' + n, style: 'min-width:' + (big ? 66 : 52) + 'px;height:' + (big ? 40 : 34) + 'px;padding:0 ' + (big ? 16 : 10) + 'px;border-radius:999px;font-size:' + (big ? 17 : 14) + 'px;font-weight:700;cursor:' + (st === 'idle' ? 'pointer' : 'default') + ';width:auto;flex:0 0 auto;display:inline-block;' + cor });
         if (st === 'idle') toque(d, function () { pick = n; desAo(); }); ds.appendChild(d);
       })(n);
       box.appendChild(ds);
-      if (e !== 'pausa') { var pz = el('button', { cls: 'btn-submit sec qz-cp', txt: 'Pausa', style: 'display:block;width:100%;background:rgba(255,255,255,.16);color:#fff;font-size:16px;font-weight:700;padding:12px;margin:0;border:0;border-radius:12px;cursor:pointer' }); toque(pz, function () { c.pausa(); clearTimeout(pol); pol = setTimeout(tick, 350); }); box.appendChild(pz); }
+      if (e !== 'pausa') { var pz = el('button', { cls: 'qz-cp', txt: '\u2016 Pausa', style: 'display:block;width:auto;min-width:130px;background:rgba(255,255,255,.12);color:#fff;font-size:16px;font-weight:700;padding:10px 24px;margin:0;border:1px solid rgba(255,255,255,.25);border-radius:12px;cursor:pointer' }); toque(pz, function () { c.pausa(); clearTimeout(pol); pol = setTimeout(tick, 350); }); box.appendChild(pz); }
       return box;
     }
     document.addEventListener('keydown', function kd(ev) { if (!live()) { document.removeEventListener('keydown', kd); return; } if (modo !== 'ao' || !est0 || !est0.ctl || ev.target !== document.body) return; if ((ev.key === ' ' || ev.key === 'Enter') && mainFn) { ev.preventDefault(); mainFn(); } else if ((ev.key === 'p' || ev.key === 'P') && last && last.p.status !== 'PAUSADA') { est0.ctl.pausa(); clearTimeout(pol); pol = setTimeout(tick, 350); } });
+
+    function pjCss() {
+      if (document.getElementById('pj2css')) return; var st = document.createElement('style'); st.id = 'pj2css';
+      st.textContent = '.qz-proj.pj2on{background:radial-gradient(circle at 50% 30%,#0b4a86 0,#08213b 55%,#050f1c 100%);position:relative;padding-bottom:40px;min-height:calc(100vh - 110px)}'
+        + '.qz-proj.pj2on::after{content:"";position:absolute;left:16px;bottom:14px;width:260px;height:6px;border-radius:3px;background:linear-gradient(90deg,#0A3BD2 0 20%,#22b8e0 20% 40%,#facc15 40% 60%,#22c55e 60% 80%,#ef4444 80% 100%)}'
+        + '.pj2-top{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);flex-wrap:wrap}.pj2-sp{flex:1}'
+        + '.pj2-btn{border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.1);color:#fff;font-weight:700;font-size:14px;padding:9px 14px;border-radius:10px;cursor:pointer;width:auto;margin:0}'
+        + '.pj2-zerar{border-color:rgba(239,68,68,.55);background:rgba(220,38,38,.22);color:#fecaca}'
+        + '.pj2-logo{height:34px;width:auto}.pj2-tit{font-weight:700;font-size:19px}.pj2-pill{border:1px solid rgba(255,255,255,.32);border-radius:999px;padding:4px 10px;font-size:11px;letter-spacing:.07em;color:#cbd5e1}'
+        + '.pj2-corpo{display:grid;grid-template-columns:minmax(240px,1fr) 2fr;gap:24px;align-items:center;margin-top:26px}@media(max-width:820px){.pj2-corpo{grid-template-columns:1fr}}'
+        + '.pj2on .qz-qn{margin-top:22px}.pj2-q{font-size:38px;font-weight:800}.pj2-t{font-size:92px;font-weight:900;line-height:1.02;color:#facc15}.pj2-t.verm{color:#ef4444;text-shadow:0 0 26px rgba(239,68,68,.6)}.pj2-t.fim{font-size:44px}'
+        + '.pj2-bar{height:6px;border-radius:4px;background:rgba(255,255,255,.18);margin:10px 0 14px;width:230px;max-width:100%}.pj2-bar i{display:block;height:100%;border-radius:4px;background:currentColor}'
+        + '.pj2-resp{margin:26px auto 0;max-width:340px;text-align:center;padding:18px;border-radius:18px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16)}.pj2-resp b{display:block;font-size:42px;font-weight:800}.pj2-resp span{color:#cbd5e1;font-size:17px}'
+        + '.pj2-zov{position:fixed;inset:0;background:rgba(3,10,20,.72);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px}.pj2-zc{background:#fff;color:#111827;border-radius:22px;max-width:440px;width:100%;padding:26px 24px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}'
+        + '.pj2-zi{width:58px;height:58px;border-radius:16px;background:#fee2e2;color:#dc2626;font-size:30px;font-weight:900;display:flex;align-items:center;justify-content:center;margin:0 auto 12px}.pj2-zc h3{margin:0 0 6px;font-size:24px}.pj2-zc p{margin:0 0 14px;color:#4b5563;font-size:14px;line-height:1.4}'
+        + '.pj2-zf{display:flex;align-items:center;border:1px solid #d1d5db;background:#f3f4f6;border-radius:12px;padding:0 6px 0 14px}.pj2-zf input{flex:1;border:0;background:transparent;font-size:19px;font-weight:700;padding:13px 0;outline:none;width:100%;margin:0}.pj2-zf button{border:0;background:none;color:#475569;font-weight:700;padding:10px;cursor:pointer;width:auto;margin:0}'
+        + '.pj2-zm{color:#b91c1c;font-size:13px;min-height:18px;margin:8px 0 2px;font-weight:600}.pj2-zb{display:flex;gap:10px;margin-top:10px}.pj2-zb button{flex:1;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:800;cursor:pointer;margin:0;width:auto}.pj2-zb .nao{background:#e5e7eb;color:#111827}.pj2-zb .sim{background:#dc2626;color:#fff}';
+      document.head.appendChild(st);
+    }
+    pjCss();
+    var autoDone = {};
+    function zerarModal() {
+      var ov = el('div', { cls: 'pj2-zov' }), inp = el('input', { type: 'password', placeholder: 'Sua senha', autocomplete: 'current-password' }), msg = el('div', { cls: 'pj2-zm' }), ver = el('button', { type: 'button', txt: 'Ver' });
+      ver.onclick = function () { inp.type = inp.type === 'password' ? 'text' : 'password'; ver.textContent = inp.type === 'password' ? 'Ver' : 'Ocultar'; };
+      var no = el('button', { cls: 'nao', txt: 'Cancelar' }), ok = el('button', { cls: 'sim', txt: 'Confirmar e zerar' });
+      no.onclick = function () { ov.remove(); };
+      ok.onclick = function () {
+        if (!inp.value) { msg.textContent = 'Digite sua senha.'; return; } ok.disabled = true; ok.textContent = 'Zerando…'; msg.textContent = '';
+        api('quizzerar', { id: id, senha: inp.value }).then(function (r) { ok.disabled = false; ok.textContent = 'Confirmar e zerar'; if (!r || !r.ok) { msg.textContent = (r && r.msg) || 'Não foi possível zerar.'; return; } ov.remove(); toast('Resultados zerados. A sessão voltou ao início.'); vis = {}; autoDone = {}; clearTimeout(pol); tick(); if (est0 && est0.ctl && est0.ctl.refresca) est0.ctl.refresca(); }).catch(function () { ok.disabled = false; ok.textContent = 'Confirmar e zerar'; msg.textContent = 'Sem conexão.'; });
+      };
+      ov.appendChild(el('div', { cls: 'pj2-zc' }, [el('div', { cls: 'pj2-zi', txt: '!' }), el('h3', { txt: 'Zerar resultados?' }), el('p', { txt: 'Ação restrita ao criador do projeto. Apaga as respostas desta sessão e volta ao início; o gabarito é mantido. Digite a sua senha para confirmar.' }), el('div', { cls: 'pj2-zf' }, [inp, ver]), msg, el('div', { cls: 'pj2-zb' }, [no, ok])]));
+      ov.onclick = function (e) { if (e.target === ov) ov.remove(); }; document.body.appendChild(ov); setTimeout(function () { inp.focus(); }, 50);
+    }
+    function cabecaAo(r) {
+      var p = r.p, b0 = el('button', { cls: 'pj2-btn', txt: '← Voltar ao controle' }); toque(b0, function () { voltaCamada(); });
+      var rk = el('button', { cls: 'pj2-btn', txt: 'Ver ranking' }); toque(rk, function () { auto = false; modo = 'res'; tick(); });
+      var bs = [rk]; if (desk) { var f = el('button', { cls: 'pj2-btn', txt: document.fullscreenElement ? 'Sair da tela cheia' : 'Tela cheia' }); toque(f, fs); bs.push(f); }
+      if (r.dono && !document.fullscreenElement) { var z = el('button', { cls: 'pj2-btn pj2-zerar', txt: 'Zerar' }); toque(z, zerarModal); bs.push(z); }
+      return el('div', { cls: 'pj2-top' }, [b0, el('img', { cls: 'pj2-logo', src: 'icons/logo-cempfb.png', alt: 'CEMPFB' }), el('span', { cls: 'pj2-tit', txt: 'Aulão ENEM · ' + p.titulo }), el('span', { cls: 'pj2-pill', txt: p.status === 'PAUSADA' ? 'PAUSADO' : (p.status === 'ENCERRADA' ? 'ENCERRADO' : 'AULÃO AO VIVO') }), el('span', { cls: 'pj2-sp' })].concat(bs));
+    }
     function cabeca(tit) {
       var v = el('button', { cls: 'qz-fs', txt: modo === 'res' ? 'Voltar ao vivo' : 'Ver ranking' }); v.onclick = function () { auto = false; modo = modo === 'res' ? 'ao' : 'res'; tick(); };
       var bs = [v]; if (modo === 'res' && lastRes && lastRes.ok && lastRes.pdf) { var bpdf = el('button', { cls: 'qz-fs', txt: 'Gerar PDF' }); bpdf.onclick = function () { qzPdfTela(id, lastRes); }; bs.push(bpdf); }
@@ -4055,7 +4095,7 @@
     function desAo() {
       var r = last, p = r.p, chv0 = p.qAtiva ? p.id + '_' + p.qAtiva : '';
       if (chv0 && p.rev.indexOf(p.qAtiva) >= 0 && animKey === chv0 && Date.now() < animAte && wrap.getAttribute('data-anim') === chv0) return;
-      wrap.textContent = ''; wrap.appendChild(cabeca(p.titulo + ' · ' + p.area));
+      wrap.textContent = ''; var c0 = est0 && est0.ctl; wrap.classList.toggle('pj2on', !!c0); wrap.appendChild(c0 ? cabecaAo(r) : cabeca(p.titulo + ' · ' + p.area));
       var fx = faixaCtl(r);
       if (p.status === 'PAUSADA') { wrap.setAttribute('data-anim', ''); wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: 'Pausa' }), el('span', { txt: 'O aulão volta em instantes' })])); if (fx) wrap.appendChild(fx); return; }
       if (!p.qAtiva) { wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: p.nq ? 'Sessão pronta!' : 'Falta o gabarito' }), el('span', { txt: p.nq ? (fx ? 'Toque em Liberar questão 1 abaixo para iniciar' : 'Toque em Liberar questão 1 no Controle ao vivo para iniciar') : 'Toque nas letras do gabarito no Controle ao vivo' })])); if (fx) wrap.appendChild(fx); return; }
@@ -4064,6 +4104,12 @@
       if (rev && vis[chv] === 's' && est0 && est0.ctl) {
         wrap.setAttribute('data-anim', ''); var rv = el('button', { cls: 'qz-fs', txt: 'Rever a resposta da questão ' + p.qAtiva, style: 'margin:10px auto 0;display:block' }); toque(rv, function () { vis[chv] = 'n'; desAo(); });
         wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: 'Pronta para a próxima' }), el('span', { txt: 'A questão ' + p.qAtiva + ' já foi revelada.' })])); if (fx) wrap.appendChild(fx); wrap.appendChild(rv); return;
+      }
+      if (c0 && !rev && rest <= 0 && c0.auto() && p.status === 'ABERTA') { var ak = chv + '_' + p.fim; if (!autoDone[ak]) { autoDone[ak] = 1; c0.revela(); apos(); return; } }
+      if (c0 && !rev) {
+        var pct = Math.max(0, Math.min(100, 100 * (1 - rest / ((p.seg || 60) * 1000)))), ab = el('button', { cls: 'pj2-btn', txt: 'Revelar ao fim do tempo: ' + (c0.auto() ? 'ON' : 'OFF'), style: 'font-size:14px' }); toque(ab, function () { c0.setAuto(!c0.auto()); desAo(); });
+        var esq = el('div', {}, [el('div', { cls: 'pj2-q', txt: 'Questão ' + p.qAtiva }), el('div', { cls: 'pj2-t' + (rest <= 0 ? ' fim' : (rest <= 10000 ? ' verm' : '')), txt: rest > 0 ? qzFmt(rest) : 'Tempo encerrado' }), el('div', { cls: 'pj2-bar', style: 'color:' + (rest <= 10000 ? '#ef4444' : '#facc15') }, [el('i', { style: 'width:' + pct + '%' })]), ab]);
+        wrap.setAttribute('data-anim', ''); wrap.appendChild(el('div', { cls: 'pj2-corpo' }, fx ? [esq, fx] : [esq])); wrap.appendChild(el('div', { cls: 'pj2-resp' }, [el('b', { txt: n + ' de ' + r.total }), el('span', { txt: 'responderam' })])); return;
       }
       if (rev && animKey !== chv) { animKey = chv; animAte = Date.now() + 1800; }
       var anim = rev && Date.now() < animAte; wrap.setAttribute('data-anim', rev ? chv : '');
