@@ -3798,8 +3798,8 @@
         if (!enc) { var vg = el('button', { cls: 'qz-volta', txt: '‹ Gabarito' }); vg.onclick = function () { v = 'cad'; sel = Math.min(sel, arr.length) || 1; des(); }; caixa.appendChild(vg); }
         var ch = el('div', { cls: 'lista-questoes' });
         for (var n = 1; n <= N; n++) (function (n) { var e = estadoQ(n), b = el('button', { cls: 'q-chip' + (n === sel ? ' active' : '') + ' e-' + e, txt: 'Q' + n }); b.appendChild(el('i', { cls: 'q-dot' })); b.onclick = function () { sel = n; des(); }; ch.appendChild(b); })(n);
-        caixa.appendChild(el('div', { cls: 'group', style: 'padding:10px 12px 8px' }, [ch]));
-        var e0 = estadoQ(sel); kAnt = e0 + sel;
+        var chG = el('div', { cls: 'group', style: 'padding:10px 12px 8px' }, [ch]); caixa.appendChild(chG);
+        var e0 = estadoQ(sel), barG = null, fq = null; kAnt = e0 + sel;
         var bt = el('button', { cls: 'qz-btn' }); var passos = el('div', { cls: 'qz-passos' });
         function pintaPassos(e) { passos.textContent = ''; [['idle', '1 Liberar'], ['live', '2 Projetar'], ['closed', '3 Revelar'], ['rev', 'Próxima'], ['pausa', 'Em pausa']].forEach(function (x) { passos.appendChild(el('span', { cls: x[0] === e ? 'on' : '', txt: x[1] })); }); }
         function pinta() {
@@ -3812,14 +3812,14 @@
           else bt.textContent = sel < N ? 'Próxima questão ' + (sel + 1) + ' ›' : 'Encerrar aulão';
           var dot = ch.querySelector('.q-chip.e-live .q-dot'); if (dot) dot.style.setProperty('--p', Math.max(0, Math.min(100, 100 * (1 - rest() / ((p.seg || 60) * 1000)))) + '%');
         }
-        if (enc) { var rs = el('button', { cls: 'btn-submit', txt: 'Ver resultado e ranking' }); rs.onclick = function () { telaProjecao(id, true); }; caixa.appendChild(rs); }
+        if (enc) { var rs = el('button', { cls: 'btn-submit', txt: 'Ver resultado e ranking' }); rs.onclick = function () { telaProjecao(id, true); }; caixa.appendChild(rs); var pdb = el('button', { cls: 'btn-submit sec', txt: 'Gerar PDF (troféu e ata)' }); pdb.onclick = function () { pdb.disabled = true; api('quizresultado', { id: id }).then(function (r) { pdb.disabled = false; if (!r.ok || !r.pdf) { toast(r.msg || 'Atualize o Apps Script para gerar o PDF.'); return; } qzPdfTela(id, r); }).catch(function () { pdb.disabled = false; toast('Sem conexão'); }); }; caixa.appendChild(pdb); }
         else {
           if (e0 === 'idle') { var sg = el('select', { cls: 'pill' }); [30, 60, 90, 120].forEach(function (x) { sg.appendChild(el('option', { value: String(x), txt: x + ' s' })); }); sg.value = String(seg); sg.onchange = function () { seg = Number(sg.value); }; var sw = iosSw(projAuto(), function (on) { try { localStorage.setItem('qz_proj_auto', on ? '1' : '0'); } catch (x) { } }); caixa.appendChild(teGrupo([teRow('Cronômetro', sg), teRow('Projetar ao liberar', sw.box)])); }
           if (e0 !== 'idle') {
             var nvz = est.n || 0, barras = el('div', { cls: 'qz-hb' });
             ALT.forEach(function (a) { var pc = nvz ? Math.round(100 * est.cont[a] / nvz) : 0; barras.appendChild(el('div', { cls: 'qz-hr' }, [el('span', { cls: 'qz-hn', txt: a }), el('div', { cls: 'qz-ht' }, [el('i', { style: 'width:' + Math.max(2, pc) + '%;background:' + (e0 === 'rev' && est.correta === a ? '#16a34a' : '#3B82F6') })]), el('b', { txt: pc + '%' })])); });
             var rodape = e0 === 'rev' ? (nvz ? Math.round(100 * est.cont[est.correta] / nvz) + '% acertaram · gabarito ' + est.correta : 'Ninguém respondeu') : nvz + ' de ' + est.total + ' responderam';
-            caixa.appendChild(teGrupo([el('div', { cls: 'row', style: 'display:block' }, [e0 === 'rev' ? el('div', { cls: 'qz-gab' }, [el('i', { txt: est.correta }), el('span', {}, [el('small', { txt: 'Gabarito' }), el('b', { txt: 'Alternativa ' + est.correta })])]) : el('span'), barras, el('div', { cls: 'qz-acerto', txt: rodape })])]));
+            barG = teGrupo([el('div', { cls: 'row', style: 'display:block' }, [e0 === 'rev' ? el('div', { cls: 'qz-gab' }, [el('i', { txt: est.correta }), el('span', {}, [el('small', { txt: 'Gabarito' }), el('b', { txt: 'Alternativa ' + est.correta })])]) : el('span'), barras, el('div', { cls: 'qz-acerto', txt: rodape })])]); caixa.appendChild(barG);
           }
           bt.onclick = function () {
             var e = estadoQ(sel);
@@ -3827,11 +3827,13 @@
             else if (e === 'rev') { if (sel < N) { sel++; des(); } else qzSheet('Encerrar o aulão?', 'Os alunos passam a ver o resultado.', 'Encerrar aulão', function () { acao('quizencerrar'); }); }
           };
           caixa.appendChild(bt); pintaPassos(e0); caixa.appendChild(passos);
-          if (e0 === 'live') { var fq = el('button', { cls: 'qz-link', txt: 'Revelar agora' }); fq.onclick = function () { revelar(); }; caixa.appendChild(fq); }
+          if (e0 === 'live') { fq = el('button', { cls: 'btn-submit sec qz-rev', txt: 'Revelar agora' }); fq.onclick = function () { revelar(); }; caixa.appendChild(fq); }
           var nav = el('div', { cls: 'qz-nav' }), bp = el('button', { txt: '‹', 'aria-label': 'Questão anterior' }), bn = el('button', { txt: '›', 'aria-label': 'Próxima questão' }), bz = el('button', { cls: 'pz', txt: p.status === 'PAUSADA' ? 'Retomar' : 'Pausa' });
           bp.disabled = sel <= 1; bn.disabled = sel >= N; bp.onclick = function () { sel--; des(); }; bn.onclick = function () { sel++; des(); };
           bz.onclick = function () { if (p.status === 'PAUSADA') retomar(); else if (p.status === 'ABERTA') pausar(); else toast('Libere a primeira questão para poder pausar.'); };
           nav.appendChild(bp); nav.appendChild(bz); nav.appendChild(bn); caixa.appendChild(nav);
+          /* ordem planejada: tempo, revelar, bolinhas das questões, barra ‹ Pausa ›, barras de votos, passos */
+          [bt, fq, chG, nav, barG, passos].forEach(function (nd) { if (nd) caixa.appendChild(nd); });
           pinta(); brilho = false; tmr = setInterval(pinta, 300);
         }
         var pj = el('button', { cls: 'btn-submit sec', style: 'flex:1;margin:0', txt: 'Abrir projeção' }); pj.onclick = function () { telaProjecao(id, false, { r: est, off: off, esp: esp }); };
