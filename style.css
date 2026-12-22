@@ -994,3 +994,4 @@ button.qz-lixo{display:block;width:auto;margin:22px auto 6px;padding:6px 10px;bo
 .prz-enem .pe-n{display:flex;align-items:baseline;gap:8px;margin-top:6px}.prz-enem .pe-n b{font-size:42px;font-weight:800;line-height:1}.prz-enem .pe-n span{font-size:16px;color:#cfe0ff}
 .prz-enem .pe-d{font-size:13px;margin-top:2px;color:#cfe0ff}.prz-enem .pe-t{font-size:13.5px;margin-top:8px;line-height:1.4}
 .qz-hr.cert .qz-hn{border-radius:10px!important}
+.qz-tr{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin-right:4px;border-radius:10px;font-size:16px;color:#8e8e93;opacity:.8}.qz-tr:active{background:#fde8e8}

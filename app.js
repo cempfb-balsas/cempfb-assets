@@ -3681,11 +3681,16 @@
       api('quizlista').then(function (d) {
         wrap.textContent = ''; var tp0 = top('AULÃO ENEM', voltaCamada), lx = el('button', { cls: 'qz-lx', title: 'Lixeira', 'aria-label': 'Lixeira' }, [el('span', { txt: '🗑' }), d.lixo ? el('i', { txt: String(d.lixo) }) : el('i', { cls: 'v' })]); lx.onclick = lixeira; tp0.replaceChild(lx, tp0.lastChild); wrap.appendChild(tp0);
         wrap.appendChild(teSec('Sessões')); var nb = el('button', { cls: 'row lnk', style: 'color:#0066b3;font-weight:600' }, [el('span', { txt: '＋ Nova sessão' }), el('i', { cls: 'chev', txt: '›' })]); nb.onclick = function () { nova(d); };
-        var g = [nb]; d.itens.forEach(function (x) { var r = el('button', { cls: 'row lnk' }, [el('span', { cls: 'tx' }, [el('b', { txt: x.titulo }), el('small', { txt: x.area + ' · ' + chData(x.data) + ' · ' + x.nq + ' questões' })]), el('span', { cls: 'dir' }, [el('span', { cls: 'status-chip ' + (x.status === 'ABERTA' ? 'st-devolveu' : (x.status === 'ENCERRADA' ? 'st-enviado' : 'st-leu')), txt: x.status === 'ABERTA' ? 'Ao vivo' : (x.status === 'ENCERRADA' ? 'Encerrada' : (x.status === 'PAUSADA' ? 'Pausada' : 'Aguardando')) }), el('i', { cls: 'chev', txt: '›' })])]); r.onclick = function () { controle(x); }; g.push(r); });
+        var g = [nb]; d.itens.forEach(function (x) { var r = el('button', { cls: 'row lnk' }, [el('span', { cls: 'tx' }, [el('b', { txt: x.titulo }), el('small', { txt: x.area + ' · ' + chData(x.data) + ' · ' + x.nq + ' questões' })]), el('span', { cls: 'dir' }, [trashDe(x), el('span', { cls: 'status-chip ' + (x.status === 'ABERTA' ? 'st-devolveu' : (x.status === 'ENCERRADA' ? 'st-enviado' : 'st-leu')), txt: x.status === 'ABERTA' ? 'Ao vivo' : (x.status === 'ENCERRADA' ? 'Encerrada' : (x.status === 'PAUSADA' ? 'Pausada' : 'Aguardando')) }), el('i', { cls: 'chev', txt: '›' })])]); r.onclick = function () { controle(x); }; g.push(r); });
         wrap.appendChild(teGrupo(g));
-        if (String(d.hoje || '').slice(5, 7) === '12') wrap.appendChild(el('div', { cls: 'ter-nota', style: 'color:#E1141C', txt: 'Fim do ano: os resultados do aulão são apagados em 01/01. Gere o troféu e a ata antes, em Ver resultado e ranking.' }));
         wrap.appendChild(el('div', { cls: 'ter-nota', txt: 'O aluno vê a sessão no dia marcado no calendário do aulão. Você cola o gabarito, libera uma questão por vez e o cronômetro encerra sozinho.' }));
       }).catch(function () { wrap.textContent = 'Sem conexão.'; });
+    }
+    function trashDe(x) {
+      if (!x.podeApagar) return el('span');
+      var t = el('span', { cls: 'qz-tr', role: 'button', tabindex: '0', 'aria-label': 'Mover para a Lixeira', txt: '🗑' });
+      t.onclick = function (e) { e.stopPropagation(); e.preventDefault(); pedeSenha('Mover para a Lixeira', x.titulo + ' · ' + x.area + '. Os outros professores deixam de ver. Dá para restaurar em Lixeira.', 'Mover para a Lixeira', function (senha, fim) { api('quizapagar', { id: x.id, senha: senha }).then(function (r) { if (!r.ok) { fim(r.msg || 'Não foi possível.'); return; } fim(); toast('Sessão na Lixeira'); lista(); }).catch(function () { fim('Sem conexão.'); }); }); };
+      return t;
     }
     function lixeira() {
       wrap.textContent = ''; wrap.appendChild(top('Lixeira', lista)); wrap.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
