@@ -3691,6 +3691,11 @@
       + '.qz3-bd{font-size:12px;font-weight:700;padding:5px 10px;border-radius:10px;background:#f2f2f7;color:#6c6c70;white-space:nowrap}'
       + '.qz3-btn{border:0;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;background:#0A3BD2;color:#fff;cursor:pointer;white-space:nowrap;margin:0;width:auto}.qz3-btn:disabled{opacity:.5}'
       + '.qz3-pv{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #e5e5ea;background:linear-gradient(135deg,#0B2564,#0A3BD2);color:#fff}.qz3-pv img{height:46px;width:auto}.qz3-pv b{display:block;font-size:20px}.qz3-pv small{opacity:.85;font-size:12.5px}'
+      + '@keyframes pj3in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}.pj3-in{animation:pj3in .32s ease-out both}'
+      + '.qz3-venc{position:relative;display:block;width:100%;text-align:left;border:1.5px solid #9db8f5;background:linear-gradient(135deg,#f3f7ff,#dbe7ff);border-radius:14px;padding:13px 76px 13px 15px;overflow:hidden;cursor:pointer;margin:0;color:#0B2564}'
+      + '.qz3-venc b{display:block;font-size:15px}.qz3-venc small{display:block;font-size:12.5px;color:#475569;margin-top:2px;line-height:1.3}.qz3-venc img{position:absolute;right:12px;top:50%;height:58px;width:auto;transform:translateY(-50%) rotate(8deg);opacity:.34;pointer-events:none}'
+      + '.qz3-venc.dk{background:linear-gradient(135deg,rgba(10,59,210,.55),rgba(11,37,100,.6));border-color:rgba(150,185,255,.55);color:#fff;max-width:none;margin:0 0 14px}.qz3-venc.dk small{color:#cfe0ff}.qz3-venc.dk img{opacity:.4}'
+      + '.enem-wrap .segmented button.tb2{background:#e3ecff!important;border:1px solid #9db8f5!important;border-radius:9px}.enem-wrap .segmented button.tb2.active{background:#fff!important;border-color:#0A3BD2!important}.enem-wrap .segmented .tb2a{font-size:10.5px!important;font-weight:800!important;opacity:1!important;color:#0A3BD2;letter-spacing:.08em}.enem-wrap .segmented .tb2b{font-weight:700}'
       + '.qz3-lin+.qz3-lin{border-top:1px solid #d6e0f5}.qz3-btn.sec{background:#fff;color:#0A3BD2;border:1px solid #9db8f5}';
     document.head.appendChild(st);
   }
@@ -3727,6 +3732,15 @@
     return out;
   }
   var QZ_EXEMPLO = '1) C\nO gráfico mostra o consumo de energia elétrica no Brasil entre 2000 e 2020. A matriz energética brasileira se caracteriza por qual das alternativas?\n\n2) A\nSegundo o texto, a Revolução Industrial alterou a relação entre campo e cidade principalmente porque:\n\n3) D\nEm uma loja de Balsas, o preço de um produto subiu de R$ 80,00 para R$ 100,00. O aumento percentual foi de:\n\n4) B\nA figura representa a divisão política do Brasil em 1822.\n[img] https://exemplo.com/mapa.png\n\n5) E\nO trecho de Machado de Assis apresenta um narrador que:';
+
+  /** botão em destaque para abrir a tela da turma vencedora (azulado, com troféu esmaecido) */
+  function qz3Venc(tit, sub, fn, dk) { qz3Css(); var b = el('button', { cls: 'qz3-venc' + (dk ? ' dk' : ''), type: 'button' }, [el('b', { txt: tit }), el('small', { txt: sub }), (function () { var im = el('img', { src: 'icons/trofeu.png', alt: '' }); im.style.cssText = 'position:absolute;right:14px;top:50%;height:' + (dk ? 64 : 58) + 'px;width:auto;max-width:none;transform:translateY(-50%) rotate(8deg);opacity:' + (dk ? .45 : .34) + ';pointer-events:none;border:0;background:none;margin:0'; return im; })()]); b.onclick = fn; return b; }
+  /** busca o resultado e abre a tela da turma vencedora (para os vários caminhos de acesso) */
+  function qzAbreVenc(id, b, topN) { if (b) b.disabled = true; api('quizresultado', { id: id }).then(function (r) { if (b) b.disabled = false; if (!r.ok || !r.sessao) { toast(r.msg || 'Atualize o Apps Script para ver o resultado.'); return; } qzVencedora(r, r.nSess > 1 ? 'int' : 'ses', topN || 0); }).catch(function () { if (b) b.disabled = false; toast('Sem conexão'); }); }
+  function qz3SegX(lista, atual, fn) {
+    var bs = lista.map(function (a) { var b = el('button', { type: 'button', cls: atual === a[0] ? 'on' : '', txt: a[1] }); b.onclick = function () { bs.forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); fn(a[0]); }; return b; });
+    return el('div', { cls: 'qz3-seg' }, bs);
+  }
   function qz3DescModo(m) { return m === 'COM' ? 'Mostra o texto da questão e a imagem na tela de projeção, junto do cronômetro e das barras.' : 'Você lê a questão no PDF ou no quadro; o app funciona como cartão-resposta e telão.'; }
   /** seletor segmentado Sem enunciado | Com enunciado */
   function qz3Seg(atual, fn) {
@@ -3937,7 +3951,7 @@
           var dot = ch.querySelector('.q-chip.e-live .q-dot'); if (dot) dot.style.setProperty('--p', Math.max(0, Math.min(100, 100 * (1 - rest() / ((p.seg || 60) * 1000)))) + '%');
         }
         function pdfBtn() { var pdb = el('button', { cls: 'btn-submit sec', txt: enc ? 'Gerar PDF (troféu e ata)' : 'Ver o PDF (prévia sem resultado)' }); pdb.onclick = function () { pdb.disabled = true; api('quizresultado', { id: id }).then(function (r) { pdb.disabled = false; if (!r.ok || !r.pdf) { toast(r.msg || 'Atualize o Apps Script para gerar o PDF.'); return; } qzPdfTela(id, r); }).catch(function () { pdb.disabled = false; toast('Sem conexão'); }); }; return pdb; }
-        if (enc) { var rs = el('button', { cls: 'btn-submit', txt: 'Ver resultado e ranking' }); rs.onclick = function () { telaProjecao(id, true); }; caixa.appendChild(rs); caixa.appendChild(pdfBtn()); }
+        if (enc) { var rs = el('button', { cls: 'btn-submit', txt: 'Ver resultado e ranking' }); rs.onclick = function () { telaProjecao(id, true); }; caixa.appendChild(rs); var vb0 = qz3Venc('Tela da turma vencedora', 'Abrir a tela de premiação para o telão', function () { qzAbreVenc(id, vb0); }); vb0.style.margin = '10px 0'; caixa.appendChild(vb0); caixa.appendChild(pdfBtn()); }
         else {
           { var sg = el('select', { cls: 'pill' }); [30, 60, 90, 120].forEach(function (x) { sg.appendChild(el('option', { value: String(x), txt: x + ' s' })); }); sg.value = String(seg); sg.onchange = function () { seg = Number(sg.value); }; var grT = teGrupo([teRow('Cronômetro', sg)]); caixa.appendChild(grT); if (e0 === 'idle') { var sw = iosSw(projAuto(), function (on) { try { localStorage.setItem('qz_proj_auto', on ? '1' : '0'); } catch (x) { } }); caixa.appendChild(teGrupo([teRow('Projetar ao liberar', sw.box)])); } }
           if (e0 !== 'idle') {
@@ -3975,10 +3989,11 @@
   var QZ_AZ = [11, 37, 100], QZ_RY = [10, 59, 210], QZ_VM = [225, 20, 28], QZ_GE = [234, 241, 251];
   function qzImgPng(src) { return new Promise(function (ok) { try { var im = new Image(); im.onload = function () { try { var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); ok({ d: c.toDataURL('image/png'), w: im.naturalWidth, h: im.naturalHeight }); } catch (e) { ok(null); } }; im.onerror = function () { ok(null); }; im.src = src; } catch (e) { ok(null); } }); }
   function qzLogoPng() { return new Promise(function (ok) { try { var im = new Image(); im.onload = function () { try { var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); ok({ d: c.toDataURL('image/png'), w: im.naturalWidth, h: im.naturalHeight }); } catch (e) { ok(null); } }; im.onerror = function () { ok(null); }; im.src = 'icons/logo-cempfb.png'; } catch (e) { ok(null); } }); }
+  function qzCorta(t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '.' : t; }
   function qzDataBR(iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; }
   function qzMed(x) { return Number(x).toFixed(1).replace('.', ','); }
   function qzLogoAdd(doc, logo, x, y, h, centro) { if (!logo) return 0; var w = h * logo.w / logo.h; try { doc.addImage(logo.d, 'PNG', centro ? x - w / 2 : x, y, w, h); } catch (e) { return 0; } return w; }
-  function qzTrofeuPdf(J, r, esc, top3, logo) {
+  function qzTrofeuPdf(J, r, esc, topN, logo) {
     var doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }), W = 297, H = 210, D = esc === 'int' ? r.inteiro : r.sessao, t = D.turmas[0], prev = !(t && t.media > 0);
     doc.setFillColor(QZ_GE[0], QZ_GE[1], QZ_GE[2]); doc.rect(0, 0, W, H, 'F');
     doc.setDrawColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); doc.setLineWidth(2.4); doc.rect(8, 8, W - 16, H - 16); doc.setDrawColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.setLineWidth(0.8); doc.rect(12, 12, W - 24, H - 24);
@@ -3989,14 +4004,20 @@
     doc.setTextColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); doc.setFont('helvetica', 'normal'); doc.setFontSize(15);
     doc.text(prev ? 'O nome da turma e a média aparecem aqui quando houver respostas' : 'Média de ' + qzMed(t.media) + ' acertos em ' + D.total + ' questões por aluno · ' + (esc === 'int' ? 'todas as disciplinas' : r.area), W / 2, 126, { align: 'center' });
     var y = 140;
-    if (top3 && D.top.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.text('DESTAQUES DO AULÃO', W / 2, y, { align: 'center' }); y += 7; doc.setFont('helvetica', 'normal'); doc.setFontSize(13); doc.setTextColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); D.top.slice(0, 3).forEach(function (a, i) { doc.text((i + 1) + 'º  ' + a.nome + ' · ' + a.turma + ' · ' + a.pts + ' acertos', W / 2, y, { align: 'center' }); y += 7; }); }
+    topN = Number(topN) || 0;
+    if (topN && D.top.length) {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(QZ_VM[0], QZ_VM[1], QZ_VM[2]); doc.text('DESTAQUES DO AULÃO', W / 2, y, { align: 'center' }); y += 7; doc.setFont('helvetica', 'normal'); doc.setTextColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]);
+      var lst = D.top.slice(0, topN);
+      if (topN <= 3) { doc.setFontSize(13); lst.forEach(function (a, i) { doc.text((i + 1) + 'º  ' + a.nome + ' · ' + a.turma + ' · ' + a.pts + ' acertos', W / 2, y, { align: 'center' }); y += 7; }); }
+      else { var half = Math.ceil(lst.length / 2); doc.setFontSize(10.5); lst.forEach(function (a, i) { var col = i < half ? 0 : 1, row = i < half ? i : i - half; doc.text((i + 1) + 'º  ' + qzCorta(a.nome, 26) + ' · ' + a.turma + ' · ' + a.pts, col ? W / 2 + 6 : W / 2 - 6, y + row * 5.6, { align: col ? 'left' : 'right' }); }); y += half * 5.6; }
+    }
     doc.setFont('helvetica', 'italic'); doc.setFontSize(12); doc.setTextColor(QZ_AZ[0], QZ_AZ[1], QZ_AZ[2]); doc.text('O que construímos hoje definirá nosso amanhã!', W / 2, 184, { align: 'center' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90, 100, 130); doc.text('Centro Educa Mais Padre Fábio Bertagnolli · Balsas, Maranhão · ' + qzDataBR(r.data), W / 2, 192, { align: 'center' });
     return doc;
   }
 
   /** Troféu · modelo "tela vencedora": fundo azul-marinho, logos CEMPFB + ENEM, troféu e média; complementa o troféu claro (que continua) */
-  function qzTrofeuTelaPdf(J, r, esc, top3, im) {
+  function qzTrofeuTelaPdf(J, r, esc, topN, im) {
     var doc = new J({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }), W = 297, H = 210, D = esc === 'int' ? r.inteiro : r.sessao, t = D.turmas[0], prev = !(t && t.media > 0), i, g = function (o) { return new doc.GState({ opacity: o }); };
     var C0 = [16, 62, 150], C1 = [4, 13, 36];
     doc.setFillColor(C1[0], C1[1], C1[2]); doc.rect(0, 0, W, H, 'F');
@@ -4025,8 +4046,20 @@
     doc.setFontSize(21); doc.setTextColor(255, 255, 255); doc.text(prev ? '-- acertos' : qzMed(t.media) + ' acertos', W / 2, 153, { align: 'center' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(185, 200, 230);
     doc.text(prev ? 'O nome da turma e a média aparecem aqui quando houver respostas' : 'por aluno, em ' + D.total + ' questões · ' + (esc === 'int' ? 'todas as disciplinas' : r.area), W / 2, 160.5, { align: 'center' });
-    var yq = 177;
-    if (top3 && D.top.length) { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(150, 190, 255); doc.text('DESTAQUES DO AULÃO', W / 2, 171.2, { align: 'center' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(255, 255, 255); D.top.slice(0, 3).forEach(function (a, k) { doc.text((k + 1) + 'º  ' + a.nome + ' · ' + a.turma + ' · ' + a.pts + ' acertos', W / 2, 176.4 + k * 5, { align: 'center' }); }); yq = 192.5; }
+    var yq = 177; topN = Number(topN) || 0;
+    if (topN && D.top.length) {
+      var lst = D.top.slice(0, topN);
+      if (topN <= 3) { doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(150, 190, 255); doc.text('DESTAQUES DO AULÃO', W / 2, 171.2, { align: 'center' }); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(255, 255, 255); lst.forEach(function (a, k) { doc.text((k + 1) + 'º  ' + a.nome + ' · ' + a.turma + ' · ' + a.pts + ' acertos', W / 2, 176.4 + k * 5, { align: 'center' }); }); yq = 192.5; }
+      else { /* duas colunas ao lado do troféu */
+        var half = Math.ceil(lst.length / 2);
+        [[16, lst.slice(0, half), 0], [W - 16 - 86, lst.slice(half), half]].forEach(function (cl) {
+          if (!cl[1].length) return; var x0 = cl[0], h0 = 7 + cl[1].length * 7.6 + 2.5;
+          doc.setFillColor(255, 255, 255); doc.setGState(g(0.09)); doc.roundedRect(x0, 50, 86, h0, 4, 4, 'F'); doc.setGState(g(1));
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(150, 190, 255); doc.text(cl[2] === 0 ? 'DESTAQUES DO AULÃO' : 'CONTINUAM NO RANKING', x0 + 5, 56.5);
+          cl[1].forEach(function (a, k) { var yy = 64 + k * 7.6; doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(255, 214, 90); doc.text((cl[2] + k + 1) + 'º', x0 + 5, yy); doc.setTextColor(255, 255, 255); doc.text(qzCorta(a.nome, 24), x0 + 13, yy); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(185, 200, 230); doc.text(a.turma + ' · ' + a.pts + ' acertos', x0 + 13, yy + 3.6); });
+        });
+      }
+    }
     doc.setFont('helvetica', 'italic'); doc.setFontSize(12); doc.setTextColor(225, 234, 255); doc.text('"O que construímos hoje definirá nosso amanhã!"', W / 2, yq, { align: 'center' });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(150, 168, 205); doc.text('Centro Educa Mais Padre Fábio Bertagnolli · Balsas, Maranhão · ' + qzDataBR(r.data), W / 2, H - 11.5, { align: 'center' });
 
@@ -4067,7 +4100,7 @@
   }
 
   /** Tela da turma vencedora (para o telão na premiação) */
-  function qzVencedora(r0, esc) {
+  function qzVencedora(r0, esc, topN) {
     var D = esc === 'int' ? r0.inteiro : r0.sessao, t = D.turmas[0], prev = !(t && t.media > 0), ov = el('div', { cls: 'vc2' });
     if (!document.getElementById('vc2css')) {
       var st = document.createElement('style'); st.id = 'vc2css';
@@ -4086,7 +4119,7 @@
         + '.vc2-tl{display:flex;height:6px;width:200px;border-radius:3px;overflow:hidden;margin:6px 0 16px}.vc2-tl i{flex:1}'
         + '.vc2-cd{background:rgba(255,255,255,.1);border:1px solid rgba(150,185,255,.5);border-radius:20px;padding:16px 44px;min-width:min(540px,92vw);backdrop-filter:blur(8px)}.vc2-cd small{display:block;color:#9cc0ff;font-weight:800;letter-spacing:.14em;font-size:13px}.vc2-cd b{display:block;font-size:44px;font-weight:900;margin:2px 0}.vc2-cd span{color:#c3d2ee;font-size:14px}'
         + '.vc2-pd{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;justify-content:center}.vc2-pd span{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:7px 16px;font-weight:700;font-size:15px}'
-        + '.vc2-q{font-style:italic;font-size:19px;color:#e1eaff;margin-top:18px}.vc2-ft{text-align:center;font-size:13px;color:#9aaccc;margin-top:6px}.vc2-bar{display:flex;width:min(500px,80vw);height:4px;border-radius:2px;overflow:hidden;margin:10px auto 0}.vc2-bar i{flex:1}'
+        + '.vc2-top5{margin-top:14px;max-width:980px}.vc2-top5 small{display:block;color:#9cc0ff;font-weight:800;letter-spacing:.14em;font-size:12px;margin-bottom:8px}.vc2-gl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.vc2-gl span{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600}.vc2-gl b{color:#ffd54a;margin-right:2px}.vc2-q{font-style:italic;font-size:19px;color:#e1eaff;margin-top:18px}.vc2-ft{text-align:center;font-size:13px;color:#9aaccc;margin-top:6px}.vc2-bar{display:flex;width:min(500px,80vw);height:4px;border-radius:2px;overflow:hidden;margin:10px auto 0}.vc2-bar i{flex:1}'
         + '.vc2-cf{pointer-events:none;position:absolute!important;top:-24px;width:9px;height:16px;border-radius:2px;opacity:.9;z-index:1!important;animation:vc2c linear infinite}@keyframes vc2c{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(112vh) rotate(720deg)}}'
         + '@media(prefers-reduced-motion:reduce){.vc2-tr,.vc2-tr::before,.vc2-n{animation:none}.vc2-cf{display:none}}';
       document.head.appendChild(st);
@@ -4100,10 +4133,12 @@
     if (r0.pdf) { var bp = el('button', { cls: 'vc2-b', txt: 'Gerar PDF' }); bp.onclick = function () { qzPdfTela(r0.id || null, r0); }; bs.unshift(bp); }
     ov.appendChild(el('div', { cls: 'vc2-top' }, [el('img', { cls: 'c', src: 'icons/logo-cempfb.png', alt: 'CEMPFB' }), el('span', { cls: 'vc2-enem' }, [el('img', { src: 'icons/logo-enem.png', alt: 'ENEM' })]), el('span', { cls: 'vc2-ed', txt: 'AULÃO ENEM ' + String(r0.data || '').slice(0, 4) }), el('span', { cls: 'vc2-sp' }), el('span', { cls: 'vc2-pill', txt: 'TURMA VENCEDORA' })].concat(bs)));
     var pd = el('div', { cls: 'vc2-pd' }); D.turmas.slice(1, 4).forEach(function (x, i) { if (x.media > 0) pd.appendChild(el('span', { txt: (i + 2) + 'º  ' + x.turma + ' · ' + qzMed(x.media) })); });
+    topN = Number(topN) || 0; var tp = null;
+    if (topN && D.top && D.top.length) { tp = el('div', { cls: 'vc2-top5' }, [el('small', { txt: 'DESTAQUES DO AULÃO' })]); var gl = el('div', { cls: 'vc2-gl' }); D.top.slice(0, topN).forEach(function (a, i) { gl.appendChild(el('span', {}, [el('b', { txt: (i + 1) + 'º' }), document.createTextNode(' ' + a.nome + ' · ' + a.turma + ' · ' + a.pts)])); }); tp.appendChild(gl); }
     var tl = el('div', { cls: 'vc2-tl' }); ['#0A3BD2', '#fff', '#E1141C'].forEach(function (c) { var q = el('i'); q.style.background = c; tl.appendChild(q); });
 
     ov.appendChild(el('div', { cls: 'vc2-main' }, [el('div', { cls: 'vc2-tr' }, [el('img', { src: 'icons/trofeu.png', alt: '' })]), el('div', { cls: 'vc2-n' + (prev ? ' pv' : ''), txt: prev ? 'XXX ADM' : String(t.turma) }), tl,
-      el('div', { cls: 'vc2-cd' }, [el('small', { txt: prev ? 'PRÉVIA · SEM RESULTADO' : 'MÉDIA DA TURMA' }), el('b', { txt: prev ? '-- acertos' : qzMed(t.media) + ' acertos' }), el('span', { txt: prev ? 'O nome da turma e a média aparecem aqui quando houver respostas' : 'por aluno, em ' + D.total + ' questões · ' + (esc === 'int' ? 'todas as disciplinas' : r0.area) })]), pd,
+      el('div', { cls: 'vc2-cd' }, [el('small', { txt: prev ? 'PRÉVIA · SEM RESULTADO' : 'MÉDIA DA TURMA' }), el('b', { txt: prev ? '-- acertos' : qzMed(t.media) + ' acertos' }), el('span', { txt: prev ? 'O nome da turma e a média aparecem aqui quando houver respostas' : 'por aluno, em ' + D.total + ' questões · ' + (esc === 'int' ? 'todas as disciplinas' : r0.area) })]), pd, tp || el('span'),
       el('div', { cls: 'vc2-q', txt: '“O que construímos hoje definirá nosso amanhã!”' })]));
     ov.appendChild(el('div', {}, [el('div', { cls: 'vc2-ft', txt: 'Centro Educa Mais Padre Fábio Bertagnolli · Balsas, Maranhão · ' + qzDataBR(r0.data) })]));
     document.body.appendChild(ov);
@@ -4112,14 +4147,14 @@
     var sh = janelaCheia('Gerar PDF do resultado'), cx = el('div', { cls: 'ter-wrap' }); sh.classList.add('ter-sheet'); sh.appendChild(cx);
     cx.appendChild(iosTop('Gerar PDF do resultado', voltaCamada));
     var esc = r0.nSess > 1 ? 'int' : 'ses', sw = el('div', { cls: 'segmented' }), bt = el('button', { cls: 'btn-submit', txt: 'Gerar PDFs' }), msg = el('div', { cls: 'msg' }), mur = el('div');
-    var swT = iosSw(true, function () { }), swA = iosSw(true, function () { }), swV = iosSw(true, function () { }), sw3 = iosSw(false, function () { });
+    var swT = iosSw(true, function () { }), swA = iosSw(true, function () { }), swV = iosSw(true, function () { }), topN = 0;
     [['int', 'Aulão inteiro'], ['ses', 'Só esta sessão']].forEach(function (a) { var b = el('button', { cls: a[0] === esc ? 'active' : '', txt: a[1] }); b.onclick = function () { esc = a[0]; Array.prototype.forEach.call(sw.children, function (c) { c.classList.remove('active'); }); b.classList.add('active'); desMural(); }; sw.appendChild(b); });
     cx.appendChild(sw);
     function dono() { return (esc === 'int' ? r0.inteiro : r0.sessao).turmas[0]; }
     cx.appendChild(teSec('Documentos'));
     cx.appendChild(teGrupo([el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Troféu da turma' }), el('small', { txt: 'Para o mural · A4 deitado · fundo claro' })]), swT.box]), el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Troféu · tela vencedora' }), el('small', { txt: 'Modelo escuro com logos CEMPFB e ENEM · A4 deitado' })]), swV.box]), el('div', { cls: 'row' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Ata do resultado' }), el('small', { txt: 'Para o diretor assinar · A4 em pé' })]), swA.box])]));
-    cx.appendChild(teSec('No troféu')); cx.appendChild(teGrupo([teRow('Mostrar Top 3 alunos', sw3.box)]));
-    var bvc = el('button', { cls: 'row lnk' }, [el('span', { cls: 'tx' }, [el('b', { txt: 'Ver a tela da turma vencedora' }), el('small', { txt: 'Para projetar no telão na hora da premiação' })]), el('i', { cls: 'chev', txt: '›' })]); bvc.onclick = function () { qzVencedora(r0, esc); }; cx.appendChild(teGrupo([bvc]));
+    cx.appendChild(teSec('Destaques dos alunos no troféu')); cx.appendChild(teGrupo([el('div', { style: 'padding:12px 14px' }, [qz3SegX([[0, 'Nenhum'], [3, 'Top 3'], [5, 'Top 5'], [10, 'Top 10']], 0, function (v) { topN = v; }), el('small', { cls: 'qz3-desc', txt: 'Top 5 e Top 10 aparecem em duas colunas, ao lado do troféu. Mostram nomes: use só se a gestão autorizar.' })])]));
+    cx.appendChild(el('div', { style: 'margin:12px 0 4px' }, [qz3Venc('Ver a tela da turma vencedora', 'Para projetar no telão na hora da premiação', function () { qzVencedora(r0, esc, topN); })]));
     cx.appendChild(bt); cx.appendChild(msg);
     cx.appendChild(mur);
     function desMural() {
@@ -4140,7 +4175,7 @@
       b.disabled = true; var t = dono();
       /* anexa o Troféu (tela vencedora), sem nomes de alunos; se não der para gerar, publica só o texto */
       Promise.all([DocGen.lib(), qzLogoPng(), qzImgPng('icons/logo-enem.png'), qzImgPng('icons/trofeu.png')]).then(function (rs) {
-        try { var d = qzTrofeuTelaPdf(window.jspdf.jsPDF, r0, esc, false, { cempfb: rs[1], enem: rs[2], trofeu: rs[3] }).output('datauristring'); return d.split(',')[1] || ''; } catch (e) { return ''; }
+        try { var d = qzTrofeuTelaPdf(window.jspdf.jsPDF, r0, esc, 0, { cempfb: rs[1], enem: rs[2], trofeu: rs[3] }).output('datauristring'); return d.split(',')[1] || ''; } catch (e) { return ''; }
       }).catch(function () { return ''; }).then(function (b64) {
         var q = { id: id, destino: dest }; if (teste) q.teste = true; if (b64) { q.dados = b64; }
         return api('quizmural', q);
@@ -4151,8 +4186,8 @@
       msg.textContent = ''; bt.disabled = true; bt.textContent = 'Gerando…';
       Promise.all([DocGen.lib(), qzLogoPng(), qzImgPng('icons/logo-enem.png'), qzImgPng('icons/trofeu.png')]).then(function (rs) {
         var J = window.jspdf.jsPDF, nome = String(t.turma).replace(/[^\w]+/g, '_'), dl = 0;
-        if (swT.input.checked) { baixar(qzTrofeuPdf(J, r0, esc, sw3.input.checked, rs[1]).output('blob'), 'Trofeu_Aulao_ENEM_' + nome + '.pdf'); dl++; }
-        if (swV.input.checked) setTimeout(function () { baixar(qzTrofeuTelaPdf(J, r0, esc, sw3.input.checked, { cempfb: rs[1], enem: rs[2], trofeu: rs[3] }).output('blob'), 'Trofeu_Tela_Vencedora_' + nome + '.pdf'); }, 400 * dl++);
+        if (swT.input.checked) { baixar(qzTrofeuPdf(J, r0, esc, topN, rs[1]).output('blob'), 'Trofeu_Aulao_ENEM_' + nome + '.pdf'); dl++; }
+        if (swV.input.checked) setTimeout(function () { baixar(qzTrofeuTelaPdf(J, r0, esc, topN, { cempfb: rs[1], enem: rs[2], trofeu: rs[3] }).output('blob'), 'Trofeu_Tela_Vencedora_' + nome + '.pdf'); }, 400 * dl++);
         if (swA.input.checked) setTimeout(function () { baixar(qzAtaPdf(J, r0, esc, rs[1]).output('blob'), 'Ata_Aulao_ENEM.pdf'); }, 400 * dl);
         bt.disabled = false; bt.textContent = 'Gerar PDFs'; toast(t.media > 0 ? 'PDF salvo em Downloads' : 'Prévia salva em Downloads (sem resultado)');
       }).catch(function () { bt.disabled = false; bt.textContent = 'Gerar PDFs'; msg.textContent = 'Não foi possível gerar. Tente de novo.'; });
@@ -4303,9 +4338,11 @@
     }
     function res() {
       api('quizresultado', { id: id }).then(function (r) {
-        if (!live() || modo !== 'res') return; lastRes = r; wrap.textContent = ''; wrap.appendChild(cabeca(r.ok ? r.titulo + ' · resultado' : 'Resultado'));
+        if (!live() || modo !== 'res') return; lastRes = r; var sig1 = aba + '|' + JSON.stringify(r); if (wrap.__rs === sig1 && wrap.children.length) { clearTimeout(pol); pol = setTimeout(function () { if (live() && modo === 'res') res(); }, 5000); return; } wrap.__rs = sig1; wrap.textContent = ''; wrap.appendChild(cabeca(r.ok ? r.titulo + ' · resultado' : 'Resultado'));
         if (!r.ok) { wrap.appendChild(el('div', { cls: 'qz-vazio', txt: r.msg || 'Sem resultado.' })); return; }
         var sg = el('div', { cls: 'qz-seg2' }); [['ses', 'Sessão atual'], ['ger', 'Ranking geral']].forEach(function (a) { var b = el('button', { cls: aba === a[0] ? 'on' : '', txt: a[1] }); b.onclick = function () { aba = a[0]; res(); }; sg.appendChild(b); }); wrap.appendChild(sg);
+        var Dw = aba === 'ses' ? r.sessao : (r.inteiro || r.sessao), w0 = Dw.turmas && Dw.turmas[0];
+        wrap.appendChild(qz3Venc('Tela da turma vencedora', w0 && w0.media > 0 ? w0.turma + ' · média ' + qzMed(w0.media) + ' · toque para abrir a premiação' : 'Ainda sem resultado · toque para ver o modelo', function () { qzVencedora(r, aba === 'ger' ? 'int' : 'ses', 0); }, true));
         var D = aba === 'ses' ? r.sessao : (r.inteiro || r.sessao), S = r.stats, G = aba === 'ger' ? S.geral : null;
         wrap.appendChild(indic(D, S, G)); var mt = motivo(D, S, G); if (mt) wrap.appendChild(el('div', { cls: 'qz-motivo', txt: mt }));
         wrap.appendChild(el('div', { cls: 'qz-box tur' }, [el('div', { cls: 'qz-sec', txt: (aba === 'ses' ? 'Turmas · ' + r.area : 'Turmas · aulão inteiro (' + r.nSess + ' sess.)') }), qzBarrasTurma(D.turmas, D.total, true)]));
@@ -4324,6 +4361,12 @@
       }).catch(function () { pol = setTimeout(tick, 3000); });
     }
     function desAo() {
+      var rr = last, k0 = '';
+      if (rr && rr.p) { var pp = rr.p, rv0 = pp.rev.indexOf(pp.qAtiva) >= 0; k0 = [pp.status, pp.qAtiva, rv0 ? (vis[pp.id + '_' + pp.qAtiva] || 's') : 'n'].join('|'); }
+      desAo0();
+      if (k0 && wrap.__lay !== k0) { wrap.__lay = k0; Array.prototype.forEach.call(wrap.children, function (ch, i) { if (i > 0 && !ch.classList.contains('pj2-corpo')) ch.classList.add('pj3-in'); }); }
+    }
+    function desAo0() {
       var r = last, p = r.p, chv0 = p.qAtiva ? p.id + '_' + p.qAtiva : '';
       if (chv0 && p.rev.indexOf(p.qAtiva) >= 0 && animKey === chv0 && Date.now() < animAte && wrap.getAttribute('data-anim') === chv0) return;
       var c00 = est0 && est0.ctl, rest0 = p.fim - (Date.now() + off), band0 = rest0 <= 0 ? 'f' : (rest0 <= 10000 ? 'r' : (rest0 <= 30000 ? 'a' : 'g')),
@@ -4336,13 +4379,16 @@
       wrap.__pt = null; wrap.__sk = '';
       wrap.textContent = ''; var c0 = est0 && est0.ctl; wrap.classList.toggle('pj2on', !!c0); wrap.appendChild(c0 ? cabecaAo(r) : cabeca(p.titulo + ' · ' + p.area));
       var fx = faixaCtl(r);
-      if (p.status === 'PAUSADA') { wrap.setAttribute('data-anim', ''); wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: 'Pausa' }), el('span', { txt: 'O aulão volta em instantes' })])); if (fx) wrap.appendChild(fx); return; }
-      if (!p.qAtiva) { wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: p.nq ? 'Sessão pronta!' : 'Falta o gabarito' }), el('span', { txt: p.nq ? (fx ? 'Toque em Liberar questão 1 abaixo para iniciar' : 'Toque em Liberar questão 1 no Controle ao vivo para iniciar') : 'Toque nas letras do gabarito no Controle ao vivo' })])); if (fx) wrap.appendChild(fx); return; }
+      /* faixa de cima igual à do cronômetro (título à esquerda, botões no centro) em todos os estados */
+      function banda(sub, extra) { if (!(c0 && fx)) return fx; var esq0 = el('div', {}, [el('div', { style: 'color:#cbd5e1;font-weight:700;font-size:16px;margin-bottom:4px', txt: p.titulo })].concat(sub ? [el('div', { style: 'color:#fff;font-weight:800;font-size:22px;margin-bottom:8px', txt: sub })] : [], extra ? [extra] : [])); wrap.appendChild(el('div', { cls: 'pj2-corpo' }, [esq0, fx])); return null; }
+      if (p.status === 'PAUSADA') { wrap.setAttribute('data-anim', ''); var fxP = banda('Questão ' + (p.qAtiva || '')); wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: 'Pausa' }), el('span', { txt: 'O aulão volta em instantes' })])); if (fxP) wrap.appendChild(fxP); return; }
+      if (!p.qAtiva) { var fxN = banda(''); wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: p.nq ? 'Sessão pronta!' : 'Falta o gabarito' }), el('span', { txt: p.nq ? (fx ? 'Toque em Liberar questão 1 abaixo para iniciar' : 'Toque em Liberar questão 1 no Controle ao vivo para iniciar') : 'Toque nas letras do gabarito no Controle ao vivo' })])); if (fxN) wrap.appendChild(fxN); return; }
       var rest = p.fim - (Date.now() + off), rev = p.rev.indexOf(p.qAtiva) >= 0, n = r.n || 0, chv = p.id + '_' + p.qAtiva;
       if (!rev) vis[chv] = 'n'; else if (!vis[chv]) vis[chv] = 's';
       if (rev && vis[chv] === 's' && est0 && est0.ctl) {
         wrap.setAttribute('data-anim', ''); var rv = el('button', { cls: 'qz-fs', txt: 'Rever a resposta da questão ' + p.qAtiva, style: 'margin:10px auto 0;display:block' }); toque(rv, function () { vis[chv] = 'n'; desAo(); });
-        wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: 'Pronta para a próxima' }), el('span', { txt: 'A questão ' + p.qAtiva + ' já foi revelada.' })])); if (fx) wrap.appendChild(fx); wrap.appendChild(rv); return;
+        var fxR = banda('Questão ' + p.qAtiva, c0 && fx ? (function () { rv.style.margin = '4px 0 0'; rv.style.display = 'inline-block'; return rv; })() : null);
+        wrap.appendChild(el('div', { cls: 'qz-pronta' }, [el('b', { txt: 'Pronta para a próxima' }), el('span', { txt: 'A questão ' + p.qAtiva + ' já foi revelada.' })])); if (fxR) { wrap.appendChild(fxR); wrap.appendChild(rv); } return;
       }
       if (c0 && !rev && rest <= 0 && c0.auto() && p.status === 'ABERTA') { var ak = chv + '_' + p.fim; if (!autoDone[ak]) { autoDone[ak] = 1; c0.revela(); apos(); return; } }
       if (c0 && !rev) {
@@ -4355,15 +4401,21 @@
       }
       if (rev && animKey !== chv) { animKey = chv; animAte = Date.now() + 1800; }
       var anim = rev && Date.now() < animAte; wrap.setAttribute('data-anim', rev ? chv : '');
-      wrap.appendChild(el('div', { cls: 'qz-qn', txt: 'Questão ' + p.qAtiva })); var enC = enunEl(r.enun, true); if (enC) wrap.appendChild(enC);
-      if (rev) wrap.appendChild(el('div', { cls: 'qz-gab grande' + (anim ? ' anim' : '') }, [el('i', { txt: r.correta }), el('span', {}, [el('small', { txt: 'Resposta correta' }), el('b', { txt: 'Alternativa ' + r.correta })])]));
+      var gabEl = rev ? el('div', { cls: 'qz-gab grande' + (anim ? ' anim' : '') }, [el('i', { txt: r.correta }), el('span', {}, [el('small', { txt: 'Resposta correta' }), el('b', { txt: 'Alternativa ' + r.correta })])]) : null;
+      if (c0 && rev) { /* mesma faixa de cima do cronômetro (título à esquerda, botões no centro): nada "pula" ao revelar ou ao passar de questão */
+        var esq2 = el('div', {}, [el('div', { style: 'color:#cbd5e1;font-weight:700;font-size:16px;margin-bottom:4px', txt: p.titulo }), el('div', { style: 'color:#fff;font-weight:800;font-size:22px;margin-bottom:8px', txt: 'Questão ' + p.qAtiva }), gabEl]);
+        wrap.appendChild(el('div', { cls: 'pj2-corpo' }, fx ? [esq2, fx] : [esq2])); var enD = enunEl(r.enun, true); if (enD) wrap.appendChild(enD);
+      } else {
+        wrap.appendChild(el('div', { cls: 'qz-qn', txt: 'Questão ' + p.qAtiva })); var enC = enunEl(r.enun, true); if (enC) wrap.appendChild(enC);
+        if (rev) wrap.appendChild(gabEl);
+      }
       if (!rev) wrap.appendChild(el('div', { cls: 'qz-rel ' + (rest <= 0 ? 'fim' : (rest <= 10000 ? 'verm' : (rest <= 15000 ? 'ambar' : ''))), txt: rest > 0 ? qzFmt(rest) : 'Tempo encerrado' }));
       if (!rev && fx) wrap.appendChild(fx);
       if (rev && n) wrap.appendChild(el('div', { cls: 'qz-rel acerto', txt: Math.round(100 * r.cont[r.correta] / n) + '% acertaram' }));
       var cx = el('div', { cls: 'qz-hb esc grande' + (anim ? ' anim' : '') }); 'ABCDE'.split('').forEach(function (a) { var pc = n ? Math.round(100 * r.cont[a] / n) : 0, c = rev ? (r.correta === a ? '#16a34a' : '#3B82F6') : '#3B82F6'; cx.appendChild(el('div', { cls: 'qz-hr' + (rev && r.correta === a ? ' cert' : '') }, [el('span', { cls: 'qz-hn', txt: a }), el('div', { cls: 'qz-ht' }, [el('i', { style: 'width:' + Math.max(2, pc) + '%;background:' + c })]), el('b', { txt: pc + '%' })])); });
       if (rev) wrap.appendChild(cx); else wrap.appendChild(el('div', { cls: 'qz-veil' }, [el('b', { txt: n + ' de ' + r.total }), el('span', { txt: 'responderam' })]));
       wrap.appendChild(el('div', { cls: 'qz-sec', txt: n + ' de ' + r.total + ' responderam' + (Object.keys(r.por || {}).length ? ' · ' + Object.keys(r.por).sort().map(function (t) { return t + ': ' + r.por[t]; }).join(' · ') : '') }));
-      if (rev && fx) wrap.appendChild(fx);
+      if (rev && fx && !c0) wrap.appendChild(fx);
     }
     function fim() { document.body.classList.remove('proj'); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (x) { } }
     document.addEventListener('fullscreenchange', function fc() { if (!live()) { document.removeEventListener('fullscreenchange', fc); return; } if (modo === 'ao' && last) desAo(); });
@@ -4594,7 +4646,7 @@
         else ctl = el('span', { cls: 'badge-status ' + (ativoV ? 'badge-aberto' : 'badge-fechado'), txt: ativoV ? '● Aberto' : '● Fechado' });
         bnC.appendChild(enmBanner(an0, 'Pré-inscrição automática (' + enmSerTxt(serieV) + ' ano) • Confirmação no app', ctl));
       }
-      tabs.forEach(function (t) { var b = el('button', { cls: t[0] === ab ? 'active' : '' }); if (t[0] === 'pra') { b.classList.add('tb2'); b.appendChild(el('span', { cls: 'tb2a', txt: 'Auditório' })); b.appendChild(el('span', { cls: 'tb2b', txt: 'Prancheta' })); } else b.textContent = t[1]; b.onclick = function () { ab = t[0]; Array.prototype.forEach.call(seg.children, function (c) { c.classList.remove('active'); }); b.classList.add('active'); des(); }; seg.appendChild(b); });
+      qz3Css(); tabs.forEach(function (t) { var b = el('button', { cls: t[0] === ab ? 'active' : '' }); if (t[0] === 'pra') { b.classList.add('tb2'); b.appendChild(el('span', { cls: 'tb2a', txt: 'Auditório' })); b.appendChild(el('span', { cls: 'tb2b', txt: 'Prancheta' })); } else b.textContent = t[1]; b.onclick = function () { ab = t[0]; Array.prototype.forEach.call(seg.children, function (c) { c.classList.remove('active'); }); b.classList.add('active'); des(); }; seg.appendChild(b); });
       function des() { faixa(); area.textContent = ''; if (ab === 'aul') aulas(); else if (ab === 'pra') { var vv = el('button', { cls: 'btn-primary', style: 'margin-bottom:10px', txt: '▶ AULÃO ENEM (questões e cronômetro)' }); vv.onclick = telaAoVivoProf; enmPrancheta(area, true, vv); } else if (ab === 'pai') painel(); else cfg(); }
       function aulas() {
         area.appendChild(enmCalendario(d, true));
