@@ -3095,6 +3095,7 @@
     $app.appendChild(raiz);
     var fer = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Ferramentas' })]), gm = (S.papel === 'DIRECAO' || S.papel === 'ADMIN');
     fer.appendChild(grupoFerr('p00', 'Conselho de Classe', '#7A1F2B', [mItem('aviso', '#7A1F2B', 'Conselho de Classe', 'Pautas, votação, reuniões, cadeiras e eleição', function () { telaConselho(); })]));
+    if (gm) fer.appendChild(grupoFerr('ppsh', 'Avisos no celular', '#0A3BD2', [mItem('aviso', '#0A3BD2', 'Push · Avisos no celular', 'Chave geral, regras e aviso do Trio Gestor · modo simulação', telaPush)]));
     var mp = mItem('aviso', '#C62828', 'Caixa de pendências', 'O que precisa da sua atenção agora', telaPendencias); fer.appendChild(grupoFerr('p0', 'Pendências', '#C62828', [mp], true));
     api('pendenciaslista').then(function (r) { if (r.total) { var sm = mp.querySelector('small'); if (sm) sm.textContent = r.total + (r.total === 1 ? ' item pede a sua atenção' : ' itens pedem a sua atenção'); var bd = el('span', { cls: 'pen-bd', txt: String(r.total) }); var ch = mp.querySelector('.ch'); if (ch) mp.insertBefore(bd, ch); } }).catch(function () { });
     fer.appendChild(grupoFerr('p1', 'Turma e aula', '#7C3AED', [
@@ -3297,6 +3298,65 @@
       }
       desenha();
     }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+  }
+
+  // ---------- v66: Push (avisos no celular) - botao do Trio Gestor, MODO SIMULACAO ----------
+  function telaPush() {
+    var sh = janelaCheia('Push · Avisos no celular'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+    api('pushler').then(function (d) { cx.textContent = ''; desenha(d); }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+    function desenha(d) {
+      var R = d.regras, E = d.estado;
+      cx.appendChild(el('div', { cls: 'psh-aviso' }, [el('b', { txt: 'Modo simulação' }), el('span', { txt: 'Nenhum aviso real sai do app nesta versão. Tudo o que você enviar aqui fica só no histórico, para testar as regras. O envio de verdade entra depois, quando o Firebase for configurado.' })]));
+      cx.appendChild(teSec('Chave geral'));
+      var sw = iosSw(E.ligado, function (v) { api('pushsalvar', { ligado: v }).then(function () { toast(v ? 'Push ligado (simulação)' : 'Push desligado'); }).catch(function (e) { toast(erroTxt(e)); }); });
+      cx.appendChild(el('div', { cls: 'ios-group' }, [
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Push ligado' }), sw.box]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Firebase' }), el('span', { cls: 'psh-st ' + (E.configurado ? 'ok' : ''), txt: E.configurado ? 'chave encontrada' : 'aguardando configuração' })]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Envio real' }), el('span', { cls: 'psh-st', txt: E.envioReal ? 'ativo' : 'ainda não ativo' })])]));
+      cx.appendChild(teSec('Regras para não virar excesso de aviso'));
+      function num(v, min, max) { var i = el('input', { type: 'number', cls: 'psh-n', value: String(v) }); i.min = min; i.max = max; return i; }
+      var iDia = num(R.dia, 1, 10), iSem = num(R.semana, 1, 10), iIni = num(R.silIni, 0, 23), iFim = num(R.silFim, 0, 23);
+      var sT = iosSw(R.trab), sA = iosSw(R.aulao), sV = iosSw(R.vespera);
+      cx.appendChild(el('div', { cls: 'ios-group' }, [
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Máx. de avisos por dia (cada publicador)' }), iDia]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Máx. de avisos por semana (cada aluno)' }), iSem]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Silêncio a partir das (h)' }), iIni]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Silêncio até às (h)' }), iFim]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: trabalho devolvido' }), sT.box]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: aulão começando' }), sA.box]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: lembrete de véspera' }), sV.box])]));
+      var sv = el('button', { cls: 'prim', style: 'margin-top:10px;width:100%', txt: 'Salvar regras' });
+      sv.onclick = function () { sv.disabled = true; api('pushsalvar', { regras: { dia: iDia.value, semana: iSem.value, silIni: iIni.value, silFim: iFim.value, trab: sT.input.checked, aulao: sA.input.checked, vespera: sV.input.checked } }).then(function () { sv.disabled = false; toast('Regras salvas'); }).catch(function (e) { sv.disabled = false; toast(erroTxt(e)); }); };
+      cx.appendChild(sv);
+      cx.appendChild(teSec('Quem pode avisar'));
+      cx.appendChild(el('div', { cls: 'psh-reg' }, [
+        el('div', { txt: 'Trio Gestor: toda a escola, uma turma ou os professores.' }),
+        el('div', { txt: 'Professor: só as próprias turmas (próxima versão, na publicação de card e evento).' }),
+        el('div', { txt: 'Responsável por evento da escola inteira: avisa a escola naquele evento.' }),
+        el('div', { txt: 'Esportes: resultados liberados para a escola inteira (quando a área esportiva existir).' })]));
+      cx.appendChild(teSec('Novo aviso do Trio Gestor'));
+      var sel = selectOf(d.destinos.map(function (x) { return [x.k, x.rot + ' (' + x.n + ')']; }), d.destinos[0].k);
+      var tt = el('input', { type: 'text', maxlength: '40', placeholder: 'Título curto (máx. 40 letras)', cls: 'psh-in' }), tx = el('textarea', { maxlength: '100', placeholder: 'Texto curto (máx. 100 letras). Nunca nota, falta ou nome de aluno.', cls: 'psh-in', rows: '3' });
+      var msg = el('div'), btn = el('button', { cls: 'prim', style: 'margin-top:10px;width:100%', txt: 'Enviar aviso (simulação)' }), pronto = false;
+      cx.appendChild(el('div', { cls: 'ios-group psh-comp' }, [el('div', { cls: 'ios-row' }, [el('span', { txt: 'Para' }), sel]), tt, tx]));
+      cx.appendChild(msg); cx.appendChild(btn);
+      [sel, tt, tx].forEach(function (c) { c.addEventListener('input', function () { pronto = false; btn.textContent = 'Enviar aviso (simulação)'; }); });
+      btn.onclick = function () {
+        if (!pronto) { pronto = true; btn.textContent = 'Toque de novo para confirmar'; return; }
+        btn.disabled = true; alerta(msg, '');
+        api('pushenviar', { alvo: sel.value, titulo: tt.value, texto: tx.value, confirmo: true }).then(function (r) {
+          btn.disabled = false; pronto = false; btn.textContent = 'Enviar aviso (simulação)';
+          if (!r.ok) { alerta(msg, r.msg || 'Não deu'); return; }
+          toast(r.msg); cx.textContent = ''; setTimeout(function () { telaPushRecarrega(); }, 0);
+        }).catch(function (e) { btn.disabled = false; pronto = false; btn.textContent = 'Enviar aviso (simulação)'; alerta(msg, erroTxt(e)); });
+      };
+      function telaPushRecarrega() { api('pushler').then(function (d2) { cx.textContent = ''; desenha(d2); }).catch(function () { }); }
+      cx.appendChild(teSec('Histórico'));
+      var h = el('div', { cls: 'ios-group' });
+      if (!d.historico.length) h.appendChild(el('div', { cls: 'ios-row' }, [el('span', { cls: 'muted', txt: 'Nenhum aviso registrado ainda.' })]));
+      d.historico.forEach(function (x) { h.appendChild(el('div', { cls: 'psh-h' }, [el('b', { txt: x.titulo }), el('small', { txt: x.alvo + ' · ' + x.n + ' pessoas · ' + x.quando + ' · ' + x.quem }), el('small', { cls: 'psh-e', txt: x.estado })])); });
+      cx.appendChild(h);
+    }
   }
 
   // ---------- v31 etapa 2: Infraestrutura e Conservacao ----------

@@ -1024,3 +1024,11 @@ button.cv-hj{width:auto;margin:0;padding:8px 14px;border-radius:999px;background
 .cv-pts{display:flex;gap:3px;justify-content:center;margin-top:5px}.cv-pts i{width:7px;height:7px;border-radius:50%;display:block}
 .cv-leg{display:flex;gap:12px;flex-wrap:wrap;margin:10px 2px;font-size:11.5px;color:#475569}.cv-leg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .cv-det{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}.cv-dt{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--navy);margin-bottom:6px}
+
+/* v66: Push (Trio Gestor), modo simulacao */
+.psh-aviso{background:#FFF8E1;border:1px solid #F5D77A;border-radius:14px;padding:11px 13px;margin:8px 0;font-size:13px;color:#5B4A00}.psh-aviso b{display:block;margin-bottom:3px;color:#8A5A00}
+.psh-st{font-size:13px;font-weight:700;color:#B45309}.psh-st.ok{color:#15803D}
+input.psh-n{width:64px;margin:0;text-align:center;padding:7px 4px}
+.psh-reg{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 13px;font-size:13px;color:#334155}.psh-reg div{padding:4px 0}
+.psh-comp .psh-in{display:block;width:calc(100% - 24px);margin:8px 12px;box-sizing:border-box}
+.psh-h{padding:10px 13px;border-top:1px solid var(--line)}.psh-h:first-child{border-top:0}.psh-h b{display:block;color:var(--navy)}.psh-h small{display:block;color:#64748b;font-size:12px}.psh-h .psh-e{color:#B45309;font-weight:700}
