@@ -1549,14 +1549,6 @@
     return el('div', { cls: 'au-row cal-row' }, [el('span', { cls: 'cal-d' }, [el('b', { txt: dataBr(x.data) }), el('small', { txt: diaSem(x.data) })]),
       el('div', { cls: 'au-n' }, [el('b', { txt: x.titulo }), el('small', { txt: x.comp + (x.prof ? ' · ' + x.prof : '') }), ac])]);
   }
-  function telaCalAluno() {
-    var sh = janela('Calendário da turma'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
-    api('calendariolista').then(function (d) {
-      cx.textContent = ''; cx.appendChild(el('div', { cls: 'muted', style: 'margin-bottom:6px', txt: 'Turma ' + d.turma + ' · provas, trabalhos e entregas combinados com os professores' }));
-      if (!d.itens.length) { cx.appendChild(el('div', { cls: 'muted', style: 'padding:14px', txt: 'Nada marcado para os próximos dias.' })); return; }
-      var lista = el('div', { cls: 'au-list' }); d.itens.forEach(function (x) { lista.appendChild(calItem(x)); }); cx.appendChild(lista);
-    }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
-  }
   function telaTurma() {
     var sh = janelaCheia('Visão da turma'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
     var aba = 'equipe', turma = '';
@@ -3191,6 +3183,122 @@
     cx.appendChild(el('div', { cls: 'prz-up', txt: 'Atualizado em ' + String(D.atualizado || '').slice(-5) + '. Os prazos vêm do calendário da turma, dos eventos e do material do trabalho.' }));
   }
 
+  // ---------- v65: Novidades (home do aluno) ----------
+  var NOV_K = { mural: ['prz_ev', '#0B2564'], trab: ['prz_trab', '#7C3AED'], prova: ['prz_prova', '#C62828'], enem: ['prz_prova', '#0B2564'] };
+  function novQuando(x, hoje) {
+    var a = String(x.data || '').split('-'), b = String(hoje || '').split('-'); if (a.length !== 3 || b.length !== 3) return '';
+    var n = Math.round((new Date(+b[0], +b[1] - 1, +b[2]) - new Date(+a[0], +a[1] - 1, +a[2])) / 86400000);
+    return n <= 0 ? 'hoje' : (n === 1 ? 'ontem' : 'há ' + n + ' dias');
+  }
+  function novAbrir(x, fecha) {
+    var ir = x.origem === 'mural' ? function () { subDe(telaMural, telaDiarioAluno); } : (x.origem === 'trab' ? telaTrabAluno : (x.origem === 'enem' ? telaEnem : telaCalAluno));
+    if (fecha) { fecha(); setTimeout(ir, 60); } else ir();
+  }
+  function novLinha(x, hoje, fecha) {
+    var k = NOV_K[x.k] || NOV_K.mural, ic = el('span', { cls: 'prz-i', style: 'background:' + k[1] }); ic.appendChild(icone(k[0], 18));
+    var tit = el('b', { txt: x.titulo }); if (x.novo) tit.insertBefore(el('i', { cls: 'nov-dot' }), tit.firstChild);
+    var b = el('button', { cls: 'prz-it' }, [ic, el('span', { cls: 'prz-x' }, [tit, el('small', { txt: x.sub })]), el('span', { cls: 'prz-q', txt: novQuando(x, hoje) })]);
+    b.onclick = function () { novAbrir(x, fecha); }; return b;
+  }
+  function novidadesCard() {
+    var cx = el('div', { cls: 'prz-card nov-card' }), cab = el('div', { cls: 'prz-h' }, [el('span', { cls: 'prz-hi' }), el('b', { txt: 'Novidades' })]);
+    cab.firstChild.appendChild(icone('prz_ev', 22)); cx.appendChild(cab); cx.style.display = 'none';
+    setTimeout(function () {   // carrega depois da home abrir, para nao atrasar a tela
+      api('novidades').then(function (d) {
+        if (!d || !d.ok || !d.itens.length) return;
+        var nn = d.itens.filter(function (x) { return x.novo; }).length;
+        if (nn) cab.appendChild(el('span', { cls: 'prz-urg', txt: nn + (nn === 1 ? ' novo' : ' novos') }));
+        d.itens.slice(0, 4).forEach(function (x) { cx.appendChild(novLinha(x, d.hoje)); });
+        var mais = el('button', { cls: 'prz-mais', txt: d.itens.length > 4 ? 'Ver tudo (' + d.itens.length + ') ›' : 'Abrir novidades ›' }); mais.onclick = function () { telaNovidades(d); }; cx.appendChild(mais);
+        cx.appendChild(el('div', { cls: 'prz-up', txt: 'Últimos ' + (d.dias || 7) + ' dias · atualizado às ' + String(d.atualizado || '').slice(-5) }));
+        cx.style.display = '';
+      }).catch(function () { });
+    }, 500);
+    return cx;
+  }
+  function telaNovidades(d) {
+    var sh = janelaCheia('Novidades'), cx = el('div'); sh.appendChild(cx);
+    cx.appendChild(el('div', { cls: 'muted', style: 'margin-bottom:8px', txt: 'O que chegou para você nos últimos ' + (d.dias || 7) + ' dias, do mais recente ao mais antigo.' }));
+    var g = el('div', { cls: 'prz-g' }); d.itens.forEach(function (x) { g.appendChild(novLinha(x, d.hoje, voltaCamada)); }); cx.appendChild(g);
+    cx.appendChild(el('div', { cls: 'prz-up', txt: 'Atualizado às ' + String(d.atualizado || '').slice(-5) + '. As notas não aparecem aqui; abra Meu boletim.' }));
+  }
+
+  // ---------- v65: calendario do aluno em Semana / Mes / Lista, ligado aos prazos ----------
+  var CAL_SING = { pag: 'Pagamento', evento: 'Evento', enem: 'ENEM', trab: 'Trabalho', prova: 'Prova' };
+  function isoDe(dt) { return dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2); }
+  function dtDe(iso) { var p = String(iso).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function somaDias(dt, n) { return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + n); }
+  function telaCalAluno() {
+    var sh = janelaCheia('Calendário da turma'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
+    Promise.all([api('calendariolista', { passado: 45 }), api('prazos').catch(function () { return { itens: [] }; })]).then(function (rs) {
+      var d = rs[0], hojeIso = d.hoje || isoDe(new Date()), amanhaIso = isoDe(somaDias(dtDe(hojeIso), 1)), ev = [];
+      d.itens.forEach(function (x) { ev.push({ data: x.data, tipo: x.tipo, titulo: x.titulo, sub: x.comp + (x.prof ? ' · ' + x.prof : ''), cor: CAL_COR[x.tipo] || '#475569', av: true, raw: x }); });
+      (rs[1].itens || []).forEach(function (x) {   // pagamentos, eventos, ENEM e plantao com data (as avaliacoes ja vieram do calendario)
+        if (!x.data || x.origem === 'cal' || x.dias === null || x.dias < 0) return;
+        ev.push({ data: x.data, tipo: CAL_SING[x.k] || 'Evento', titulo: x.titulo, sub: x.sub, cor: x.k === 'pag' ? '#B7791F' : '#0B2564', av: false, origem: x.origem });
+      });
+      ev.sort(function (a, b) { return a.data < b.data ? -1 : a.data > b.data ? 1 : 0; });
+      var modo = 'sem', ref = dtDe(hojeIso), selDia = hojeIso;
+      function porDia(iso) { return ev.filter(function (x) { return x.data === iso; }); }
+      function linhaEv(x) {
+        var q = x.data === hojeIso ? ['HOJE', 'u'] : (x.data === amanhaIso ? ['AMANHÃ', 'u'] : ['', '']);
+        var b = el('div', { cls: 'cv-it', style: 'border-left-color:' + x.cor }, [el('span', { cls: 'cv-x' }, [el('b', { txt: x.titulo }), el('small', { txt: x.tipo + (x.sub ? ' · ' + x.sub : '') })])]);
+        if (q[0]) b.appendChild(el('span', { cls: 'prz-q ' + q[1], txt: q[0] }));
+        return b;
+      }
+      function nav(titulo, passo) {
+        var a = el('button', { cls: 'cv-nv', txt: '‹' }), c = el('button', { cls: 'cv-nv', txt: '›' }), h = el('button', { cls: 'cv-hj', txt: 'Hoje' });
+        a.onclick = function () { passo(-1); }; c.onclick = function () { passo(1); }; h.onclick = function () { ref = dtDe(hojeIso); selDia = hojeIso; desenha(); };
+        return el('div', { cls: 'cv-nav' }, [a, el('b', { txt: titulo }), h, c]);
+      }
+      function semana(box) {
+        var seg0 = somaDias(ref, -((ref.getDay() + 6) % 7)), fim = somaDias(seg0, 6), nAv = 0, i;
+        box.appendChild(nav(dataBr(isoDe(seg0)) + ' a ' + dataBr(isoDe(fim)), function (n) { ref = somaDias(ref, 7 * n); desenha(); }));
+        var dias = [];
+        for (i = 0; i < 7; i++) { var dt = somaDias(seg0, i), iso = isoDe(dt), L = porDia(iso); L.forEach(function (x) { if (x.av) nAv++; }); if (i < 5 || L.length) dias.push([dt, iso, L]); }
+        box.appendChild(el('div', { cls: 'cv-res', txt: nAv ? nAv + (nAv === 1 ? ' avaliação ou entrega nesta semana' : ' avaliações ou entregas nesta semana') : 'Nenhuma avaliação ou entrega nesta semana' }));
+        dias.forEach(function (r) {
+          var dt = r[0], iso = r[1], L = r[2], cab = el('div', { cls: 'cv-dia' + (iso === hojeIso ? ' hj' : '') + (iso === amanhaIso ? ' am' : '') }, [el('b', { txt: ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'][dt.getDay()] }), el('span', { txt: dataBr(iso) })]);
+          var linha = el('div', { cls: 'cv-lin' }, [cab]), col = el('div', { cls: 'cv-col' });
+          if (!L.length) col.appendChild(el('small', { cls: 'cv-vz', txt: 'Livre' })); else L.forEach(function (x) { col.appendChild(linhaEv(x)); });
+          linha.appendChild(col); box.appendChild(linha);
+        });
+      }
+      function mes(box) {
+        var y = ref.getFullYear(), m = ref.getMonth(), off = new Date(y, m, 1).getDay(), n = new Date(y, m + 1, 0).getDate(), i;
+        box.appendChild(nav(MESES_N[m] + ' / ' + y, function (k) { ref = new Date(y, m + k, 1); selDia = ''; desenha(); }));
+        var g = el('div', { cls: 'cal-grid' }); ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'].forEach(function (x) { g.appendChild(el('div', { cls: 'cal-h', txt: x })); });
+        for (i = 0; i < off; i++) g.appendChild(el('div', { cls: 'cal-day vazio' }));
+        for (i = 1; i <= n; i++) (function (dia) {
+          var iso = y + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + dia).slice(-2), L = porDia(iso);
+          var c = el('div', { cls: 'cal-day cv-c' + (iso === hojeIso ? ' hj' : '') + (iso === amanhaIso && L.length ? ' am' : '') + (iso === selDia ? ' sel' : '') }, [el('span', { cls: 'dn', txt: String(dia) })]);
+          if (L.length) { var pts = el('span', { cls: 'cv-pts' }); var cs = []; L.forEach(function (x) { if (cs.indexOf(x.cor) < 0) cs.push(x.cor); }); cs.slice(0, 3).forEach(function (cc) { pts.appendChild(el('i', { style: 'background:' + cc })); }); c.appendChild(pts); }
+          c.onclick = function () { selDia = iso; desenha(); };
+          g.appendChild(c);
+        })(i);
+        for (i = 0; i < (7 - (off + n) % 7) % 7; i++) g.appendChild(el('div', { cls: 'cal-day vazio' }));
+        box.appendChild(g);
+        var lg = el('div', { cls: 'cv-leg' }); [['Prova', '#C62828'], ['Trabalho', '#1E88E5'], ['Entrega', '#0F766E'], ['Pagamento', '#B7791F'], ['Evento', '#0B2564']].forEach(function (z) { lg.appendChild(el('span', {}, [el('i', { style: 'background:' + z[1] }), document.createTextNode(z[0])])); }); box.appendChild(lg);
+        var det = el('div', { cls: 'cv-det' });
+        if (selDia) { var L2 = porDia(selDia); det.appendChild(el('div', { cls: 'cv-dt', txt: rotDia(selDia) })); if (!L2.length) det.appendChild(el('small', { cls: 'cv-vz', txt: 'Nada marcado neste dia.' })); else L2.forEach(function (x) { det.appendChild(linhaEv(x)); }); }
+        else det.appendChild(el('small', { cls: 'cv-vz', txt: 'Toque em um dia para ver o que está marcado.' }));
+        box.appendChild(det);
+      }
+      function lista(box) {
+        var F = ev.filter(function (x) { return x.data >= hojeIso; });
+        if (!F.length) { box.appendChild(el('div', { cls: 'muted', style: 'padding:14px', txt: 'Nada marcado para os próximos dias.' })); return; }
+        var l = el('div', { cls: 'au-list' }); F.forEach(function (x) { if (x.raw) { var r = {}; for (var k in x.raw) r[k] = x.raw[k]; r.avisoDia = false; r.cargaSem = false; l.appendChild(calItem(r)); } else l.appendChild(el('div', { cls: 'au-row cal-row' }, [el('span', { cls: 'cal-d' }, [el('b', { txt: dataBr(x.data) }), el('small', { txt: diaSem(x.data) })]), el('div', { cls: 'au-n' }, [el('b', { txt: x.titulo }), el('small', { txt: x.tipo + (x.sub ? ' · ' + x.sub : '') })])])); }); box.appendChild(l);
+      }
+      function desenha() {
+        cx.textContent = '';
+        cx.appendChild(el('div', { cls: 'muted', style: 'margin-bottom:2px', txt: 'Turma ' + d.turma + ' · avaliações, entregas e prazos' }));
+        cx.appendChild(seg([['sem', 'Semana'], ['mes', 'Mês'], ['lista', 'Lista']], modo, function (v) { modo = v; desenha(); }));
+        var box = el('div'); cx.appendChild(box); (modo === 'sem' ? semana : (modo === 'mes' ? mes : lista))(box);
+      }
+      desenha();
+    }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+  }
+
   // ---------- v31 etapa 2: Infraestrutura e Conservacao ----------
   var CH_ET = ['Problema confirmado', 'Encaminhado ao ADM', 'Prazo definido', 'Resolvido e conferido'];
   var CH_ORI = { LIDER: 'Líder de turma', PROF: 'Professor', TRIO: 'Trio Gestor', ADM: 'Administrativo', PORTARIA: 'Portaria', CANTINA: 'Cantina', ALUNO: 'Aluno' };
@@ -4763,6 +4871,7 @@
     p.appendChild(__hero); p.appendChild(enemCard());   // ENEM ativado: o card sobe para logo abaixo da saudacao
     var hoje = el('div', { cls: 'hoje' }, [el('div', { cls: 'hj-t', txt: 'Para você hoje' }), el('div', { cls: 'hj-l' }, [el('span', { cls: 'muted', txt: 'Verificando…' })])]); p.appendChild(hoje);
     p.appendChild(prazosCard());
+    p.appendChild(novidadesCard());
     var badges = {};
     function tile(ico, cor, tit, desc, fn, chave, largo) {
       var ic = el('span', { cls: 'tl-i', style: 'background:' + cor + '22;color:' + cor }); if (ico === 'enem') ic.appendChild(el('img', { src: ENM_IMG, alt: '', style: 'height:26px;width:auto;display:block' })); else if (ICO[ico]) ic.appendChild(icone(ico, 26)); else ic.textContent = ico;
