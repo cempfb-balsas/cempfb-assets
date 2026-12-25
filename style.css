@@ -1032,3 +1032,5 @@ input.psh-n{width:64px;margin:0;text-align:center;padding:7px 4px}
 .psh-reg{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 13px;font-size:13px;color:#334155}.psh-reg div{padding:4px 0}
 .psh-comp .psh-in{display:block;width:calc(100% - 24px);margin:8px 12px;box-sizing:border-box}
 .psh-h{padding:10px 13px;border-top:1px solid var(--line)}.psh-h:first-child{border-top:0}.psh-h b{display:block;color:var(--navy)}.psh-h small{display:block;color:#64748b;font-size:12px}.psh-h .psh-e{color:#B45309;font-weight:700}
+.psh-aviso.ok{background:#E8F5E9;border-color:#A5D6A7;color:#1B5E20}.psh-aviso.ok b{color:#1B5E20}
+.psh-card{margin-top:10px}.psh-card .ios-row{border-top:1px solid var(--line)}

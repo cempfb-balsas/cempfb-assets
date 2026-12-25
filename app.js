@@ -125,7 +125,10 @@
   })();
 
   function sair(silencioso) {
-    if (S.tok) { try { api('logout'); } catch (e) {} }
+    if (S.tok) {
+      var tk = S.tok, enviar = function (acao) { return fetch(window.CFG.API_URL, { method: 'POST', body: JSON.stringify({ a: acao, t: tk }), redirect: 'follow' }); }, fim = function () { try { enviar('logout'); } catch (e) { } };
+      if (sessionStorage.getItem('psh') === '1' && silencioso !== true) { try { enviar('pushcancelar').then(fim, fim); } catch (e) { fim(); } } else fim();   // celular compartilhado: o aparelho deixa de receber avisos de quem saiu
+    }
     S.tok = ''; sessionStorage.clear(); limpaTimers(); telaLogin(silencioso === true ? 'Sessão encerrada. Entre novamente.' : '');
   }
 
@@ -3094,8 +3097,9 @@
     var raiz = el('div', { cls: 'pane' }, [el('div', { cls: 'raiz' }, [el('span', { cls: 'rz', txt: '📘 Diário ' + anoAtual() })]), el('div', { cls: 'arv' }, [grupoSem('1º Semestre', 0), grupoSem('2º Semestre', 2)]), el('div', { cls: 'muted', style: 'text-align:center;margin-top:10px', txt: 'Toque em um período para ver a turma e abrir a ficha do aluno.' })]);
     $app.appendChild(raiz);
     var fer = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Ferramentas' })]), gm = (S.papel === 'DIRECAO' || S.papel === 'ADMIN');
+    fer.appendChild(pushCartao());
     fer.appendChild(grupoFerr('p00', 'Conselho de Classe', '#7A1F2B', [mItem('aviso', '#7A1F2B', 'Conselho de Classe', 'Pautas, votação, reuniões, cadeiras e eleição', function () { telaConselho(); })]));
-    if (gm) fer.appendChild(grupoFerr('ppsh', 'Avisos no celular', '#0A3BD2', [mItem('aviso', '#0A3BD2', 'Push · Avisos no celular', 'Chave geral, regras e aviso do Trio Gestor · modo simulação', telaPush)]));
+    if (gm) fer.appendChild(grupoFerr('ppsh', 'Avisos no celular', '#0A3BD2', [mItem('aviso', '#0A3BD2', 'Push · Avisos no celular', 'Chave geral, turmas do piloto, regras e aviso do Trio Gestor', telaPush)]));
     var mp = mItem('aviso', '#C62828', 'Caixa de pendências', 'O que precisa da sua atenção agora', telaPendencias); fer.appendChild(grupoFerr('p0', 'Pendências', '#C62828', [mp], true));
     api('pendenciaslista').then(function (r) { if (r.total) { var sm = mp.querySelector('small'); if (sm) sm.textContent = r.total + (r.total === 1 ? ' item pede a sua atenção' : ' itens pedem a sua atenção'); var bd = el('span', { cls: 'pen-bd', txt: String(r.total) }); var ch = mp.querySelector('.ch'); if (ch) mp.insertBefore(bd, ch); } }).catch(function () { });
     fer.appendChild(grupoFerr('p1', 'Turma e aula', '#7C3AED', [
@@ -3300,31 +3304,88 @@
     }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
   }
 
-  // ---------- v66: Push (avisos no celular) - botao do Trio Gestor, MODO SIMULACAO ----------
+  // ---------- v68: Push (avisos no celular): aparelho do usuario e tela do Trio Gestor ----------
+  function pushIos() { return /iphone|ipad|ipod/i.test(navigator.userAgent); }
+  function pushStandalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone; }
+  function pushSuporte() { return !!(window.CFG && window.CFG.FCM && window.CFG.FCM.vapidKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window); }
+  function pushCarrega(i, fim) {
+    var lis = ['vendor/firebase-app-compat.js', 'vendor/firebase-messaging-compat.js'];
+    if (window.firebase && window.firebase.messaging) return fim();
+    if (i >= lis.length) return fim();
+    var sc = document.createElement('script'); sc.src = lis[i]; sc.onload = function () { pushCarrega(i + 1, fim); }; sc.onerror = function () { fim(new Error('Não carregou o serviço de avisos.')); }; document.head.appendChild(sc);
+  }
+  function pushMsg() { return new Promise(function (ok, no) { pushCarrega(0, function (e) { if (e || !window.firebase) return no(e || new Error('Serviço de avisos indisponível.')); try { if (!firebase.apps.length) firebase.initializeApp(window.CFG.FCM); ok(firebase.messaging()); } catch (x) { no(x); } }); }); }
+  function pushAtivar() {
+    return Notification.requestPermission().then(function (p) {
+      if (p !== 'granted') throw new Error('Permissão negada. Libere as notificações do app nas configurações do celular.');
+      return Promise.all([pushMsg(), navigator.serviceWorker.ready]);
+    }).then(function (r) { return r[0].getToken({ vapidKey: window.CFG.FCM.vapidKey, serviceWorkerRegistration: r[1] }); })
+      .then(function (tk) { if (!tk) throw new Error('Não consegui ativar neste aparelho.'); return api('pushregistrar', { token: tk }); })
+      .then(function (r) { if (!r.ok) throw new Error(r.msg || 'Não foi possível ativar.'); try { sessionStorage.setItem('psh', '1'); } catch (e) { } return r; });
+  }
+  function pushDesativar() {
+    try { sessionStorage.removeItem('psh'); } catch (e) { }
+    return api('pushcancelar').then(function () { return pushMsg().then(function (m) { return m.deleteToken(); }).catch(function () { }); });
+  }
+  /** cartao "Avisos no celular" (aluno e professor): so aparece quando o Trio liberou e este aparelho consegue receber */
+  function pushCartao() {
+    var cx = el('div', { cls: 'prz-card psh-card' }); cx.style.display = 'none';
+    if (!pushSuporte()) return cx;
+    api('pushstatus').then(function (d) {
+      if (!d || !d.ok || !d.disponivel || !d.permitido) return;
+      var ligado = d.registrado && Notification.permission === 'granted', msg = el('div', { cls: 'prz-up' });
+      if (ligado) { try { sessionStorage.setItem('psh', '1'); } catch (e) { } }
+      var sw = iosSw(ligado, function (v) {
+        sw.input.disabled = true; msg.textContent = v ? 'Ativando…' : 'Desativando…';
+        (v ? pushAtivar() : pushDesativar()).then(function () { sw.input.disabled = false; msg.textContent = v ? 'Pronto: este celular vai receber os avisos da escola.' : 'Avisos desligados neste celular.'; })
+          .catch(function (e) { sw.input.checked = !v; sw.input.disabled = false; msg.textContent = String(e && e.message || e); });
+      });
+      var bloqueio = pushIos() && !pushStandalone();
+      if (bloqueio) sw.input.disabled = true;
+      cx.appendChild(el('div', { cls: 'prz-h' }, [el('b', { txt: 'Avisos no celular' })]));
+      cx.appendChild(el('div', { cls: 'ios-row' }, [el('span', { txt: 'Receber avisos neste celular' }), sw.box]));
+      cx.appendChild(el('div', { cls: 'prz-up', txt: bloqueio ? 'No iPhone, primeiro instale o app: Safari > Compartilhar > Adicionar à Tela de Início. Depois abra por lá e ative.' : 'Um aviso curto quando houver novidade. Nunca mostra nota, falta ou nome.' }));
+      cx.appendChild(msg); cx.style.display = '';
+    }).catch(function () { });
+    return cx;
+  }
   function telaPush() {
     var sh = janelaCheia('Push · Avisos no celular'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
-    api('pushler').then(function (d) { cx.textContent = ''; desenha(d); }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); });
+    function recarrega() { return api('pushler').then(function (d) { cx.textContent = ''; desenha(d); }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); }); }
+    recarrega();
     function desenha(d) {
       var R = d.regras, E = d.estado;
-      cx.appendChild(el('div', { cls: 'psh-aviso' }, [el('b', { txt: 'Modo simulação' }), el('span', { txt: 'Nenhum aviso real sai do app nesta versão. Tudo o que você enviar aqui fica só no histórico, para testar as regras. O envio de verdade entra depois, quando o Firebase for configurado.' })]));
+      cx.appendChild(E.envioReal
+        ? el('div', { cls: 'psh-aviso ok' }, [el('b', { txt: 'Envio real ativo (piloto)' }), el('span', { txt: 'Os avisos saem de verdade, só para as turmas liberadas e para os professores que ativaram.' })])
+        : el('div', { cls: 'psh-aviso' }, [el('b', { txt: 'Modo simulação' }), el('span', { txt: E.configurado ? 'A chave do Firebase foi encontrada. Ligue a chave geral para enviar de verdade.' : 'Nenhum aviso real sai do app enquanto o Firebase não for configurado. O que você enviar fica só no histórico.' })]));
+      cx.appendChild(pushCartao());
       cx.appendChild(teSec('Chave geral'));
-      var sw = iosSw(E.ligado, function (v) { api('pushsalvar', { ligado: v }).then(function () { toast(v ? 'Push ligado (simulação)' : 'Push desligado'); }).catch(function (e) { toast(erroTxt(e)); }); });
+      var sw = iosSw(E.ligado, function (v) { api('pushsalvar', { ligado: v }).then(function () { toast(v ? 'Push ligado' : 'Push desligado'); recarrega(); }).catch(function (e) { toast(erroTxt(e)); }); });
       cx.appendChild(el('div', { cls: 'ios-group' }, [
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Push ligado' }), sw.box]),
-        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Firebase' }), el('span', { cls: 'psh-st ' + (E.configurado ? 'ok' : ''), txt: E.configurado ? 'chave encontrada' : 'aguardando configuração' })]),
-        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Envio real' }), el('span', { cls: 'psh-st', txt: E.envioReal ? 'ativo' : 'ainda não ativo' })])]));
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Chave do Firebase' }), el('span', { cls: 'psh-st ' + (E.configurado ? 'ok' : ''), txt: E.configurado ? 'encontrada' : 'aguardando configuração' })]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Envio real' }), el('span', { cls: 'psh-st ' + (E.envioReal ? 'ok' : ''), txt: E.envioReal ? 'ativo' : 'ainda não ativo' })])]));
+      cx.appendChild(teSec('Piloto: turmas liberadas para receber'));
+      var chs = {}, gT = el('div', { cls: 'ios-group' });
+      d.turmas.forEach(function (t) { var s2 = iosSw(E.piloto.indexOf(t) >= 0); chs[t] = s2; gT.appendChild(el('div', { cls: 'ios-row' }, [el('span', { txt: 'Turma ' + t }), s2.box])); });
+      if (!d.turmas.length) gT.appendChild(el('div', { cls: 'ios-row' }, [el('span', { cls: 'muted', txt: 'Nenhuma turma cadastrada.' })]));
+      cx.appendChild(gT);
+      var svT = el('button', { cls: 'sec', style: 'margin-top:8px;width:100%', txt: 'Salvar turmas do piloto' });
+      svT.onclick = function () { var lis = Object.keys(chs).filter(function (t) { return chs[t].input.checked; }); api('pushsalvar', { turmas: lis }).then(function () { toast('Piloto: ' + (lis.length ? lis.join(', ') : 'nenhuma turma')); recarrega(); }).catch(function (e) { toast(erroTxt(e)); }); };
+      cx.appendChild(svT);
+      cx.appendChild(el('div', { cls: 'prz-up', txt: 'Só alunos destas turmas conseguem ativar o aviso. Professores e gestão sempre podem.' }));
       cx.appendChild(teSec('Regras para não virar excesso de aviso'));
       function num(v, min, max) { var i = el('input', { type: 'number', cls: 'psh-n', value: String(v) }); i.min = min; i.max = max; return i; }
       var iDia = num(R.dia, 1, 10), iSem = num(R.semana, 1, 10), iIni = num(R.silIni, 0, 23), iFim = num(R.silFim, 0, 23);
       var sT = iosSw(R.trab), sA = iosSw(R.aulao), sV = iosSw(R.vespera);
       cx.appendChild(el('div', { cls: 'ios-group' }, [
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Máx. de avisos por dia (cada publicador)' }), iDia]),
-        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Máx. de avisos por semana (cada aluno)' }), iSem]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Máx. de avisos por semana (cada público)' }), iSem]),
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Silêncio a partir das (h)' }), iIni]),
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Silêncio até às (h)' }), iFim]),
-        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: trabalho devolvido' }), sT.box]),
-        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: aulão começando' }), sA.box]),
-        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: lembrete de véspera' }), sV.box])]));
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: trabalho devolvido (em breve)' }), sT.box]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: aulão começando (em breve)' }), sA.box]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: lembrete de véspera (em breve)' }), sV.box])]));
       var sv = el('button', { cls: 'prim', style: 'margin-top:10px;width:100%', txt: 'Salvar regras' });
       sv.onclick = function () { sv.disabled = true; api('pushsalvar', { regras: { dia: iDia.value, semana: iSem.value, silIni: iIni.value, silFim: iFim.value, trab: sT.input.checked, aulao: sA.input.checked, vespera: sV.input.checked } }).then(function () { sv.disabled = false; toast('Regras salvas'); }).catch(function (e) { sv.disabled = false; toast(erroTxt(e)); }); };
       cx.appendChild(sv);
@@ -3335,22 +3396,23 @@
         el('div', { txt: 'Responsável por evento da escola inteira: avisa a escola naquele evento.' }),
         el('div', { txt: 'Esportes: resultados liberados para a escola inteira (quando a área esportiva existir).' })]));
       cx.appendChild(teSec('Novo aviso do Trio Gestor'));
-      var sel = selectOf(d.destinos.map(function (x) { return [x.k, x.rot + ' (' + x.n + ')']; }), d.destinos[0].k);
+      var sel = selectOf(d.destinos.map(function (x) { return [x.k, x.rot + ' · ' + x.at + ' ativos de ' + x.n]; }), d.destinos[0].k);
       var tt = el('input', { type: 'text', maxlength: '40', placeholder: 'Título curto (máx. 40 letras)', cls: 'psh-in' }), tx = el('textarea', { maxlength: '100', placeholder: 'Texto curto (máx. 100 letras). Nunca nota, falta ou nome de aluno.', cls: 'psh-in', rows: '3' });
-      var msg = el('div'), btn = el('button', { cls: 'prim', style: 'margin-top:10px;width:100%', txt: 'Enviar aviso (simulação)' }), pronto = false;
+      var msg = el('div'), btn = el('button', { cls: 'prim', style: 'margin-top:10px;width:100%' }), bt2 = el('button', { cls: 'sec', style: 'margin-top:8px;width:100%', txt: 'Enviar teste só para mim' }), pronto = false;
+      var rot = E.envioReal ? 'Enviar aviso' : 'Enviar aviso (simulação)'; btn.textContent = rot;
       cx.appendChild(el('div', { cls: 'ios-group psh-comp' }, [el('div', { cls: 'ios-row' }, [el('span', { txt: 'Para' }), sel]), tt, tx]));
-      cx.appendChild(msg); cx.appendChild(btn);
-      [sel, tt, tx].forEach(function (c) { c.addEventListener('input', function () { pronto = false; btn.textContent = 'Enviar aviso (simulação)'; }); });
-      btn.onclick = function () {
-        if (!pronto) { pronto = true; btn.textContent = 'Toque de novo para confirmar'; return; }
-        btn.disabled = true; alerta(msg, '');
-        api('pushenviar', { alvo: sel.value, titulo: tt.value, texto: tx.value, confirmo: true }).then(function (r) {
-          btn.disabled = false; pronto = false; btn.textContent = 'Enviar aviso (simulação)';
+      cx.appendChild(msg); cx.appendChild(btn); cx.appendChild(bt2);
+      [sel, tt, tx].forEach(function (c) { c.addEventListener('input', function () { pronto = false; btn.textContent = rot; }); });
+      function envia(extra, b0) {
+        b0.disabled = true; alerta(msg, '');
+        api('pushenviar', Object.assign({ alvo: sel.value, titulo: tt.value, texto: tx.value, confirmo: true }, extra)).then(function (r) {
+          b0.disabled = false; pronto = false; btn.textContent = rot;
           if (!r.ok) { alerta(msg, r.msg || 'Não deu'); return; }
-          toast(r.msg); cx.textContent = ''; setTimeout(function () { telaPushRecarrega(); }, 0);
-        }).catch(function (e) { btn.disabled = false; pronto = false; btn.textContent = 'Enviar aviso (simulação)'; alerta(msg, erroTxt(e)); });
-      };
-      function telaPushRecarrega() { api('pushler').then(function (d2) { cx.textContent = ''; desenha(d2); }).catch(function () { }); }
+          toast(r.msg); recarrega();
+        }).catch(function (e) { b0.disabled = false; pronto = false; btn.textContent = rot; alerta(msg, erroTxt(e)); });
+      }
+      btn.onclick = function () { if (!pronto) { pronto = true; btn.textContent = 'Toque de novo para confirmar'; return; } envia({}, btn); };
+      bt2.onclick = function () { envia({ modo: 'teste' }, bt2); };
       cx.appendChild(teSec('Histórico'));
       var h = el('div', { cls: 'ios-group' });
       if (!d.historico.length) h.appendChild(el('div', { cls: 'ios-row' }, [el('span', { cls: 'muted', txt: 'Nenhum aviso registrado ainda.' })]));
@@ -4932,6 +4994,7 @@
     var hoje = el('div', { cls: 'hoje' }, [el('div', { cls: 'hj-t', txt: 'Para você hoje' }), el('div', { cls: 'hj-l' }, [el('span', { cls: 'muted', txt: 'Verificando…' })])]); p.appendChild(hoje);
     p.appendChild(prazosCard());
     p.appendChild(novidadesCard());
+    p.appendChild(pushCartao());
     var badges = {};
     function tile(ico, cor, tit, desc, fn, chave, largo) {
       var ic = el('span', { cls: 'tl-i', style: 'background:' + cor + '22;color:' + cor }); if (ico === 'enem') ic.appendChild(el('img', { src: ENM_IMG, alt: '', style: 'height:26px;width:auto;display:block' })); else if (ICO[ico]) ic.appendChild(icone(ico, 26)); else ic.textContent = ico;
