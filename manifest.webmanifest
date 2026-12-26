@@ -1,6 +1,6 @@
 {
-  "name": "Painel Escolar CEMPFB",
-  "short_name": "Painel CEMPFB",
+  "name": "App CEMPFB",
+  "short_name": "App CEMPFB",
   "description": "Notas, chamada por QR e cardápio - Centro Educa Mais Padre Fábio Bertagnolli",
   "start_url": "./",
   "scope": "./",

@@ -30,7 +30,7 @@
   function faixa(v) { return v >= 7 ? VERDE : (v >= 6 ? AMBAR : VERM); }
   function logo() {
     if (logoCache) return Promise.resolve(logoCache);
-    return fetch('icons/icon-192.png').then(function (r) { return r.blob(); }).then(function (b) { return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { logoCache = fr.result; ok(logoCache); }; fr.readAsDataURL(b); }); }).catch(function () { return ''; });
+    return (function(){return new Promise(function(ok){try{var im=new Image();im.onload=function(){try{var c=document.createElement('canvas');c.width=680;c.height=220;var x=c.getContext('2d');x.fillStyle='#0B1F4B';x.fillRect(0,0,680,220);var r=36;x.fillStyle='#FFFFFF';x.beginPath();x.moveTo(r,0);x.arcTo(680,0,680,220,r);x.arcTo(680,220,0,220,r);x.arcTo(0,220,0,0,r);x.arcTo(0,0,680,0,r);x.closePath();x.fill();var w=600,h=Math.round(w*im.naturalHeight/im.naturalWidth);x.drawImage(im,40,Math.round((220-h)/2),w,h);ok(c.toDataURL('image/png'));}catch(e){ok('');}};im.onerror=function(){ok('');};im.src='icons/logo-cempfb.png';}catch(e){ok('');}});})().then(function (u) { logoCache = u; return u; });
   }
   function matrizQR(url) { var q = qrcode(0, 'M'); q.addData(url); q.make(); var n = q.getModuleCount(), m = []; for (var r = 0; r < n; r++) { m[r] = []; for (var c = 0; c < n; c++) m[r][c] = q.isDark(r, c); } return m; }
 
@@ -39,9 +39,9 @@
   Pag.prototype.nova = function () {
     var o = this.ops = []; this.pages.push(o);
     o.push({ k: 'rect', x: M, y: 10, w: CW, h: 22, f: NAVY }, { k: 'rect', x: M, y: 32, w: CW, h: 1.6, f: YEL });
-    if (this.logo) o.push({ k: 'img', d: this.logo, x: M + 4, y: 12, w: 18, h: 18 });
-    o.push({ k: 'txt', s: 'CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI', x: M + 26, y: 19.5, z: 10.5, b: 1, c: '#FFFFFF' });
-    o.push({ k: 'txt', s: 'Protagonismo em ação · Painel Escolar ' + (this.d.ano || new Date().getFullYear()), x: M + 26, y: 25.5, z: 8, c: '#DDE3F5' });
+    if (this.logo) o.push({ k: 'img', d: this.logo, x: M + 4, y: 15.5, w: 34, h: 11 });
+    o.push({ k: 'txt', s: 'CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI', x: M + 42, y: 19.5, z: 10.5, b: 1, c: '#FFFFFF' });
+    o.push({ k: 'txt', s: 'Protagonismo em ação · App CEMPFB ' + (this.d.ano || new Date().getFullYear()), x: M + 42, y: 25.5, z: 8, c: '#DDE3F5' });
     this.y = 40;
   };
   Pag.prototype.livre = function (h) { if (this.y + h > FIM) this.nova(); };
@@ -97,7 +97,7 @@
     this.pages.forEach(function (p, i) {
       p.push({ k: 'rect', x: M, y: PH - 14, w: CW, h: 0.5, f: YEL });
       p.push({ k: 'txt', s: 'O que construímos hoje definirá nosso amanhã!', x: PW / 2, y: PH - 4.6, z: 7, b: 1, c: NAVY, a: 'c' });
-      var nota = (d.nota ? d.nota + ' ' : '') + 'Documento gerado pelo Painel de Acompanhamento Escolar; conferir na secretaria em caso de dúvida.';
+      var nota = (d.nota ? d.nota + ' ' : '') + 'Documento gerado pelo App CEMPFB; conferir na secretaria em caso de dúvida.';
       quebra(nota, 6.3, false, CW - 36).slice(0, 2).forEach(function (t, j) { p.push({ k: 'txt', s: t, x: M, y: PH - 10 + j * 2.9, z: 6.3, c: GRY }); });
       p.push({ k: 'txt', s: 'Emitido em ' + hoje() + ' · pág. ' + (i + 1) + '/' + n, x: M + CW, y: PH - 10, z: 6.3, c: GRY, a: 'r' });
     });

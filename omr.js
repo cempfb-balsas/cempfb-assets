@@ -31,7 +31,7 @@
   function cabe(s, z, b, max) { s = String(s); if (medir(s, z, b) <= max) return s; while (s.length > 1 && medir(s + '...', z, b) > max) s = s.slice(0, -1); return s.trim() + '...'; }
   function quebra(s, z, b, max) { var pal = String(s).split(/\s+/), lin = [], at = ''; pal.forEach(function (p) { var t = at ? at + ' ' + p : p; if (medir(t, z, b) <= max || !at) at = t; else { lin.push(at); at = p; } }); if (at) lin.push(at); return lin; }
   function logo() {
-    return fetch('icons/icon-192.png').then(function (r) { return r.blob(); }).then(function (b) { return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.readAsDataURL(b); }); }).catch(function () { return ''; });
+    return fetch('icons/logo-cempfb.png').then(function (r) { return r.blob(); }).then(function (b) { return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.readAsDataURL(b); }); }).catch(function () { return ''; });
   }
   function matrizQR(txt) { var q = qrcode(0, 'M'); q.addData(txt, 'Alphanumeric'); q.make(); var n = q.getModuleCount(), m = []; for (var r = 0; r < n; r++) { m[r] = []; for (var c = 0; c < n; c++) m[r][c] = q.isDark(r, c); } return m; }
   function avRot(av) { return { AV1: 'AV-1', RP1: 'RP-1', AV2: 'AV-2' }[av] || av; }
@@ -45,8 +45,8 @@
     function T(s, x, y, z, b, c, a) { o.push({ k: 'txt', s: String(s), x: ox + x, y: oy + y, z: z, b: b ? 1 : 0, c: c || INK, a: a }); }
     var tp = TIPOS[it.tipo] || TIPOS.A, QS = 18;
     ancoras(g.fmt).forEach(function (a) { R(a[0] - AS / 2, a[1] - AS / 2, AS, AS, '#000000'); });
-    if (logoData) o.push({ k: 'img', d: logoData, x: ox + 10, y: oy + 3, w: 8, h: 8 });
-    T('CARTÃO-RESPOSTA', 20, 7.4, 9, 1, NAVY); T('CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI', 20, 10.6, 4.4, 1, GRY);
+    if (logoData) o.push({ k: 'img', d: logoData, x: ox + 10, y: oy + 3.4, w: 20, h: 4.9 });
+    T('CARTÃO-RESPOSTA', 33, 7.4, 9, 1, NAVY); T('CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI', 33, 10.6, 4.4, 1, GRY);
     var tw = W - 3 - QS - 2 - 10;
     T(cabe(it.nome, 6.8, true, tw), 10, 16.4, 6.8, 1, INK);
     T(cabe('Matrícula ' + it.mat + '  ·  Turma ' + p.turma, 5.4, false, tw), 10, 20, 5.4, 0, INK);

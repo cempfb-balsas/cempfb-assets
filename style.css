@@ -1054,3 +1054,9 @@ details.fg summary:focus-visible{outline:2px solid #0A3BD2;outline-offset:-2px;b
 .maispop button:last-child{border-bottom:0}.maispop button.on{background:#EAF1FB;color:#0A3BD2}
 .maispop .tbi{width:auto;height:auto;background:none!important;color:inherit;border-radius:0}.maispop .tbl{font-size:15px}
 @media (min-width:600px){.tabs button{font-size:12.5px}}
+
+/* ===== v71: logo CEMPFB no lugar do carimbo redondo ===== */
+header img{width:auto;height:30px;border-radius:10px;background:#fff;padding:5px 9px;flex:none;box-sizing:content-box}
+.dleft{grid-template-columns:auto 1fr !important}.dleft img{grid-row:1/3;width:auto;height:30px;border-radius:0}
+.mur-hd img{width:auto;height:30px;border-radius:10px;padding:6px 9px}
+.maisver,.appver{font-size:11px;color:#8A94AD;text-align:center;padding:8px 12px 10px}.appver{padding-bottom:0;margin-top:6px}

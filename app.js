@@ -150,6 +150,8 @@
   }
 
   // ---------- navegação ----------
+  var APP_V = 'v71';
+  function verTxt() { return 'App CEMPFB · ' + APP_V; }
   var TAB_ICO = { 'Hoje': 'lc_layout_dashboard', 'Mural': 'lc_pin', 'Diário': 'lc_book_open', 'Estação': 'lc_tablet', 'Manual': 'lc_pen_line', 'Sáb/Dom': 'lc_calendar_days', 'Refeição': 'lc_utensils', 'Minha refeição': 'lc_utensils', 'Pedidos': 'lc_receipt', 'Gestão': 'lc_settings', 'Chamados': 'lc_wrench', 'Chamado': 'lc_wrench', 'Avisos': 'lc_megaphone', 'Cardápio': 'lc_chef_hat', 'Registrar': 'lc_smartphone', 'Meu QR': 'lc_qr_code', 'Lista': 'lc_clipboard_list', 'Pesquisas': 'lc_clipboard_list' };
   function tabRot(t) { return String(t).replace(/^[^\p{L}\p{N}]+/u, '').trim(); }
   /** contador vermelho no icone da aba (substitui o antigo "(n)" no texto) */
@@ -172,7 +174,7 @@
       mb.onclick = function () {
         if (document.querySelector('.maispop')) { fechaMais(); return; }
         var ov = el('div', { cls: 'maisov' }), pop = el('div', { cls: 'maispop', role: 'menu' });
-        ov.onclick = fechaMais; resto.forEach(function (a) { pop.appendChild(tabBtn(a, atual, function () { ir(a); }, true)); });
+        ov.onclick = fechaMais; resto.forEach(function (a) { pop.appendChild(tabBtn(a, atual, function () { ir(a); }, true)); }); pop.appendChild(el('div', { cls: 'maisver', txt: verTxt() }));
         document.body.appendChild(ov); document.body.appendChild(pop); mb.setAttribute('aria-expanded', 'true');
       };
       t.appendChild(mb);
@@ -2161,7 +2163,7 @@
                 if (g) { var tx = horCelula(g); doc.setFontSize(g.c === 'ELETIVA' ? 6 : 6.2); var l = g.c === 'ELETIVA' ? [g.c] : [g.c, g.p]; l.forEach(function (z, q) { doc.text(String(z || ''), x0 + cw / 2, y + 4 + q * 3.2, { align: 'center' }); }); doc.setFontSize(7.5); }
               }); y += rh;
             });
-            doc.setFontSize(7); doc.setTextColor(90, 100, 130); doc.text('Vigência a partir de ' + (d.vigencia.de || '').split('-').reverse().join('/') + ' · gerado pelo Painel Escolar · O que construímos hoje definirá nosso amanhã!', M, 203);
+            doc.setFontSize(7); doc.setTextColor(90, 100, 130); doc.text('Vigência a partir de ' + (d.vigencia.de || '').split('-').reverse().join('/') + ' · gerado pelo App CEMPFB · O que construímos hoje definirá nosso amanhã!', M, 203);
           });
           baixar(doc.output('blob'), 'Horario_CEMPFB.pdf'); toast('PDF salvo em Downloads');
         }).catch(function (e) { toast(erroTxt(e)); });
@@ -2175,7 +2177,7 @@
             doc.text('CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI · HORÁRIO DA SEMANA', M + 3, 6 + 6.6 * f); doc.setFontSize(9 * f); doc.text(sub, W - M - 3, 6 + 6.6 * f, { align: 'right' });
             doc.setFillColor(255, 212, 31); doc.rect(M, 6 + 10 * f, W - 2 * M, 1, 'F'); doc.setTextColor(0, 0, 0);
           }
-          function rodape() { doc.setFont('helvetica', 'normal'); doc.setFontSize(7 * f); doc.setTextColor(90, 100, 130); doc.text('Vigência a partir de ' + (d.vigencia.de || '').split('-').reverse().join('/') + ' · gerado pelo Painel Escolar · O que construímos hoje definirá nosso amanhã!', M, H - 5); }
+          function rodape() { doc.setFont('helvetica', 'normal'); doc.setFontSize(7 * f); doc.setTextColor(90, 100, 130); doc.text('Vigência a partir de ' + (d.vigencia.de || '').split('-').reverse().join('/') + ' · gerado pelo App CEMPFB · O que construímos hoje definirá nosso amanhã!', M, H - 5); }
           if (tipo === 'geral') {
             cab(A3 ? 'Todas as turmas · A3' : 'Todas as turmas · A4 reduzida');
             var nt = d.turmas.length, c0 = 14 * f, cw = (W - 2 * M - c0) / nt, top = 6 + 10 * f + 3, linhas = d.dias.length * (d.slots.length + 3 + 1) + 1, rh = (H - top - 9) / linhas, y = top;
@@ -2294,7 +2296,8 @@
     ok.onclick = function () { if (!pin.value) { alerta(mt, 'Digite a sua senha.', pin); return; } ok.disabled = true; fn(pin.value, function (msg) { if (msg) { ok.disabled = false; alerta(mt, msg); } else voltaCamada(); }); };
   }
   function ccCodigoUrl(cod) { return location.origin + location.pathname.replace(/[^\/]*$/, '') + '?cc=' + encodeURIComponent(cod); }
-  function ccLogo() { return new Promise(function (ok) { try { var im = new Image(); im.onload = function () { try { var c = document.createElement('canvas'); c.width = 192; c.height = 192; c.getContext('2d').drawImage(im, 0, 0, 192, 192); ok(c.toDataURL('image/png')); } catch (e) { ok(''); } }; im.onerror = function () { ok(''); }; im.src = 'icons/icon-192.png'; } catch (e) { ok(''); } }); }
+  /** logo do CEMPFB (letreiro) sobre placa branca, para as faixas azul-marinho dos PDFs (proporcao 680x220) */
+  var ccLogo = function(){return new Promise(function(ok){try{var im=new Image();im.onload=function(){try{var c=document.createElement('canvas');c.width=680;c.height=220;var x=c.getContext('2d');x.fillStyle='#0B1F4B';x.fillRect(0,0,680,220);var r=36;x.fillStyle='#FFFFFF';x.beginPath();x.moveTo(r,0);x.arcTo(680,0,680,220,r);x.arcTo(680,220,0,220,r);x.arcTo(0,220,0,0,r);x.arcTo(0,0,680,0,r);x.closePath();x.fill();var w=600,h=Math.round(w*im.naturalHeight/im.naturalWidth);x.drawImage(im,40,Math.round((220-h)/2),w,h);ok(c.toDataURL('image/png'));}catch(e){ok('');}};im.onerror=function(){ok('');};im.src='icons/logo-cempfb.png';}catch(e){ok('');}});}
   function ccPdf(d, cb) {
     Promise.all([DocGen.lib(), ccLogo()]).then(function (rs) {
       var logo = rs[1];
@@ -2306,7 +2309,7 @@
         doc.splitTextToSize(String(txt || '-'), W - 2 * M).forEach(function (l) { quebra(6); doc.text(l, M, y); y += 5.6; }); y += 4;
       }
       doc.setFillColor(11, 31, 75); doc.rect(0, 0, W, 34, 'F'); doc.setFillColor(255, 212, 31); doc.rect(0, 34, W, 1.6, 'F');
-      var tx = M; if (logo) { try { doc.addImage(logo, 'PNG', M, 5, 24, 24); tx = M + 29; } catch (e) { } }
+      var tx = M; if (logo) { try { doc.addImage(logo, 'PNG', M, 10.5, 38, 12.3); tx = M + 43; } catch (e) { } }
       doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); doc.text('CENTRO EDUCA MAIS PADRE FÁBIO', tx, 14); doc.text('BERTAGNOLLI', tx, 20.5);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('Conselho de Classe · Balsas, Maranhão', tx, 27.5);
       doc.setFillColor(255, 212, 31); doc.roundedRect(W - M - 38, 8, 38, 20, 2, 2, 'F'); doc.setTextColor(11, 31, 75); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('DOC · DELIBERAÇÃO', W - M - 19, 13.5, { align: 'center' }); doc.setFontSize(15); doc.text(d.num, W - M - 19, 22.5, { align: 'center' });
@@ -2320,7 +2323,7 @@
       y += 22; doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(60, 70, 100);
       doc.text('Quórum: ' + d.presentes + ' de ' + d.titulares + ' titulares votaram (mínimo ' + d.quorum + '). O Trio Gestor teve voz e não votou.', M, y); y += 14; quebra(46);
       var q = qrcode(0, 'M'); q.addData(ccCodigoUrl(d.cod)); q.make(); doc.addImage(q.createDataURL(6, 2), 'PNG', M, y, 34, 34);
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(11, 31, 75); doc.text('Registro no Painel Escolar', M + 40, y + 8);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(11, 31, 75); doc.text('Registro no App CEMPFB', M + 40, y + 8);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(60, 70, 100); doc.text('Registrada em ' + String(d.criado).slice(0, 16).replace(/(\d{4})-(\d\d)-(\d\d)/, '$3/$2/$1') + '.', M + 40, y + 14); doc.text('Código de verificação: ' + d.cod, M + 40, y + 20); doc.text('Confira pelo QR ou na aba Documentos do Conselho.', M + 40, y + 26);
       doc.setFontSize(8); doc.setTextColor(120, 130, 160); doc.text('O que construímos hoje definirá nosso amanhã!', W / 2, 290, { align: 'center' });
       var nomePdf = 'DOC_' + d.num.replace('/', '-') + '_Conselho_de_Classe.pdf'; if (cb) { cb(doc.output('blob'), nomePdf); return; } baixar(doc.output('blob'), nomePdf); toast('PDF salvo em Downloads');
@@ -2754,7 +2757,7 @@
     function monta() {
       box.textContent = '';
       // cabecalho: logo + nome do mural (+ faixa)
-      var hd = el('div', { cls: 'mur-hd' }, [el('img', { src: 'icons/icon-192.png', alt: 'CEMPFB' }), el('div', {}, [el('small', { txt: 'CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI' }), el('b', { txt: D.nome })])]);
+      var hd = el('div', { cls: 'mur-hd' }, [el('img', { src: 'icons/logo-cempfb.png', alt: 'CEMPFB' }), el('div', {}, [el('small', { txt: 'CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI' }), el('b', { txt: D.nome })])]);
       if (D.ehGestao) { var cg = el('button', { cls: 'mur-cfg', txt: '⚙', title: 'Nome e faixa do mural' }); cg.onclick = function () { murConfig(D, carrega); }; hd.appendChild(cg); }
       box.appendChild(hd);
       if (D.faixaId) { var fi = el('img', { cls: 'mur-faixa', alt: '' }); box.appendChild(fi); murFaixaImg(fi, D.faixaId); }
@@ -2887,12 +2890,12 @@
     }
     pintaD();
     var dref = el('input', { cls: 'fi', type: 'date', value: x ? x.dataRef : '' }), ini = el('input', { cls: 'fi', type: 'date', value: x ? x.inicio : D.hoje, min: D.hoje });
-    var dias = selectOf(P.dias.map(function (n) { return [String(n), n === 0 ? 'Sem prazo (fica no mural)' : n + ' dias']; }), '15'), fx = el('input', { type: 'checkbox' }), ci = el('input', { type: 'checkbox' }); fx.checked = x ? x.fixado : false; ci.checked = x ? x.ciencia : false;
+    var dias = selectOf(P.dias.map(function (n) { return [String(n), n === 0 ? 'Sem prazo (fica no mural)' : n + ' dias']; }), '15'), fx = el('input', { type: 'checkbox' }), ci = el('input', { type: 'checkbox' }); fx.checked = x ? x.fixado : false; ci.checked = x ? x.ciencia : false; var av = el('input', { type: 'checkbox' });
     function linhaChk(inp, t) { return el('label', { cls: 'mur-chk' }, [inp, el('span', { txt: t })]); }
     [el('label', { cls: 'mt-lb', txt: 'Tipo' }), cat, el('label', { cls: 'mt-lb', txt: 'Título' }), tit, el('label', { cls: 'mt-lb', txt: 'Texto' }), tx, el('label', { cls: 'mt-lb', txt: 'Onde publicar (marque quantos quiser)' }), dbox, alcance,
       el('label', { cls: 'mt-lb', txt: 'Data do evento ou prazo (opcional: aparece marcada na semana do mural)' }), dref, el('label', { cls: 'mt-lb', txt: 'Publicar a partir de' }), ini, el('label', { cls: 'mt-lb', txt: 'Fica no mural por' }), dias].forEach(function (n) { box.appendChild(n); });
     if (x) { dias.value = x.expira ? '' : '0'; if (x.expira) { var dd = Math.round((new Date(x.expira + 'T12:00') - new Date(x.inicio + 'T12:00')) / 86400000); dias.value = String(P.dias.indexOf(dd) >= 0 ? dd : 15); } }
-    if (P.fixar) box.appendChild(linhaChk(fx, 'Fixar no topo do mural')); box.appendChild(linhaChk(ci, 'Pedir ciência (a pessoa toca em “Estou ciente”)'));
+    if (P.fixar) box.appendChild(linhaChk(fx, 'Fixar no topo do mural')); box.appendChild(linhaChk(ci, 'Pedir ciência (a pessoa toca em “Estou ciente”)')); if (!x) box.appendChild(linhaChk(av, 'Avisar no celular (aviso curto para quem ativou os avisos)'));
     // anexos
     var ja = x ? x.anexos.slice() : [], novos = [], axBox = el('div', { cls: 'mur-axed' }), fi = el('input', { type: 'file', multiple: 'multiple', accept: '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.odt,.png,.jpg,.jpeg', style: 'display:none' });
     function pintaAx() {
@@ -2914,9 +2917,9 @@
     var go = el('button', { cls: 'mt-save', txt: x ? 'Salvar alterações' : 'Publicar no mural' }); box.appendChild(msg); box.appendChild(el('div', { cls: 'mt-bar' }, [go]));
     go.onclick = function () {
       go.disabled = true; msg.textContent = 'Salvando…';
-      api('muralsalvar', { id: x ? x.id : '', cat: cat.value, titulo: tit.value, texto: tx.value, destinos: Object.keys(sel).filter(function (k) { return sel[k]; }), dataRef: dref.value, inicio: ini.value, dias: Number(dias.value), fixado: fx.checked, ciencia: ci.checked }).then(function (r) {
+      api('muralsalvar', { id: x ? x.id : '', cat: cat.value, titulo: tit.value, texto: tx.value, destinos: Object.keys(sel).filter(function (k) { return sel[k]; }), dataRef: dref.value, inicio: ini.value, dias: Number(dias.value), fixado: fx.checked, ciencia: ci.checked, avisar: !x && av.checked }).then(function (r) {
         if (!r.ok) { go.disabled = false; msg.textContent = r.msg; return; }
-        return novos.reduce(function (p, n, k) { return p.then(function () { msg.textContent = 'Enviando arquivo ' + (k + 1) + ' de ' + novos.length + '…'; return api('muralanexo', { id: r.id, nome: n.nome, dados: n.b64 }).then(function (z) { if (!z.ok) throw new Error(z.msg || 'Arquivo não aceito'); }); }); }, Promise.resolve()).then(function () { toast(x ? 'Card atualizado' : 'Publicado no mural'); var f = sh.querySelector('.fechar'); if (f) f.click(); volta(); });
+        return novos.reduce(function (p, n, k) { return p.then(function () { msg.textContent = 'Enviando arquivo ' + (k + 1) + ' de ' + novos.length + '…'; return api('muralanexo', { id: r.id, nome: n.nome, dados: n.b64 }).then(function (z) { if (!z.ok) throw new Error(z.msg || 'Arquivo não aceito'); }); }); }, Promise.resolve()).then(function () { toast(x ? 'Card atualizado' : ((r.push && r.push.msg) || 'Publicado no mural')); var f = sh.querySelector('.fechar'); if (f) f.click(); volta(); });
       }).catch(function (e) { go.disabled = false; msg.textContent = (e && e.message && e.message.indexOf('Failed') < 0 && !offline(e)) ? erroTxt(e) : 'Sem internet ou arquivo grande demais. O card foi salvo; edite-o para anexar de novo.'; });
     };
   }
@@ -3157,7 +3160,7 @@
     limpaTimers(); subLimpa(); $app.textContent = '';
     var tp = topo('Centro Educa Mais Padre Fábio Bertagnolli · ' + anoAtual()), h1 = tp.querySelector('h1'), esqd = tp.querySelector('.top > div');
     if (h1) h1.textContent = 'Diário Prof. ' + S.nome;
-    if (esqd) { esqd.classList.add('dleft'); esqd.insertBefore(el('img', { src: 'icons/icon-192.png', alt: 'CEMPFB' }), esqd.firstChild); }
+    
     $app.appendChild(tp);
     var raiz = el('div', { cls: 'pane' }, [el('div', { cls: 'raiz' }, [el('span', { cls: 'rz', txt: '📘 Diário ' + anoAtual() })]), el('div', { cls: 'arv' }, [grupoSem('1º Semestre', 0), grupoSem('2º Semestre', 2)]), el('div', { cls: 'muted', style: 'text-align:center;margin-top:10px', txt: 'Toque em um período para ver a turma e abrir a ficha do aluno.' })]);
     $app.appendChild(raiz);
@@ -3189,7 +3192,7 @@
     if (gm) conh.push(mItem('doc', '#475569', 'Espaço usado no Drive', 'Quanto falta de espaço para imagens e entregas', telaDrive));
     fer.appendChild(grupoFerr('p5', 'Conhecer e conferir', '#475569', conh));
     $app.appendChild(fer);
-    $app.appendChild(el('div', { cls: 'lema', txt: 'O que construímos hoje definirá nosso amanhã!' }));
+    $app.appendChild(el('div', { cls: 'lema', txt: 'O que construímos hoje definirá nosso amanhã!' })); $app.appendChild(el('div', { cls: 'appver', txt: verTxt() }));
   }
 
   // ---------- v31: Meus prazos (home do aluno) ----------
@@ -3448,8 +3451,8 @@
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Máx. de avisos por semana (cada público)' }), iSem]),
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Silêncio a partir das (h)' }), iIni]),
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Silêncio até às (h)' }), iFim]),
-        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: trabalho devolvido (em breve)' }), sT.box]),
-        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: aulão começando (em breve)' }), sA.box]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: trabalho devolvido' }), sT.box]),
+        el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: aulão começando' }), sA.box]),
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Automático: lembrete de véspera (em breve)' }), sV.box])]));
       var sv = el('button', { cls: 'prim', style: 'margin-top:10px;width:100%', txt: 'Salvar regras' });
       sv.onclick = function () { sv.disabled = true; api('pushsalvar', { regras: { dia: iDia.value, semana: iSem.value, silIni: iIni.value, silFim: iFim.value, trab: sT.input.checked, aulao: sA.input.checked, vespera: sV.input.checked } }).then(function () { sv.disabled = false; toast('Regras salvas'); }).catch(function (e) { sv.disabled = false; toast(erroTxt(e)); }); };
@@ -3780,8 +3783,8 @@
       var mediaTurmas = turmas.length ? Math.round(turmas.reduce(function (a, t) { return a + t.pct; }, 0) / turmas.length) : 0, R = p.resumo;
       function cab() {
         doc.setFillColor(NAVY[0], NAVY[1], NAVY[2]); doc.rect(0, 0, W, 32, 'F'); doc.setFillColor(255, 212, 31); doc.rect(0, 32, W, 1.6, 'F');
-        var tx = M; if (logo) { try { doc.addImage(logo, 'PNG', M, 4, 24, 24); tx = M + 29; } catch (e) { } }
-        doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI', tx, 13); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('Painel Escolar · Balsas, Maranhão', tx, 19.5);
+        var tx = M; if (logo) { try { doc.addImage(logo, 'PNG', M, 9.4, 38, 12.3); tx = M + 43; } catch (e) { } }
+        doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('CENTRO EDUCA MAIS PADRE FÁBIO BERTAGNOLLI', tx, 13); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text('App CEMPFB · Balsas, Maranhão', tx, 19.5);
         doc.setFillColor(255, 212, 31); doc.roundedRect(W - M - 36, 7, 36, 18, 2, 2, 'F'); doc.setTextColor(11, 31, 75); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('RELATÓRIO', W - M - 18, 12.5, { align: 'center' }); doc.setFontSize(14); doc.text('ENEM' + (cfg.ano ? ' ' + cfg.ano : ''), W - M - 18, 21, { align: 'center' });
       }
       function quebra(n) { if (y + n > 280) { doc.addPage(); cab(); y = 42; } }
@@ -3838,7 +3841,7 @@
         });
       });
       var n = doc.internal.getNumberOfPages(), i;
-      for (i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120, 130, 150); doc.text('Painel Escolar · CEMPFB · gerado em ' + agora + ' · contém nomes de alunos: uso interno da gestão.', M, 290); doc.text('Página ' + i + ' de ' + n, W - M, 290, { align: 'right' }); }
+      for (i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120, 130, 150); doc.text('App CEMPFB · gerado em ' + agora + ' · contém nomes de alunos: uso interno da gestão.', M, 290); doc.text('Página ' + i + ' de ' + n, W - M, 290, { align: 'right' }); }
       var nome = 'Relatorio_ENEM_' + hoje.getFullYear() + dt2(hoje.getMonth() + 1) + dt2(hoje.getDate()) + '.pdf';
       if (cb) cb(doc.output('blob'), nome); else { baixar(doc.output('blob'), nome); toast('PDF salvo em Downloads'); }
     }).catch(function () { toast('Não foi possível gerar o PDF'); });
