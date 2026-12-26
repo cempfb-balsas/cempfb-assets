@@ -199,7 +199,7 @@
   }
 
   // ---------- navegação ----------
-  var APP_V = 'v72';
+  var APP_V = 'v73';
   try { if (localStorage.getItem('pc_v') !== APP_V) { swLimpa(); localStorage.setItem('pc_v', APP_V); } } catch (e) { }
   function verTxt() { return 'App CEMPFB · ' + APP_V; }
   var TAB_ICO = { 'Hoje': 'lc_layout_dashboard', 'Mural': 'lc_pin', 'Diário': 'lc_book_open', 'Estação': 'lc_tablet', 'Manual': 'lc_pen_line', 'Sáb/Dom': 'lc_calendar_days', 'Refeição': 'lc_utensils', 'Minha refeição': 'lc_utensils', 'Pedidos': 'lc_receipt', 'Gestão': 'lc_settings', 'Chamados': 'lc_wrench', 'Chamado': 'lc_wrench', 'Avisos': 'lc_megaphone', 'Cardápio': 'lc_chef_hat', 'Registrar': 'lc_smartphone', 'Meu QR': 'lc_qr_code', 'Lista': 'lc_clipboard_list', 'Pesquisas': 'lc_clipboard_list' };
@@ -3430,6 +3430,7 @@
   function pushCarrega(i, fim) {
     var lis = ['vendor/firebase-app-compat.js', 'vendor/firebase-messaging-compat.js'];
     if (window.firebase && window.firebase.messaging) return fim();
+    if (i === 0 && window.firebase) return pushCarrega(1, fim);   // v73: o Firestore pode ter carregado o núcleo antes
     if (i >= lis.length) return fim();
     var sc = document.createElement('script'); sc.src = lis[i]; sc.onload = function () { pushCarrega(i + 1, fim); }; sc.onerror = function () { fim(new Error('Não carregou o serviço de avisos.')); }; document.head.appendChild(sc);
   }
@@ -3468,6 +3469,20 @@
     }).catch(function () { });
     return cx;
   }
+  // v73: liga e testa o aulão em tempo real (Firestore). Desligado = tudo funciona como antes.
+  function fsCartao() {
+    var box = el('div', { cls: 'fsbox' }), st = el('span', { cls: 'psh-st', txt: '…' }), ul = el('span', { cls: 'psh-st', txt: '—' }), msg = el('div', { cls: 'prz-up' });
+    function pinta(r) { sw.input.checked = !!r.ligado; st.textContent = r.temChave ? 'chave encontrada' : 'sem chave do Firebase'; st.className = 'psh-st ' + (r.temChave ? 'ok' : ''); ul.textContent = r.ultimo || 'nenhuma ainda'; ul.className = 'psh-st ' + (/^OK/.test(r.ultimo || '') ? 'ok' : ''); }
+    var sw = iosSw(false, function (v) { api('fsconfig', { ligar: v }).then(function (r) { pinta(r); toast(v ? 'Aulão em tempo real ligado' : 'Aulão em tempo real desligado'); }).catch(function (e) { sw.input.checked = !v; toast(erroTxt(e)); }); });
+    var bt = el('button', { cls: 'sec', style: 'margin-top:8px;width:100%', txt: 'Testar conexão com o Firestore' });
+    bt.onclick = function () { bt.disabled = true; msg.textContent = 'Testando…'; api('fsteste').then(function (r) { bt.disabled = false; msg.textContent = r.msg || ''; api('fsconfig').then(pinta).catch(function () { }); }).catch(function (e) { bt.disabled = false; msg.textContent = erroTxt(e); }); };
+    box.appendChild(teSec('Aulão em tempo real (Firestore)'));
+    box.appendChild(el('div', { cls: 'ios-group' }, [el('div', { cls: 'ios-row' }, [el('span', { txt: 'Ligado' }), sw.box]), el('div', { cls: 'ios-row' }, [el('span', { txt: 'Chave' }), st]), el('div', { cls: 'ios-row' }, [el('span', { txt: 'Última gravação' }), ul])]));
+    box.appendChild(bt); box.appendChild(msg);
+    box.appendChild(el('div', { cls: 'prz-up', txt: 'Só o aulão do ENEM usa. O app do aluno passa a receber a mudança na hora (liberar, pausar, revelar, encerrar) em vez de perguntar ao servidor a cada poucos segundos. Se falhar, volta sozinho ao modo de antes.' }));
+    api('fsconfig').then(pinta).catch(function () { st.textContent = 'sem acesso'; });
+    return box;
+  }
   function telaPush() {
     var sh = janelaCheia('Push · Avisos no celular'), cx = el('div'); sh.appendChild(cx); cx.appendChild(el('div', { cls: 'muted', txt: 'Carregando…' }));
     function recarrega() { return api('pushler').then(function (d) { cx.textContent = ''; desenha(d); }).catch(function (e) { cx.textContent = ''; cx.appendChild(erroBox(e)); }); }
@@ -3484,6 +3499,7 @@
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Push ligado' }), sw.box]),
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Chave do Firebase' }), el('span', { cls: 'psh-st ' + (E.configurado ? 'ok' : ''), txt: E.configurado ? 'encontrada' : 'aguardando configuração' })]),
         el('div', { cls: 'ios-row' }, [el('span', { txt: 'Envio real' }), el('span', { cls: 'psh-st ' + (E.envioReal ? 'ok' : ''), txt: E.envioReal ? 'ativo' : 'ainda não ativo' })])]));
+      cx.appendChild(fsCartao());
       cx.appendChild(teSec('Piloto: turmas liberadas para receber'));
       var chs = {}, gT = el('div', { cls: 'ios-group' });
       d.turmas.forEach(function (t) { var s2 = iosSw(E.piloto.indexOf(t) >= 0); chs[t] = s2; gT.appendChild(el('div', { cls: 'ios-row' }, [el('span', { txt: 'Turma ' + t }), s2.box])); });
@@ -3954,13 +3970,39 @@
   /** aluno: cartao no topo da tela do ENEM. Consulta a cada 4 s com questao aberta, 12 s fora dela. */
   function enmAoVivoAluno(box) {
     var st = null, off = 0, pol = null, tm = null, abertoAte = 0, tSt = 0, animFeito = {};
+    var unsub = null, fsOn = false, fsPrimeiro = true, fsCam = '', fsTent = 0;
     function vivo() { return document.body.contains(box); }
-    function para() { clearTimeout(pol); clearInterval(tm); }
+    // v73: Firestore como "sino". Só avisa que algo mudou; os dados continuam vindo do servidor (gabarito nunca passa por aqui).
+    function fsDesliga() { if (unsub) { try { unsub(); } catch (e) { } } unsub = null; fsOn = false; fsCam = ''; }
+    function fsSdk() {
+      return new Promise(function (ok, no) {
+        function carrega(arq, pronto, fim) { if (pronto()) return fim(); var sc = document.createElement('script'); sc.src = arq; sc.onload = fim; sc.onerror = function () { no(new Error('sdk')); }; document.head.appendChild(sc); }
+        carrega('vendor/firebase-app-compat.js', function () { return !!window.firebase; }, function () {
+          carrega('vendor/firebase-firestore-compat.js', function () { return !!(window.firebase && window.firebase.firestore); }, function () { ok(); });
+        });
+      });
+    }
+    function fsLiga(c) {
+      if (VIS || unsub || document.hidden || !c || !c.col || !c.doc || !window.CFG || !window.CFG.FCM || fsTent >= 3) return;
+      var chave = c.col + '/' + c.doc; fsCam = chave; fsPrimeiro = true; fsTent++;
+      fsSdk().then(function () {
+        if (!vivo() || fsCam !== chave || unsub) return;
+        if (!firebase.apps.length) firebase.initializeApp(window.CFG.FCM);
+        unsub = firebase.firestore().collection(c.col).doc(c.doc).onSnapshot(function (snap) {
+          if (!vivo()) { fsDesliga(); return; }
+          fsOn = true; fsTent = 0;
+          if (fsPrimeiro) { fsPrimeiro = false; return; }      // 1º retorno = estado atual (acabamos de consultar o servidor)
+          clearTimeout(pol); pol = setTimeout(poll, Math.random() * 1500);   // espalha os alunos para o servidor não receber todos no mesmo segundo
+        }, function () { fsDesliga(); agenda(); });
+      }).catch(function () { fsDesliga(); });
+    }
+    function fsAjusta(c) { if (c) fsLiga(c); else if (unsub) fsDesliga(); }
+    function para() { clearTimeout(pol); clearInterval(tm); fsDesliga(); }
     function poll() {
       if (!vivo()) { para(); return; }
-      api('quizestado').then(function (r) { if (r && r.ok) { var velho = st && st.q && r.q && r.q.n !== st.q.n && r.q.fim < st.q.fim && Date.now() - tSt < 15000; if (!velho) { off = r.agora - Date.now(); st = r; tSt = Date.now(); des(); } } agenda(); }).catch(function () { agenda(); });
+      api('quizestado').then(function (r) { if (r && r.ok) { fsAjusta(r.fs); var velho = st && st.q && r.q && r.q.n !== st.q.n && r.q.fim < st.q.fim && Date.now() - tSt < 15000; if (!velho) { off = r.agora - Date.now(); st = r; tSt = Date.now(); des(); } } agenda(); }).catch(function () { agenda(); });
     }
-    function agenda() { clearTimeout(pol); var rapido = st && st.ativa && st.q && !st.q.rev; pol = setTimeout(poll, (rapido ? 4000 : 6000) + Math.random() * 800); }
+    function agenda() { clearTimeout(pol); var rapido = st && st.ativa && st.q && !st.q.rev; pol = setTimeout(poll, fsOn ? 25000 + Math.random() * 4000 : (rapido ? 4000 : 6000) + Math.random() * 800); }
     function restante() { return st && st.q ? st.q.fim - (Date.now() + off) : 0; }
     function des() {
       clearInterval(tm); box.textContent = '';
@@ -3997,7 +4039,7 @@
         txt.textContent = qzFmt(tot0); barra.style.width = '100%';
       }
     }
-    document.addEventListener('visibilitychange', function vc() { if (!vivo()) { document.removeEventListener('visibilitychange', vc); return; } if (!document.hidden) { clearTimeout(pol); poll(); } });
+    document.addEventListener('visibilitychange', function vc() { if (!vivo()) { document.removeEventListener('visibilitychange', vc); fsDesliga(); return; } if (!document.hidden) { clearTimeout(pol); poll(); } else fsDesliga(); });
     poll();
   }
   function qzResultadoAluno(id) {
