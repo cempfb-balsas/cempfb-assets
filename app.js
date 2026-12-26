@@ -3,7 +3,7 @@
   'use strict';
   var Q = new URLSearchParams(location.search);
   var S = { tok: sessionStorage.getItem('tok') || '', perfil: sessionStorage.getItem('perfil') || '', papel: sessionStorage.getItem('papel') || '', nome: sessionStorage.getItem('nome') || '',
-            modo: Q.get('modo') === 'prof' ? 'prof' : 'aluno', mat: (Q.get('m') || Q.get('c') || '').replace(/[^0-9A-Za-z._-]/g, '').slice(0, 40), trocado: sessionStorage.getItem('pt') === '1' };
+            modo: Q.get('modo') === 'prof' ? 'prof' : 'aluno', mat: (Q.get('m') || Q.get('c') || '').replace(/[^0-9A-Za-z._-]/g, '').slice(0, 40), trocado: sessionStorage.getItem('pt') === '1', uid: sessionStorage.getItem('uid') || '' };
   try { if (Q.get('pm')) { localStorage.setItem('pm_pend', Q.get('pm')); var uq = new URLSearchParams(location.search); uq.delete('pm'); history.replaceState(null, '', location.pathname + (uq.toString() ? '?' + uq : '')); } } catch (e) { }
   try { if (Q.get('cc')) { localStorage.setItem('cc_pend', Q.get('cc')); var uq2 = new URLSearchParams(location.search); uq2.delete('cc'); history.replaceState(null, '', location.pathname + (uq2.toString() ? '?' + uq2.toString() : '')); } } catch (e) { }
   function pmPend() { try { return localStorage.getItem('pm_pend') || ''; } catch (e) { return ''; } }
@@ -17,13 +17,61 @@
   function limpaTimers() { timers.forEach(clearInterval); timers = []; pararCam(); document.body.classList.remove('omr-lendo'); $app.classList.remove('wide'); }
 
   // ---------- API (Apps Script, POST texto simples = sem preflight) ----------
-  function api(a, p) {
+  // v72: leituras repetidas (ir e voltar entre telas) usam a resposta recente; qualquer gravação limpa o cache.
+  var CC_OK = { avisos: 1, trabalunolista: 1, murallista: 1, horariomud: 1, cardapio: 1, prazos: 1, calendariolista: 1, novidades: 1, pendenciaslista: 1, aluno: 1, filtros: 1 };
+  // leituras que não mudam nada: não limpam o cache (qualquer outra ação é tratada como gravação e limpa)
+  var CC_NEUTRO = { ping: 1, quizestado: 1, pushstatus: 1, pushler: 1, qr: 1, abertura: 1, hoje: 1, filtros: 1, trilha: 1, enemlista: 1, enemprog: 1, enemdia: 1, enemcfg: 1, enemaulao: 1, enempainel: 1, enemprancheta: 1, enemarq: 1, enempranchetaaut: 1, boletim: 1, turmaalunos: 1, turmaequipe: 1, horariover: 1, diarioaluno: 1, faltasturma: 1 };
+  function ehLeitura(a) { return !!CC_NEUTRO[a] || /(lista|get|ver|estado|status|resumo|painel|busca|baixar|resultado|resultados)$/.test(a); }
+  var CC_TTL = 30000, CC_MEM = {};
+  function ccKey(a, p) { return a + '|' + JSON.stringify(p || {}) + '|' + S.tok; }
+  function ccClone(j) { try { return JSON.parse(JSON.stringify(j)); } catch (e) { return j; } }
+  function apiRede(a, p) {
     var body = JSON.stringify(Object.assign({ a: a, t: S.tok }, p || {}));
     return fetch(window.CFG.API_URL, { method: 'POST', body: body, redirect: 'follow' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.erro) { if (String(j.erro).indexOf('SESSAO_EXPIRADA') >= 0) { if (VIS) visVoltar(true); else sair(true); } throw new Error(j.erro); }
       return j;
     });
   }
+  function api(a, p) {
+    if (CC_OK[a]) {
+      var k = ccKey(a, p), e = CC_MEM[k];
+      if (e && Date.now() - e.t < CC_TTL) return e.p.then(ccClone);
+      var e2 = { t: Date.now(), p: apiRede(a, p) }; CC_MEM[k] = e2;
+      e2.p.catch(function () { if (CC_MEM[k] === e2) delete CC_MEM[k]; });
+      return e2.p.then(ccClone);
+    }
+    if (ehLeitura(a)) return apiRede(a, p);
+    CC_MEM = {};
+    var fim = function () { CC_MEM = {}; };
+    var pr = apiRede(a, p); pr.then(fim, fim); return pr;
+  }
+  // v72: as leituras da abertura do app vão numa chamada só; as telas pegam daqui sem chamar de novo (se falhar, cada uma refaz a sua)
+  function ccAbertura(lista) {
+    if (!S.tok) return;
+    var P = apiRede('abertura', { lista: lista }), tok = S.tok;
+    lista.forEach(function (a) {
+      var ps = a === 'murallista' ? [undefined, { arquivo: false }] : [undefined], ent = { t: Date.now() };
+      var refaz = function () { if (S.tok !== tok) throw new Error('SESSAO_EXPIRADA'); return apiRede(a, undefined); };
+      ent.p = P.then(function (r) { var x = r && r.res && r.res[a]; return (x && !x.erro) ? x : refaz(); }, refaz);
+      ps.forEach(function (p0) { var k = ccKey(a, p0); CC_MEM[k] = ent; ent.p.catch(function () { if (CC_MEM[k] === ent) delete CC_MEM[k]; }); });
+    });
+    P.catch(function () { });
+  }
+  // v72: última resposta guardada no aparelho (só dados sem nota); mostra na hora e atualiza quando o servidor responder
+  function swKey(c) { return 'pc_' + (S.uid || S.nome || '') + '|' + String(window.CFG.API_URL || '').slice(-20) + '|' + c; }
+  function swLimpa() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('pc_') === 0) localStorage.removeItem(k); }); } catch (e) { } }
+  function swLer(c, busca, cb, onErr) {
+    var antes = null, mostrou = false, k = swKey(c);
+    if (!VIS) { try { var o = JSON.parse(localStorage.getItem(k) || 'null'); if (o && Date.now() - o.t < 864e5) antes = o.d; } catch (e) { } }
+    if (antes) { try { cb(antes); mostrou = true; } catch (e) { } }
+    busca().then(function (d) {
+      if (!VIS) { try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), d: d })); } catch (e) { } }
+      if (mostrou && JSON.stringify(d) === JSON.stringify(antes)) return; cb(d);
+    }).catch(function (e) { if (!mostrou && onErr) onErr(e); });
+  }
+  // v72: acorda o servidor enquanto a pessoa digita o PIN (a primeira chamada depois de um tempo parado é a mais lenta)
+  var aqAt = 0;
+  function aquece() { var n = Date.now(); if (n - aqAt < 240000) return; aqAt = n; try { fetch(window.CFG.API_URL, { method: 'POST', body: JSON.stringify({ a: 'ping' }), redirect: 'follow' }).catch(function () { }); } catch (e) { } }
   var VIS = null;
   // valores em R$: ao digitar 10 mostra "= R$ 10,00"; ao sair do campo vira 10,00
   function mnyNum(s) { s = String(s || '').replace(/[^0-9,.]/g, ''); if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.'); else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, ''); var n = parseFloat(s); return isNaN(n) ? 0 : n; }
@@ -41,7 +89,7 @@
   // ---------- login ----------
   function telaLogin(aviso) {
     limpaCamadas(); limpaTimers(); document.querySelector('.tabs') && document.querySelector('.tabs').remove(); fechaMais();
-    var prof = S.modo === 'prof';
+    var prof = S.modo === 'prof'; aquece();
     var id = el('input', { id: 'id', autocomplete: 'username', maxlength: '40', value: S.mat }), pin = el('input', { id: 'pin', cls: 'pin', type: 'password', maxlength: '12', autocomplete: 'current-password' });
     var msg = el('div', { cls: 'msg', txt: aviso || '' }), btn = el('button', { txt: 'Entrar' });
     function go() {
@@ -54,6 +102,7 @@
         S.tok = r.token; S.perfil = r.perfil; S.nome = r.nome; S.trocado = !!r.pinTrocado; sessionStorage.setItem('pt', S.trocado ? '1' : '0'); sessionStorage.removeItem('aviso');
         sessionStorage.setItem('tok', S.tok); sessionStorage.setItem('perfil', S.perfil); sessionStorage.setItem('nome', S.nome);
         S.papel = r.papel || ''; sessionStorage.setItem('papel', S.papel);
+        S.uid = String((id && id.value) || S.nome); sessionStorage.setItem('uid', S.uid); CC_MEM = {};
         iniciar();
     }
     btn.onclick = go; pin.onkeydown = function (e) { if (e.key === 'Enter') go(); };
@@ -129,7 +178,7 @@
       var tk = S.tok, enviar = function (acao) { return fetch(window.CFG.API_URL, { method: 'POST', body: JSON.stringify({ a: acao, t: tk }), redirect: 'follow' }); }, fim = function () { try { enviar('logout'); } catch (e) { } };
       if (sessionStorage.getItem('psh') === '1' && silencioso !== true) { try { enviar('pushcancelar').then(fim, fim); } catch (e) { fim(); } } else fim();   // celular compartilhado: o aparelho deixa de receber avisos de quem saiu
     }
-    S.tok = ''; sessionStorage.clear(); limpaTimers(); telaLogin(silencioso === true ? 'Sessão encerrada. Entre novamente.' : '');
+    S.tok = ''; CC_MEM = {}; swLimpa(); sessionStorage.clear(); limpaTimers(); telaLogin(silencioso === true ? 'Sessão encerrada. Entre novamente.' : '');
   }
 
   // ---------- instalar ----------
@@ -150,7 +199,8 @@
   }
 
   // ---------- navegação ----------
-  var APP_V = 'v71';
+  var APP_V = 'v72';
+  try { if (localStorage.getItem('pc_v') !== APP_V) { swLimpa(); localStorage.setItem('pc_v', APP_V); } } catch (e) { }
   function verTxt() { return 'App CEMPFB · ' + APP_V; }
   var TAB_ICO = { 'Hoje': 'lc_layout_dashboard', 'Mural': 'lc_pin', 'Diário': 'lc_book_open', 'Estação': 'lc_tablet', 'Manual': 'lc_pen_line', 'Sáb/Dom': 'lc_calendar_days', 'Refeição': 'lc_utensils', 'Minha refeição': 'lc_utensils', 'Pedidos': 'lc_receipt', 'Gestão': 'lc_settings', 'Chamados': 'lc_wrench', 'Chamado': 'lc_wrench', 'Avisos': 'lc_megaphone', 'Cardápio': 'lc_chef_hat', 'Registrar': 'lc_smartphone', 'Meu QR': 'lc_qr_code', 'Lista': 'lc_clipboard_list', 'Pesquisas': 'lc_clipboard_list' };
   function tabRot(t) { return String(t).replace(/^[^\p{L}\p{N}]+/u, '').trim(); }
@@ -1331,6 +1381,7 @@
 
   function iniciar() {
     var pp = (S.papel || 'PROF').toUpperCase();
+    try { ccAbertura(S.perfil === 'prof' ? ['avisos', 'horariomud', 'murallista'] : ['avisos', 'trabalunolista', 'murallista', 'horariomud', 'prazos']); } catch (e) { }
     if (S.perfil === 'prof' && pp === 'PORTARIA') { var P = [['es', '📟 Estação', function () { telaEstacao('P'); }], ['mu', '📌 Mural', telaMural], ['mn', '✍ Manual', telaPortaria], ['fd', '📅 Sáb/Dom', telaFds], ['hj', '📊 Hoje', telaHoje], ['ch', '🛠 Chamado', telaChamados], ['av', '📢 Avisos', telaAvisos]]; P[0][2](); abas(P, 'es'); }
     else if (S.perfil === 'prof' && pp === 'CANTINA') { var C = [['es', '📟 Estação', function () { telaEstacao('C'); }], ['mu', '📌 Mural', telaMural], ['ls', '📋 Lista', telaListaCantina], ['pd', '🍴 Pedidos', telaPedidos], ['hj', '📊 Hoje', telaHoje], ['ca', 'Cardápio', telaCardapio], ['pq', '📋 Pesquisas', function () { telaPesquisas(null); }], ['ch', '🛠 Chamado', telaChamados], ['av', '📢 Avisos', telaAvisos]]; C[0][2](); abas(C, 'es'); }
     else if (S.perfil === 'prof' && pp === 'ADMIN') { var M = [['gs', '⚙ Gestão', telaGestao], ['mu', '📌 Mural', telaMural], ['pd', '🍴 Pedidos', telaPedidos], ['hj', '📊 Hoje', telaHoje], ['ca', '🍽 Cardápio', telaCardapio], ['ch', '🛠 Chamados', telaChamados], ['av', '📢 Avisos', telaAvisos]]; M[0][2](); abas(M, 'gs'); }
@@ -5089,7 +5140,7 @@
       tile('pesquisa', '#BE185D', 'Pesquisa', 'Dê a sua opinião', function () { subDe(telaPesqAluno, telaDiarioAluno); }),
       tile('som', '#475569', 'Teste de rede', 'Velocidade do app', telaRede)]));
     $app.appendChild(p);
-    Promise.all([api('avisos').catch(function () { return { itens: [] }; }), api('trabalunolista').catch(function () { return { itens: [] }; }), api('murallista').catch(function () { return { naoLidos: 0 }; }), api('horariomud').catch(function () { return { itens: [] }; })]).then(function (rs) {
+    swLer('home', function () { return Promise.all([api('avisos').catch(function () { return { itens: [] }; }), api('trabalunolista').catch(function () { return { itens: [] }; }), api('murallista').catch(function () { return { naoLidos: 0 }; }), api('horariomud').catch(function () { return { itens: [] }; })]); }, function (rs) {
       selo('mu', rs[2].naoLidos || 0); var nH = hrNovos(rs[3].itens).length; selo('hr', nH);
       var v = avVisto(), nA = rs[0].itens.filter(function (a) { return a.ts > v; }).length, dev = rs[1].itens.filter(function (t) { return t.status === 'DEVOLVIDO'; }).length, ag = rs[1].itens.filter(function (t) { return t.status === 'ENVIADO'; }).length, l = hoje.querySelector('.hj-l'); l.textContent = '';
       selo('av', nA); selo('tr', dev);
@@ -5328,11 +5379,11 @@
   // ---------- cardápio ----------
   function telaCardapio() {
     $app.textContent = ''; $app.appendChild(topo('Cardápio da cantina')); var box = el('div', { cls: 'card', txt: 'Carregando…' }); $app.appendChild(box);
-    api('cardapio').then(function (d) {
+    swLer('cardapio', function () { return api('cardapio'); }, function (d) {
       box.textContent = ''; box.appendChild(el('h2', { txt: 'Próximos dias' }));
       if (!d.itens.length) box.appendChild(el('div', { cls: 'muted', txt: 'Cardápio ainda não publicado.' }));
       d.itens.forEach(function (i) { box.appendChild(el('div', { cls: 'pres' }, [el('div', {}, [el('b', { txt: i.data + ' · ' + i.refeicao }), el('div', { txt: i.prato }), i.obs ? el('div', { cls: 'muted', txt: i.obs }) : null])])); });
-    }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
+    }, function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
   }
 
   // ---------- portaria: achar o aluno pelo nome (esqueceu / perdeu o celular) ----------
