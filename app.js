@@ -40,7 +40,7 @@
 
   // ---------- login ----------
   function telaLogin(aviso) {
-    limpaCamadas(); limpaTimers(); document.querySelector('.tabs') && document.querySelector('.tabs').remove();
+    limpaCamadas(); limpaTimers(); document.querySelector('.tabs') && document.querySelector('.tabs').remove(); fechaMais();
     var prof = S.modo === 'prof';
     var id = el('input', { id: 'id', autocomplete: 'username', maxlength: '40', value: S.mat }), pin = el('input', { id: 'pin', cls: 'pin', type: 'password', maxlength: '12', autocomplete: 'current-password' });
     var msg = el('div', { cls: 'msg', txt: aviso || '' }), btn = el('button', { txt: 'Entrar' });
@@ -150,20 +150,34 @@
   }
 
   // ---------- navegação ----------
+  var TAB_ICO = { 'Hoje': 'lc_layout_dashboard', 'Mural': 'lc_pin', 'Diário': 'lc_book_open', 'Estação': 'lc_tablet', 'Manual': 'lc_pen_line', 'Sáb/Dom': 'lc_calendar_days', 'Refeição': 'lc_utensils', 'Minha refeição': 'lc_utensils', 'Pedidos': 'lc_receipt', 'Gestão': 'lc_settings', 'Chamados': 'lc_wrench', 'Chamado': 'lc_wrench', 'Avisos': 'lc_megaphone', 'Cardápio': 'lc_chef_hat', 'Registrar': 'lc_smartphone', 'Meu QR': 'lc_qr_code', 'Lista': 'lc_clipboard_list', 'Pesquisas': 'lc_clipboard_list' };
+  function tabRot(t) { return String(t).replace(/^[^\p{L}\p{N}]+/u, '').trim(); }
+  /** contador vermelho no icone da aba (substitui o antigo "(n)" no texto) */
+  function tabN(nome, n) {
+    try { var bs = document.querySelectorAll('.tabs button'); for (var i = 0; i < bs.length; i++) { if ((bs[i].getAttribute('data-r') || '').indexOf(nome) < 0) continue; var tb = bs[i].querySelector('.tbi'); if (tb) { if (n) tb.setAttribute('data-n', n > 9 ? '9+' : String(n)); else tb.removeAttribute('data-n'); } } } catch (e) { }
+  }
+  function tabBtn(a, atual, fn, popup) {
+    var rot = tabRot(a[1]), b = el('button', { cls: a[0] === atual ? 'on' : '', 'data-r': rot, 'aria-label': rot }), ik = TAB_ICO[rot];
+    if (ik && ICO[ik]) b.appendChild(el('span', { cls: 'tbi' }, [icone(ik, popup ? 20 : 22)])); b.appendChild(el('span', { cls: 'tbl', txt: rot })); b.onclick = fn; return b;
+  }
+  function fechaMais() { var p = document.querySelector('.maispop'), o = document.querySelector('.maisov'); if (p) p.remove(); if (o) o.remove(); var mb = document.querySelector('.tabs button.mais'); if (mb) mb.setAttribute('aria-expanded', 'false'); }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fechaMais(); });
   function abas(lista, atual) {
     var old = document.querySelector('.tabs'); if (old) old.remove();
-    tabLista = lista; tabAtual = atual; var t = el('nav', { cls: 'tabs' }), ir = function (a) { limpaTimers(); limpaCamadas(); subLimpa(); a[2](); abas(lista, a[0]); };
+    tabLista = lista; tabAtual = atual; var t = el('nav', { cls: 'tabs' }), ir = function (a) { fechaMais(); limpaTimers(); limpaCamadas(); subLimpa(); a[2](); abas(lista, a[0]); };
     var vis = lista.length > 5 ? lista.slice(0, 4) : lista, resto = lista.length > 5 ? lista.slice(4) : [];
-    vis.forEach(function (a) { var b = el('button', { txt: a[1], cls: a[0] === atual ? 'on' : '' }); b.onclick = function () { ir(a); }; t.appendChild(b); });
+    vis.forEach(function (a) { t.appendChild(tabBtn(a, atual, function () { ir(a); })); });
     if (resto.length) {
-      var emResto = resto.some(function (a) { return a[0] === atual; }), mb = el('button', { txt: '⋯ Mais', cls: emResto ? 'on' : '' });
+      var emResto = resto.some(function (a) { return a[0] === atual; }), mb = el('button', { cls: 'mais' + (emResto ? ' on' : ''), 'aria-label': 'Mais abas', 'aria-expanded': 'false' }, [el('span', { cls: 'tbi' }, [icone('lc_ellipsis', 22)]), el('span', { cls: 'tbl', txt: 'Mais' })]);
       mb.onclick = function () {
-        var pop = document.querySelector('.maispop'); if (pop) { pop.remove(); return; }
-        pop = el('div', { cls: 'maispop' }); resto.forEach(function (a) { var b = el('button', { txt: a[1], cls: a[0] === atual ? 'on' : '' }); b.onclick = function () { pop.remove(); ir(a); }; pop.appendChild(b); }); document.body.appendChild(pop);
+        if (document.querySelector('.maispop')) { fechaMais(); return; }
+        var ov = el('div', { cls: 'maisov' }), pop = el('div', { cls: 'maispop', role: 'menu' });
+        ov.onclick = fechaMais; resto.forEach(function (a) { pop.appendChild(tabBtn(a, atual, function () { ir(a); }, true)); });
+        document.body.appendChild(ov); document.body.appendChild(pop); mb.setAttribute('aria-expanded', 'true');
       };
       t.appendChild(mb);
     }
-    var pp0 = document.querySelector('.maispop'); if (pp0) pp0.remove();
+    fechaMais();
     document.body.appendChild(t);
   }
   // =====================================================================================
@@ -203,7 +217,44 @@
     mudo: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/>',
     camisaM: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
     camisaF: '<path d="M8.5 3 4 5.5 3 9l3.2 1.4c.6 2.6-.1 4.1-.6 6.1L5 21h14l-.6-4.5c-.5-2-1.2-3.5-.6-6.1L21 9l-1-3.5L15.5 3c-.5 1.4-1.9 2.3-3.5 2.3S9 4.4 8.5 3z"/><path d="M6.4 14.2c3.7 1.2 7.5 1.2 11.2 0"/>',
-    mais: '<path d="M12 5v14M5 12h14"/>'
+    mais: '<path d="M12 5v14M5 12h14"/>',
+    lc_users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><path d="M16 3.128a4 4 0 0 1 0 7.744" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><circle cx="9" cy="7" r="4" />',
+    lc_bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />',
+    lc_circle_alert: '<circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" />',
+    lc_graduation_cap: '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /><path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />',
+    lc_file_check: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="m9 15 2 2 4-4" />',
+    lc_calendar_heart: '<path d="M12.127 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5.125" /><path d="M14.62 17.8A2.25 2.25 0 1 1 18 14.836a2.25 2.25 0 1 1 3.38 2.966l-2.626 2.856a.998.998 0 0 1-1.507 0z" /><path d="M16 2v3" /><path d="M3 9h18" /><path d="M8 2v3" />',
+    lc_sparkles: '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" />',
+    lc_wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z" />',
+    lc_folder_kanban: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2" /><path d="M8 10v4" /><path d="M12 10v2" /><path d="M16 10v6" />',
+    lc_file_text: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" />',
+    lc_clock: '<circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" />',
+    lc_calendar_clock: '<path d="M16 2v3" /><path d="M17 15.5v1.7l1 .625" /><path d="M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935" /><path d="M3 9h9.873" /><path d="M8 2v3" /><circle cx="17" cy="17" r="5" />',
+    lc_compass: '<circle cx="12" cy="12" r="10" /><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" />',
+    lc_key_round: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />',
+    lc_utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" /><path d="M7 2v20" /><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7" />',
+    lc_clipboard_list: '<rect width="8" height="4" x="8" y="2" rx="1" ry="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="M12 11h4" /><path d="M12 16h4" /><path d="M8 11h.01" /><path d="M8 16h.01" />',
+    lc_eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><circle cx="12" cy="12" r="3" />',
+    lc_hard_drive: '<path d="M10 16h.01" /><path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /><path d="M21.946 12.013H2.054" /><path d="M6 16h.01" />',
+    lc_wifi: '<path d="M12 20h.01" /><path d="M2 8.82a15 15 0 0 1 20 0" /><path d="M5 12.859a10 10 0 0 1 14 0" /><path d="M8.5 16.429a5 5 0 0 1 7 0" />',
+    lc_tablet: '<rect width="16" height="20" x="4" y="2" rx="2" ry="2" /><line x1="12" x2="12.01" y1="18" y2="18" />',
+    lc_book_open: '<path d="M12 5v16" /><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />',
+    lc_target: '<circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" />',
+    lc_bus: '<path d="M8 6v6" /><path d="M15 6v6" /><path d="M2 12h19.6" /><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2s-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3" /><circle cx="7" cy="18" r="2" /><path d="M9 18h5" /><circle cx="16" cy="18" r="2" />',
+    lc_layout_dashboard: '<rect width="7" height="9" x="3" y="3" rx="1" /><rect width="7" height="5" x="14" y="3" rx="1" /><rect width="7" height="9" x="14" y="12" rx="1" /><rect width="7" height="5" x="3" y="16" rx="1" />',
+    lc_pin: '<path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />',
+    lc_pen_line: '<path d="M13 21h8" /><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />',
+    lc_calendar_days: '<path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="M8 13h.01" /><path d="M12 13h.01" /><path d="M16 13h.01" /><path d="M8 17h.01" /><path d="M12 17h.01" /><path d="M16 17h.01" />',
+    lc_receipt: '<path d="M12 17V7" /><path d="M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8" /><path d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z" />',
+    lc_settings: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /><circle cx="12" cy="12" r="3" />',
+    lc_megaphone: '<path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" /><path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14" /><path d="M8 6v8" />',
+    lc_smartphone: '<rect x="6" y="2" width="12" height="20" rx="2" ry="2" /><path d="M12 18h.01" />',
+    lc_qr_code: '<rect width="5" height="5" x="3" y="3" rx="1" /><rect width="5" height="5" x="16" y="3" rx="1" /><rect width="5" height="5" x="3" y="16" rx="1" /><path d="M21 16h-3a2 2 0 0 0-2 2v3" /><path d="M21 21v.01" /><path d="M12 7v3a2 2 0 0 1-2 2H7" /><path d="M3 12h.01" /><path d="M12 3h.01" /><path d="M12 16v.01" /><path d="M16 12h1" /><path d="M21 12v.01" /><path d="M12 21v-1" />',
+    lc_ellipsis: '<circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" />',
+    lc_chef_hat: '<path d="M10 11v5" /><path d="M14 11v5" /><path d="M6 12.65c0-.457-.316-.844-.727-1.041A4 4 0 0 1 7.52 4.034a1.53 1.53 0 0 0 1.367-.547 4 4 0 0 1 6.225 0 1.53 1.53 0 0 0 1.367.547 4 4 0 0 1 2.248 7.575c-.411.197-.727.584-.727 1.04V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z" /><path d="M6 16h12" />',
+    lc_scale: '<path d="M12 3v18" /><path d="m19 8 3 8a5 5 0 0 1-6 0zV7" /><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" /><path d="m5 8 3 8a5 5 0 0 1-6 0zV7" /><path d="M7 21h10" />',
+    lc_user_round: '<circle cx="12" cy="8" r="5" /><path d="M20 21a8 8 0 0 0-16 0" />',
+    lc_bell_ring: '<path d="M10.268 21a2 2 0 0 0 3.464 0" /><path d="M22 8c0-2.3-.8-4.3-2-6" /><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /><path d="M4 2C2.8 3.7 2 5.7 2 8" />'
   };
   function icone(nome, tam) {
     var NS = 'http://www.w3.org/2000/svg', v = document.createElementNS(NS, 'svg'); v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('class', 'svgi'); v.setAttribute('aria-hidden', 'true');
@@ -1310,13 +1361,27 @@
     if (expirou === true) toast('A visita terminou. Você voltou à sua tela.');
   }
   // grupos recolhidos das Ferramentas (lembra o ultimo aberto)
+  var GF_META = {
+    p00: ['lc_users', '#8B1E3F'], ppsh: ['lc_bell', '#0A3BD2'], p0: ['lc_circle_alert', '#D93025'], p1: ['lc_graduation_cap', '#7C3AED'],
+    p2: ['lc_file_check', '#0B2564'], p3: ['lc_calendar_heart', '#0F766E'], ptz: ['lc_sparkles', '#C026D3'], pcz: ['lc_wrench', '#C2410C'],
+    p6: ['lc_folder_kanban', '#A16207'], p4: ['lc_file_text', '#0284C7'], prt: ['lc_clock', '#15803D'], p7: ['lc_calendar_clock', '#3B5BA9'], p5: ['lc_compass', '#475569'],
+    g1: ['lc_key_round', '#0B2564'], g2: ['lc_bell', '#0A3BD2'], g3: ['lc_utensils', '#C2410C'], g4: ['lc_graduation_cap', '#7C3AED'], g5: ['lc_settings', '#475569']
+  };
   function grupoFerr(ch, tit, cor, itens, abrirPadrao) {
-    var d = el('details', { cls: 'fg' }), ult = null; try { ult = localStorage.getItem('fg_ult'); } catch (e) { }
+    var meta = GF_META[ch], ico = null; if (meta) { ico = meta[0]; cor = meta[1]; }
+    var chK = ch.charAt(0) === 'g' ? 'gg_ult' : 'fg_ult';
+    var d = el('details', { cls: 'fg' }), ult = null; try { ult = localStorage.getItem(chK); } catch (e) { }
     if (ult ? ult === ch : abrirPadrao) d.open = true;
-    d.appendChild(el('summary', {}, [el('i', { style: 'background:' + cor }), el('b', { txt: tit }), el('small', { txt: String(itens.length) })]));
-    var box = el('div', { cls: 'fgb' }); itens.forEach(function (i) { box.appendChild(i); }); d.appendChild(box);
+    var marca = ico && ICO[ico] ? el('span', { cls: 'ferramenta-icon-box', style: 'background:' + cor }, [icone(ico, 18)]) : el('i', { style: 'background:' + cor });
+    d.appendChild(el('summary', {}, [marca, el('b', { txt: tit }), el('small', { txt: String(itens.length), 'aria-label': itens.length + (itens.length === 1 ? ' item' : ' itens') })]));
+    var box = el('div', { cls: 'fgb' });
+    itens.forEach(function (i) {
+      if (i.classList && i.classList.contains('mi') && meta) { var ic = i.querySelector('.ico'), cv = i.querySelector('.ch'); if (ic) { ic.style.background = cor + '1F'; ic.style.color = cor; } if (cv) cv.style.color = cor; }
+      box.appendChild(i);
+    });
+    d.appendChild(box);
     d.addEventListener('toggle', function () {
-      if (!d.open) return; try { localStorage.setItem('fg_ult', ch); } catch (e) { }
+      if (!d.open) return; try { localStorage.setItem(chK, ch); } catch (e) { }
       Array.prototype.forEach.call(document.querySelectorAll('details.fg[open]'), function (o) { if (o !== d) o.open = false; });
     });
     return d;
@@ -2606,7 +2671,7 @@
     api('avisos').then(function (d) {
       var v = avVisto(), n = d.itens.filter(function (a) { return a.ts > v; }).length;
       var bs = document.querySelectorAll('.tabs button');
-      for (var i = 0; i < bs.length; i++) { var al = S.perfil === 'aluno'; if (bs[i].textContent.indexOf(al ? 'Diário' : 'Avisos') >= 0) bs[i].textContent = (al ? '📘 Diário' : '📢 Avisos') + (n ? ' (' + n + ')' : ''); }
+      tabN(S.perfil === 'aluno' ? 'Diário' : 'Avisos', n);
     }).catch(function () { });
   }
   function telaAvisos() {
@@ -2634,7 +2699,7 @@
         box.appendChild(el('div', { cls: 'card' }, k));
       });
       avMarca(maior);
-      var bs = document.querySelectorAll('.tabs button'); for (var i = 0; i < bs.length; i++) { var al2 = S.perfil === 'aluno'; if (bs[i].textContent.indexOf(al2 ? 'Diário' : 'Avisos') >= 0) bs[i].textContent = al2 ? '📘 Diário' : '📢 Avisos'; }
+      var bs = document.querySelectorAll('.tabs button'); tabN(S.perfil === 'aluno' ? 'Diário' : 'Avisos', 0);
     }).catch(function (e) { box.textContent = ''; box.appendChild(erroBox(e)); });
   }
   // ---------- MURAL ESCOLAR (v26) ----------
@@ -2856,7 +2921,7 @@
     };
   }
   function badgeMural(n) {
-    try { var bs = document.querySelectorAll('.tabs button'); for (var i = 0; i < bs.length; i++) if (bs[i].textContent.indexOf('Mural') >= 0) bs[i].textContent = '📌 Mural' + (n ? ' (' + n + ')' : ''); } catch (e) { }
+    try { tabN('Mural', n); } catch (e) { }
   }
   // ---------- trocar PIN (sem e-mail) ----------
   function telaTrocarPin() {
@@ -3100,8 +3165,8 @@
     fer.appendChild(pushCartao());
     fer.appendChild(grupoFerr('p00', 'Conselho de Classe', '#7A1F2B', [mItem('aviso', '#7A1F2B', 'Conselho de Classe', 'Pautas, votação, reuniões, cadeiras e eleição', function () { telaConselho(); })]));
     if (gm) fer.appendChild(grupoFerr('ppsh', 'Avisos no celular', '#0A3BD2', [mItem('aviso', '#0A3BD2', 'Push · Avisos no celular', 'Chave geral, turmas do piloto, regras e aviso do Trio Gestor', telaPush)]));
-    var mp = mItem('aviso', '#C62828', 'Caixa de pendências', 'O que precisa da sua atenção agora', telaPendencias); fer.appendChild(grupoFerr('p0', 'Pendências', '#C62828', [mp], true));
-    api('pendenciaslista').then(function (r) { if (r.total) { var sm = mp.querySelector('small'); if (sm) sm.textContent = r.total + (r.total === 1 ? ' item pede a sua atenção' : ' itens pedem a sua atenção'); var bd = el('span', { cls: 'pen-bd', txt: String(r.total) }); var ch = mp.querySelector('.ch'); if (ch) mp.insertBefore(bd, ch); } }).catch(function () { });
+    var mp = mItem('aviso', '#C62828', 'Caixa de pendências', 'O que precisa da sua atenção agora', telaPendencias); var gpen = grupoFerr('p0', 'Pendências', '#C62828', [mp], true); fer.appendChild(gpen);
+    api('pendenciaslista').then(function (r) { if (r.total) { var sm = mp.querySelector('small'); if (sm) sm.textContent = r.total + (r.total === 1 ? ' item pede a sua atenção' : ' itens pedem a sua atenção'); var bd = el('span', { cls: 'pen-bd', txt: String(r.total) }); var ch = mp.querySelector('.ch'); if (ch) mp.insertBefore(bd, ch); var gs = gpen.querySelector('summary small'); if (gs) { gs.textContent = String(r.total); gs.classList.add('pend'); gs.setAttribute('aria-label', r.total + (r.total === 1 ? ' pendência' : ' pendências')); } } }).catch(function () { });
     fer.appendChild(grupoFerr('p1', 'Turma e aula', '#7C3AED', [
       mItem('aluno', '#7C3AED', 'Ficha do aluno', 'Buscar por nome · PDF, JPG e QR', function () { subDe(telaBoletimAluno, telaDiario); }),
       mItem('faltas', '#0288D1', 'Relatório de faltas', 'Faltas, justificativas, atestados e atrasos', function () { subDe(telaFaltas, telaDiario); }),
@@ -5288,10 +5353,30 @@
   function btnVoltar() { var b = el('button', { cls: 'sec', style: 'margin-bottom:10px', txt: '← Gestão' }); b.onclick = telaGestao; return b; }
   function telaGestao() {
     limpaTimers(); $app.textContent = ''; $app.appendChild(topo((S.papel === 'DIRECAO' ? 'Trio Gestor' : 'Administrativo') + ' · gestão'));
-    var c = el('div', { cls: 'card' }, [el('h2', { txt: 'O que você quer fazer?' })]);
-    [['🔑  PINs: renovar senha de aluno ou da equipe', telaPins], ['🍽  Cardápio: publicar ou corrigir', telaCardapioAdm], ['📋  Pesquisas sobre o cardápio', function () { telaPesquisas(telaGestao); }], ['👥  Líderes e vice-líderes das turmas', function () { subDe(telaLideres, telaGestao, '← Gestão'); }], ['📌  Caixa de pendências', telaPendencias], ['📣  Push: avisos no celular (chave, regras e envio)', telaPush], ['⚖  Conselho de Classe', function () { telaConselho(); }], ['🎽  Eventos: pedidos, confirmações e aprovações', function () { subDe(telaEventos, telaGestao, '← Gestão'); }], ['🚌  Autorizações e embarque', function () { subDe(telaAutPasseio, telaGestao, '← Gestão'); }], ['🗓  Horário escolar', function () { subDe(telaHorario, telaGestao, '← Gestão'); }], ['🛠  Infraestrutura e Conservação: chamados', telaChamados], ['📖  Tertúlia: enviar e acompanhar', telaTertulia], ['🎯  ENEM: inscrição, aulões e termômetro', telaEnem]].concat([['👁  Visitar como aluno (60 min)', function () { visitar('aluno'); }], ['💾  Espaço usado no Drive', telaDrive], ['📶  Teste de rede', telaRede]]).concat(S.papel === 'DIRECAO' ? [['📟  Estação (QR do tablet)', function () { telaEstacao('D'); }]] : []).forEach(function (x) {
-      var b = el('button', { style: 'width:100%;margin-top:10px;text-align:left;padding:15px', txt: x[0] }); b.onclick = x[1]; c.appendChild(b);
-    });
+    var c = el('div', { cls: 'pane' }, [el('div', { cls: 'sec-t big', txt: 'Gestão' })]), L = function (f) { return function () { subDe(f, telaGestao, '← Gestão'); }; };
+    c.appendChild(grupoFerr('g1', 'Pessoas e acesso', '', [
+      mItem('lc_key_round', '', 'PINs', 'Renovar senha de aluno ou da equipe', telaPins),
+      mItem('lc_users', '', 'Líderes e vice-líderes das turmas', 'Incluir, excluir e relação geral', L(telaLideres)),
+      mItem('lc_eye', '', 'Visitar como aluno', 'Use as telas do aluno (60 min) e volte à sua tela', function () { visitar('aluno'); })], true));
+    c.appendChild(grupoFerr('g2', 'Avisos e eventos', '', [
+      mItem('lc_bell_ring', '', 'Push · avisos no celular', 'Chave geral, turmas do piloto, regras e envio', telaPush),
+      mItem('camisaM', '', 'Eventos', 'Pedidos, confirmações e aprovações', L(telaEventos)),
+      mItem('lc_bus', '', 'Autorizações e embarque', 'Autorização de menores, lista e leitura de QR', L(telaAutPasseio))]));
+    c.appendChild(grupoFerr('g3', 'Alimentação', '', [
+      mItem('lc_utensils', '', 'Cardápio', 'Publicar ou corrigir', telaCardapioAdm),
+      mItem('lc_clipboard_list', '', 'Pesquisas sobre o cardápio', 'Respostas dos alunos', function () { telaPesquisas(telaGestao); })]));
+    c.appendChild(grupoFerr('g4', 'Escola e ensino', '', [
+      mItem('lc_scale', '', 'Conselho de Classe', 'Pautas, votação e reuniões', function () { telaConselho(); }),
+      mItem('lc_calendar_clock', '', 'Horário escolar', 'Grade geral, minhas aulas e ajustes', L(telaHorario)),
+      mItem('lc_target', '', 'ENEM', 'Inscrição, aulões e termômetro', telaEnem),
+      mItem('lc_book_open', '', 'Tertúlia', 'Enviar e acompanhar', telaTertulia)]));
+    var op = [
+      mItem('lc_circle_alert', '', 'Caixa de pendências', 'O que precisa de atenção agora', telaPendencias),
+      mItem('lc_wrench', '', 'Infraestrutura e Conservação', 'Chamados: acompanhar e conferir', telaChamados),
+      mItem('lc_hard_drive', '', 'Espaço usado no Drive', 'Quanto falta de espaço para imagens e entregas', telaDrive),
+      mItem('lc_wifi', '', 'Teste de rede', 'Mede a resposta do servidor neste aparelho', telaRede)];
+    if (S.papel === 'DIRECAO') op.push(mItem('lc_tablet', '', 'Estação (QR do tablet)', 'Abrir a estação de leitura', function () { telaEstacao('D'); }));
+    c.appendChild(grupoFerr('g5', 'Operação e sistema', '', op));
     $app.appendChild(c);
   }
   function telaPins() {

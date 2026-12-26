@@ -1034,3 +1034,23 @@ input.psh-n{width:64px;margin:0;text-align:center;padding:7px 4px}
 .psh-h{padding:10px 13px;border-top:1px solid var(--line)}.psh-h:first-child{border-top:0}.psh-h b{display:block;color:var(--navy)}.psh-h small{display:block;color:#64748b;font-size:12px}.psh-h .psh-e{color:#B45309;font-weight:700}
 .psh-aviso.ok{background:#E8F5E9;border-color:#A5D6A7;color:#1B5E20}.psh-aviso.ok b{color:#1B5E20}
 .psh-card{margin-top:10px}.psh-card .ios-row{border-top:1px solid var(--line)}
+
+/* ===== v70: squircles nos grupos, barra inferior moderna, menu Mais ===== */
+.ferramenta-icon-box{width:32px;height:32px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.ferramenta-icon-box svg{width:18px;height:18px;stroke-width:1.9}
+details.fg summary{gap:12px;padding:11px 14px;min-height:44px}
+details.fg summary small.pend{background:#D93025;color:#fff;font-weight:800;min-width:20px;text-align:center}
+details.fg summary:focus-visible{outline:2px solid #0A3BD2;outline-offset:-2px;border-radius:14px}
+.tabs{background:rgba(255,255,255,.94);-webkit-backdrop-filter:saturate(1.5) blur(14px);backdrop-filter:saturate(1.5) blur(14px);border-top:1px solid rgba(11,37,100,.14);box-shadow:0 -6px 20px rgba(11,37,100,.07);z-index:61}
+.tabs button{background:transparent;color:#6B7690;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:7px 2px 6px;font-size:10.5px;font-weight:600;box-shadow:none;letter-spacing:.01em}
+.tabs button .tbl{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tabs button.on{color:#0B2564;box-shadow:none;font-weight:800}
+.tbi{position:relative;display:grid;place-items:center;width:48px;height:28px;border-radius:14px;transition:background .18s,color .18s}
+.tabs button.on .tbi{background:#DCE7FB;color:#0A3BD2}
+.tbi[data-n]::after{content:attr(data-n);position:absolute;top:-3px;right:3px;min-width:16px;height:16px;border-radius:8px;background:#E1141C;color:#fff;font-size:10px;font-weight:800;line-height:16px;text-align:center;padding:0 4px;box-sizing:border-box}
+.maisov{position:fixed;inset:0;z-index:59;background:rgba(11,37,100,.16)}
+.maispop{border:1px solid rgba(11,37,100,.12);border-radius:16px;bottom:calc(66px + env(safe-area-inset-bottom));box-shadow:0 12px 32px rgba(11,37,100,.28);z-index:62;min-width:200px}
+.maispop button{display:flex;align-items:center;gap:12px;padding:12px 16px;font-size:15px;font-weight:700;border-bottom:1px solid #EEF1F8;color:#0B2564}
+.maispop button:last-child{border-bottom:0}.maispop button.on{background:#EAF1FB;color:#0A3BD2}
+.maispop .tbi{width:auto;height:auto;background:none!important;color:inherit;border-radius:0}.maispop .tbl{font-size:15px}
+@media (min-width:600px){.tabs button{font-size:12.5px}}
